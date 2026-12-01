@@ -409,11 +409,47 @@
 		if (!text || text.toLowerCase() === "none" || text.toLowerCase() === "null" || text === "[object Object]") {
 			return "";
 		}
+		if (text === "__other__") return "";
 		return text;
 	}
 
 	function normalizeAnswerKey(value) {
 		return String(value || "").trim().toLowerCase().replace(/[^a-z0-9]+/g, "");
+	}
+
+	function isPlaceholderAnswer(value) {
+		const text = String(value || "").trim().toLowerCase();
+		return !text
+			|| text === "sample"
+			|| text === "your text"
+			|| text === "field"
+			|| text === "attendee name"
+			|| text === "guest"
+			|| text === "n/a"
+			|| text === "-";
+	}
+
+	function labelLookupVariants(label) {
+		const raw = String(label || "").trim();
+		if (!raw) return [];
+		const out = [raw, raw.toLowerCase(), normalizeAnswerKey(raw)];
+		const noParen = raw.replace(/\([^)]*\)/g, " ").replace(/\s+/g, " ").trim();
+		if (noParen && noParen !== raw) {
+			out.push(noParen, noParen.toLowerCase(), normalizeAnswerKey(noParen));
+		}
+		const beforeColon = raw.split(":")[0].trim();
+		if (beforeColon && beforeColon !== raw) {
+			out.push(beforeColon, beforeColon.toLowerCase(), normalizeAnswerKey(beforeColon));
+		}
+		return out.filter(Boolean);
+	}
+
+	function softKeyMatch(a, b) {
+		if (!a || !b) return false;
+		if (a === b) return true;
+		if (a.length >= 5 && b.indexOf(a) === 0) return true;
+		if (b.length >= 5 && a.indexOf(b) === 0) return true;
+		return false;
 	}
 
 	function formQuestionIdFromElement(el) {
@@ -429,30 +465,31 @@
 		if (!answers || typeof answers !== "object" || !el) return "";
 		const qid = formQuestionIdFromElement(el);
 		const label = String(el.form_label || el.formLabel || "").trim();
-		const labelL = label.toLowerCase();
-		const labelNorm = normalizeAnswerKey(label);
+		const labelVariants = labelLookupVariants(label);
 		const keys = [];
 		if (qid) {
 			keys.push(qid, qid.replace(/^q_/, ""), "q_" + qid.replace(/^q_/, ""), normalizeAnswerKey(qid));
 		}
-		if (label) keys.push(label, labelL, labelNorm);
+		labelVariants.forEach(function (k) { keys.push(k); });
 		for (let i = 0; i < keys.length; i++) {
 			const key = keys[i];
 			if (!key) continue;
 			const hit = coerceAnswerValue(answers[key]);
-			if (hit) return hit;
+			if (hit && !isPlaceholderAnswer(hit)) return hit;
 		}
+		const labelNorms = labelVariants.map(normalizeAnswerKey).filter(Boolean);
 		const entries = Object.keys(answers);
 		for (let i = 0; i < entries.length; i++) {
 			const key = entries[i];
 			if (key.charAt(0) === "_") continue;
 			const hit = coerceAnswerValue(answers[key]);
-			if (!hit) continue;
+			if (!hit || isPlaceholderAnswer(hit)) continue;
 			const keyNorm = normalizeAnswerKey(key);
 			if (qid && String(key).replace(/^q_/, "") === qid.replace(/^q_/, "")) return hit;
-			if (qid && keyNorm === normalizeAnswerKey(qid)) return hit;
-			if (labelL && String(key).trim().toLowerCase() === labelL) return hit;
-			if (labelNorm && keyNorm === labelNorm) return hit;
+			if (qid && softKeyMatch(keyNorm, normalizeAnswerKey(qid))) return hit;
+			for (let j = 0; j < labelNorms.length; j++) {
+				if (softKeyMatch(keyNorm, labelNorms[j])) return hit;
+			}
 		}
 		return "";
 	}

@@ -1116,6 +1116,38 @@ def _normalize_answer_key(value: str) -> str:
     return re.sub(r"[^a-z0-9]+", "", str(value or "").strip().lower())
 
 
+def _is_placeholder_answer(value: str) -> bool:
+    text = str(value or "").strip().lower()
+    return text in {"", "sample", "your text", "field", "attendee name", "guest", "n/a", "-", "none", "null"}
+
+
+def _label_lookup_variants(label: str) -> list:
+    raw = str(label or "").strip()
+    if not raw:
+        return []
+    out = [raw, raw.lower(), _normalize_answer_key(raw)]
+    no_paren = re.sub(r"\([^)]*\)", " ", raw)
+    no_paren = re.sub(r"\s+", " ", no_paren).strip()
+    if no_paren and no_paren != raw:
+        out.extend([no_paren, no_paren.lower(), _normalize_answer_key(no_paren)])
+    before_colon = raw.split(":", 1)[0].strip()
+    if before_colon and before_colon != raw:
+        out.extend([before_colon, before_colon.lower(), _normalize_answer_key(before_colon)])
+    return [x for x in out if x]
+
+
+def _soft_key_match(a: str, b: str) -> bool:
+    if not a or not b:
+        return False
+    if a == b:
+        return True
+    if len(a) >= 5 and b.startswith(a):
+        return True
+    if len(b) >= 5 and a.startswith(b):
+        return True
+    return False
+
+
 def _form_question_id_from_element(el: dict) -> str:
     if not isinstance(el, dict):
         return ""
@@ -1134,36 +1166,34 @@ def _answer_for_form_field(answers: Optional[dict], el: dict) -> str:
         return ""
     qid = _form_question_id_from_element(el)
     label = str(el.get("form_label") or el.get("formLabel") or "").strip()
-    label_l = label.lower()
-    label_norm = _normalize_answer_key(label)
+    label_variants = _label_lookup_variants(label)
     keys = []
     if qid:
         bare = qid[2:] if qid.startswith("q_") else qid
         keys.extend([qid, bare, f"q_{bare}", _normalize_answer_key(qid)])
-    if label:
-        keys.extend([label, label_l, label_norm])
+    keys.extend(label_variants)
     for key in keys:
         if not key:
             continue
         text = _coerce_pdf_answer(answers.get(key))
-        if text:
+        if text and not _is_placeholder_answer(text):
             return text
+    label_norms = [_normalize_answer_key(v) for v in label_variants if v]
     for key, val in answers.items():
         if str(key).startswith("_"):
             continue
         text = _coerce_pdf_answer(val)
-        if not text:
+        if not text or _is_placeholder_answer(text):
             continue
         key_s = str(key).strip()
         key_norm = _normalize_answer_key(key_s)
         if qid and key_s.replace("q_", "", 1) == qid.replace("q_", "", 1):
             return text
-        if qid and key_norm == _normalize_answer_key(qid):
+        if qid and _soft_key_match(key_norm, _normalize_answer_key(qid)):
             return text
-        if label_l and key_s.lower() == label_l:
-            return text
-        if label_norm and key_norm == label_norm:
-            return text
+        for label_norm in label_norms:
+            if _soft_key_match(key_norm, label_norm):
+                return text
     return ""
 
 
@@ -1502,7 +1532,9 @@ def _render_canvas_ticket(
                     if 0 < len(left.strip()) < 48:
                         label = left.strip()
                         value = right.strip()
-                value = _ascii_text(value, "Sample")
+                if _is_placeholder_answer(value):
+                    value = answered or ""
+                value = _ascii_text(value, "")
                 label = _ascii_text(label, "")
                 # Without a real form_label, keep value-only (avoid printing "Field").
                 show_form_label = bool(label) and _show_label_enabled(el, True)

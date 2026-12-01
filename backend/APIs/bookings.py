@@ -798,29 +798,83 @@ def _form_answers_for_booking(db, booking) -> dict:
     for q in _form_schema_questions_for_event(db, getattr(booking, "event_id", None)):
         qid = str(q.get("id") or "").strip()
         title = str(q.get("title") or q.get("label") or q.get("name") or "").strip()
-        if not qid and not title:
+        smart_name = str(q.get("smart_column_name") or "").strip()
+        if not qid and not title and not smart_name:
             continue
         value = ""
-        candidates = [qid, title, title.lower() if title else "", _normalize_answer_key(title)]
+        candidates = [
+            qid,
+            title,
+            title.lower() if title else "",
+            _normalize_answer_key(title),
+            smart_name,
+            smart_name.lower() if smart_name else "",
+            _normalize_answer_key(smart_name),
+        ]
+        # Also try titles without parenthetical suffixes: "Club Name (Club ID)" -> "Club Name"
+        for raw in (title, smart_name):
+            if not raw:
+                continue
+            no_paren = re.sub(r"\([^)]*\)", " ", raw)
+            no_paren = re.sub(r"\s+", " ", no_paren).strip()
+            if no_paren and no_paren != raw:
+                candidates.extend([no_paren, no_paren.lower(), _normalize_answer_key(no_paren)])
         for key in candidates:
             if not key:
                 continue
             hit = _coerce_answer_value(flat.get(key))
-            if hit:
+            if hit and hit.lower() not in {"sample", "your text", "field", "__other__"}:
                 value = hit
                 break
-        if not value and title:
-            title_norm = _normalize_answer_key(title)
+        if not value:
+            title_norms = {
+                _normalize_answer_key(x)
+                for x in (title, smart_name)
+                if x
+            }
+            for raw in (title, smart_name):
+                if not raw:
+                    continue
+                no_paren = re.sub(r"\s+", " ", re.sub(r"\([^)]*\)", " ", raw)).strip()
+                if no_paren:
+                    title_norms.add(_normalize_answer_key(no_paren))
             for existing_key, existing_val in list(flat.items()):
                 if str(existing_key).startswith("_"):
                     continue
-                if _normalize_answer_key(existing_key) == title_norm:
-                    value = _coerce_answer_value(existing_val)
-                    if value:
+                existing_norm = _normalize_answer_key(existing_key)
+                hit = _coerce_answer_value(existing_val)
+                if not hit or hit.lower() in {"sample", "your text", "field", "__other__"}:
+                    continue
+                if existing_norm in title_norms:
+                    value = hit
+                    break
+                for tn in title_norms:
+                    if tn and existing_norm and (
+                        (len(tn) >= 5 and existing_norm.startswith(tn))
+                        or (len(existing_norm) >= 5 and tn.startswith(existing_norm))
+                    ):
+                        value = hit
                         break
+                if value:
+                    break
         if not value:
             continue
-        for alias in (qid, title, title.lower() if title else "", _normalize_answer_key(title)):
+        aliases = [
+            qid,
+            title,
+            title.lower() if title else "",
+            _normalize_answer_key(title),
+            smart_name,
+            smart_name.lower() if smart_name else "",
+            _normalize_answer_key(smart_name),
+        ]
+        for raw in (title, smart_name):
+            if not raw:
+                continue
+            no_paren = re.sub(r"\s+", " ", re.sub(r"\([^)]*\)", " ", raw)).strip()
+            if no_paren:
+                aliases.extend([no_paren, no_paren.lower(), _normalize_answer_key(no_paren)])
+        for alias in aliases:
             if alias and not _coerce_answer_value(flat.get(alias)):
                 flat[alias] = value
     return flat
