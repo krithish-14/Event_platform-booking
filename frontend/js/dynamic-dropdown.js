@@ -83,7 +83,7 @@
 		input.id = inputId;
 		input.name = inputId;
 		input.className = select.classList.contains("form-select") ? "form-input" : "setup-input";
-		input.placeholder = "Please specify";
+		input.placeholder = "Enter answer";
 		input.autocomplete = "off";
 		input.style.cssText = "width:100%;";
 		wrap.appendChild(input);

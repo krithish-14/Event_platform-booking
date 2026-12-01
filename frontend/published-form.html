@@ -1004,7 +1004,7 @@ height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
 							const optionList = q.type === 'integrated_dropdown' ? [] : (q.options || []);
 							fieldHtml = `
 								<select id="${qId}" name="${qId}" data-qid="${qId}" class="form-select${q.type === 'integrated_dropdown' ? ' smart-mapped-select' : ''}" ${q.required ? 'required' : ''}${allowOther ? ' data-allow-other="1"' : ''} style="border-radius:${radius};"> <option value="" disabled selected>${escapeHtml(q.placeholder || '-- Select an option --')}</option> ${optionList.map(opt => `<option value="${escapeHtml(opt)}">${escapeHtml(opt)}</option>`).join('')}${allowOther && q.type !== 'integrated_dropdown' ? '<option value="__other__">Other</option>' : ''}
-								</select>${allowOther ? `<div class="dropdown-other-wrap" data-other-for="${qId}" style="margin-top:0.55rem;display:none;"><input type="text" id="${qId}__other" name="${qId}__other" class="form-input" placeholder="Please specify" autocomplete="off" style="border-radius:${radius};" /></div>` : ''} `;
+								</select>${allowOther ? `<div class="dropdown-other-wrap" data-other-for="${qId}" style="margin-top:0.55rem;display:none;"><input type="text" id="${qId}__other" name="${qId}__other" class="form-input" placeholder="Enter answer" autocomplete="off" style="border-radius:${radius};" /></div>` : ''} `;
 							break;
 						}
 
@@ -1536,6 +1536,6 @@ height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
 				fetchPublishedForm();
 			}
 		})();
-	</script> <script src="js/include.js?v=61"></script> <script src="js/auth.js?v=58"></script> <script src="js/profile.js?v=15"></script> <script src="js/script.js?v=67"></script> <script src="js/conditional-questions.js?v=2"></script> <script src="js/dynamic-dropdown.js?v=6"></script>
+	</script> <script src="js/include.js?v=61"></script> <script src="js/auth.js?v=58"></script> <script src="js/profile.js?v=15"></script> <script src="js/script.js?v=67"></script> <script src="js/conditional-questions.js?v=2"></script> <script src="js/dynamic-dropdown.js?v=7"></script>
 </body>
 </html>
