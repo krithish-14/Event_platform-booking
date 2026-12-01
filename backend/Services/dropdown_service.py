@@ -249,15 +249,30 @@ def validate_mapped_answers(
 			continue
 		selected[qid] = str(val).strip()
 
+	# Attendee-typed "Other" values are intentionally outside the Excel path.
+	raw_other = answers.get("_other_fields") if isinstance(answers, dict) else None
+	other_ids = {
+		str(x).strip()
+		for x in (raw_other if isinstance(raw_other, list) else [])
+		if str(x).strip()
+	}
+
 	for qid, mapping in qmap.items():
 		if qid not in selected:
 			continue
+		if qid in other_ids:
+			continue
 		ancestors = ancestor_chain(str(mapping.id), parent_map)
+		# If any mapped ancestor used Other, skip Excel path checks for this field.
+		ancestor_is_other = False
 		chain: List[Tuple[str, str]] = []
 		for parent_mid in ancestors:
 			parent_m = next((m for m in qmap.values() if str(m.id) == parent_mid), None)
 			if not parent_m:
 				continue
+			if parent_m.question_id in other_ids:
+				ancestor_is_other = True
+				break
 			pval = selected.get(parent_m.question_id)
 			if not pval:
 				raise DropdownServiceError(
@@ -265,6 +280,8 @@ def validate_mapped_answers(
 					400,
 				)
 			chain.append((col_by_mapping[parent_mid], pval))
+		if ancestor_is_other:
+			continue
 		chain.append((col_by_mapping[str(mapping.id)], selected[qid]))
 		if not validate_selection_path(view, chain):
 			raise DropdownServiceError(

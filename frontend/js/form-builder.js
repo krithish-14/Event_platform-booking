@@ -925,6 +925,10 @@ function initFormBuilder() {
 								<option value="">— Select column —</option>
 								${colOptionsHtml}
 							</select>
+							<label style="display:flex;align-items:center;gap:0.45rem;margin-top:0.75rem;font-size:0.85rem;font-weight:700;color:#1e40af;cursor:pointer;">
+								<input type="checkbox" class="q-allow-other-check" ${q.allow_other ? "checked" : ""} />
+								Allow “Other” (attendees can type a custom value)
+							</label>
 							<p class="q-options-tip" style="color:#1d4ed8;">Pick Club Name here, add another Integrated Dropdown for Member Name, set relationship Club → Name in Smart Data Mapping, then Activate. Selecting a club will show only that club’s names.</p>
 						</div>
 					` : ''}
@@ -979,8 +983,14 @@ function initFormBuilder() {
 					} else {
 						delete q.smart_column_id;
 						delete q.smart_column_name;
+						delete q.allow_other;
 					}
 					renderBuilderQuestions();
+					renderLivePreview();
+				});
+
+				card.querySelector(".q-allow-other-check")?.addEventListener("change", (e) => {
+					q.allow_other = !!e.target.checked;
 					renderLivePreview();
 				});
 
@@ -1360,7 +1370,7 @@ function initFormBuilder() {
 					break;
 				case 'integrated_dropdown':
 					fieldHtml = `
-						<select id="${q.id}" name="${q.id}" data-qid="${q.id}" data-smart-column="${String(q.smart_column_id || '').replace(/"/g, '&quot;')}" class="setup-select smart-mapped-select" data-smart-mapped="1" style="border-radius:${radius}; padding-left:0.8rem;">
+						<select id="${q.id}" name="${q.id}" data-qid="${q.id}" data-smart-column="${String(q.smart_column_id || '').replace(/"/g, '&quot;')}" class="setup-select smart-mapped-select" data-smart-mapped="1"${q.allow_other ? ' data-allow-other="1"' : ""} style="border-radius:${radius}; padding-left:0.8rem;">
 							<option value="" disabled selected>${q.placeholder || (q.smart_column_name ? ('Loading ' + q.smart_column_name + '…') : 'Select…')}</option>
 						</select>
 					`;
@@ -1452,6 +1462,10 @@ function initFormBuilder() {
 	let previewSmartSeq = 0;
 	function fillPreviewSelect(select, options, placeholder, disabled) {
 		if (!select) return;
+		if (window.JodDynamicDropdown && typeof window.JodDynamicDropdown.fillSelect === "function") {
+			window.JodDynamicDropdown.fillSelect(select, options, placeholder, disabled);
+			return;
+		}
 		const seen = new Set();
 		const opts = [];
 		(options || []).forEach((raw) => {
@@ -1528,7 +1542,11 @@ function initFormBuilder() {
 			if (parentCol) {
 				const parentQ = colToQ[parentCol];
 				const parentEl = parentQ ? previewRenderedForm.querySelector("#" + CSS.escape(parentQ.id)) : null;
-				const pval = parentEl && parentEl.value ? String(parentEl.value).trim() : "";
+				let pval = parentEl && parentEl.value ? String(parentEl.value).trim() : "";
+				if (pval === "__other__") {
+					const otherEl = previewRenderedForm.querySelector("#" + CSS.escape(parentQ.id + "__other"));
+					pval = otherEl ? String(otherEl.value || "").trim() : "";
+				}
 				if (!pval) {
 					fillPreviewSelect(select, [], q.placeholder || "-- Select parent first --", true);
 					return;

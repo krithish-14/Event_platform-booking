@@ -64,10 +64,72 @@
 		return out;
 	}
 
+	var OTHER_VALUE = "__other__";
+	var OTHER_LABEL = "Other";
+
+	function ensureOtherInput(select) {
+		if (!select || select.dataset.allowOther !== "1") return null;
+		var wrapId = select.id || select.getAttribute("name") || select.dataset.qid || "";
+		if (!wrapId) return null;
+		var inputId = wrapId + "__other";
+		var existing = document.getElementById(inputId);
+		if (existing) return existing;
+		var wrap = document.createElement("div");
+		wrap.className = "dropdown-other-wrap";
+		wrap.style.cssText = "margin-top:0.55rem;display:none;";
+		wrap.dataset.otherFor = wrapId;
+		var input = document.createElement("input");
+		input.type = "text";
+		input.id = inputId;
+		input.name = inputId;
+		input.className = select.classList.contains("form-select") ? "form-input" : "setup-input";
+		input.placeholder = "Please specify";
+		input.autocomplete = "off";
+		input.style.cssText = "width:100%;";
+		wrap.appendChild(input);
+		if (select.parentNode) {
+			select.parentNode.insertBefore(wrap, select.nextSibling);
+		}
+		return input;
+	}
+
+	function syncOtherVisibility(select) {
+		if (!select) return;
+		var input = ensureOtherInput(select);
+		var wrap = input && input.parentElement;
+		var isOther = select.value === OTHER_VALUE;
+		if (wrap) wrap.style.display = isOther ? "block" : "none";
+		if (input) {
+			if (isOther) {
+				if (select.required || select.getAttribute("required") != null) {
+					input.setAttribute("required", "required");
+				}
+			} else {
+				input.removeAttribute("required");
+				if (!isOther) input.value = "";
+			}
+		}
+	}
+
+	function wireOtherSelect(select) {
+		if (!select || select.dataset.allowOther !== "1") return;
+		ensureOtherInput(select);
+		if (select.dataset.otherWired === "1") {
+			syncOtherVisibility(select);
+			return;
+		}
+		select.dataset.otherWired = "1";
+		select.addEventListener("change", function () {
+			syncOtherVisibility(select);
+		});
+		syncOtherVisibility(select);
+	}
+
 	function fillSelect(select, options, placeholder, disabled) {
 		if (!select) return;
 		var prev = select.value;
 		var unique = dedupeOptions(options);
+		var allowOther = select.dataset.allowOther === "1";
 		select.innerHTML = "";
 		var ph = document.createElement("option");
 		ph.value = "";
@@ -76,12 +138,22 @@
 		ph.textContent = placeholder || "-- Select an option --";
 		select.appendChild(ph);
 		unique.forEach(function (opt) {
+			if (normKey(opt) === normKey(OTHER_LABEL) || opt === OTHER_VALUE) return;
 			var o = document.createElement("option");
 			o.value = opt;
 			o.textContent = opt;
 			select.appendChild(o);
 		});
-		if (prev && unique.indexOf(prev) >= 0) {
+		if (allowOther) {
+			var otherOpt = document.createElement("option");
+			otherOpt.value = OTHER_VALUE;
+			otherOpt.textContent = OTHER_LABEL;
+			select.appendChild(otherOpt);
+		}
+		if (prev === OTHER_VALUE && allowOther) {
+			select.value = OTHER_VALUE;
+			ph.selected = false;
+		} else if (prev && unique.indexOf(prev) >= 0) {
 			select.value = prev;
 			ph.selected = false;
 		}
@@ -89,6 +161,8 @@
 		if (!disabled) {
 			select.removeAttribute("disabled");
 		}
+		if (allowOther) wireOtherSelect(select);
+		else syncOtherVisibility(select);
 	}
 
 	function findSelect(container, qid) {
@@ -104,11 +178,25 @@
 	function readSelectValue(el) {
 		if (!el) return "";
 		var v = el.value;
+		if (v === OTHER_VALUE) {
+			var otherEl = document.getElementById((el.id || el.getAttribute("name") || el.dataset.qid || "") + "__other");
+			var custom = otherEl ? String(otherEl.value || "").trim() : "";
+			return custom;
+		}
 		if (v != null && String(v).trim() !== "") return String(v).trim();
 		// Fallback: selected option text when value is oddly empty
 		var opt = el.options && el.options[el.selectedIndex];
-		if (opt && opt.value) return String(opt.value).trim();
+		if (opt && opt.value && opt.value !== OTHER_VALUE) return String(opt.value).trim();
 		return "";
+	}
+
+	function resolveAnswer(select) {
+		if (!select) return { value: "", isOther: false };
+		if (select.value === OTHER_VALUE) {
+			var otherEl = document.getElementById((select.id || select.getAttribute("name") || select.dataset.qid || "") + "__other");
+			return { value: otherEl ? String(otherEl.value || "").trim() : "", isOther: true };
+		}
+		return { value: readSelectValue(select), isOther: false };
 	}
 
 	function init(config) {
@@ -295,5 +383,12 @@
 			});
 	}
 
-	global.JodDynamicDropdown = { init: init };
+	global.JodDynamicDropdown = {
+		init: init,
+		OTHER_VALUE: OTHER_VALUE,
+		OTHER_LABEL: OTHER_LABEL,
+		wireOtherSelect: wireOtherSelect,
+		resolveAnswer: resolveAnswer,
+		fillSelect: fillSelect,
+	};
 })(window);

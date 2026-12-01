@@ -999,11 +999,14 @@ height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
 							break;
 
 						case 'dropdown':
-						case 'integrated_dropdown':
+						case 'integrated_dropdown': {
+							const allowOther = !!q.allow_other;
+							const optionList = q.type === 'integrated_dropdown' ? [] : (q.options || []);
 							fieldHtml = `
-								<select id="${qId}" name="${qId}" data-qid="${qId}" class="form-select${q.type === 'integrated_dropdown' ? ' smart-mapped-select' : ''}" ${q.required ? 'required' : ''} style="border-radius:${radius};"> <option value="" disabled selected>${escapeHtml(q.placeholder || '-- Select an option --')}</option> ${(q.type === 'integrated_dropdown' ? [] : (q.options || [])).map(opt => `<option value="${escapeHtml(opt)}">${escapeHtml(opt)}</option>`).join('')}
-								</select> `;
+								<select id="${qId}" name="${qId}" data-qid="${qId}" class="form-select${q.type === 'integrated_dropdown' ? ' smart-mapped-select' : ''}" ${q.required ? 'required' : ''}${allowOther ? ' data-allow-other="1"' : ''} style="border-radius:${radius};"> <option value="" disabled selected>${escapeHtml(q.placeholder || '-- Select an option --')}</option> ${optionList.map(opt => `<option value="${escapeHtml(opt)}">${escapeHtml(opt)}</option>`).join('')}${allowOther && q.type !== 'integrated_dropdown' ? '<option value="__other__">Other</option>' : ''}
+								</select>${allowOther ? `<div class="dropdown-other-wrap" data-other-for="${qId}" style="margin-top:0.55rem;display:none;"><input type="text" id="${qId}__other" name="${qId}__other" class="form-input" placeholder="Please specify" autocomplete="off" style="border-radius:${radius};" /></div>` : ''} `;
 							break;
+						}
 
 						case 'radio':
 							fieldHtml = `
@@ -1054,6 +1057,28 @@ height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
 						container: pubFormElement || document
 					});
 				}
+
+				(questionsContainer || pubFormElement || document).querySelectorAll('select[data-allow-other="1"]').forEach((sel) => {
+					if (window.JodDynamicDropdown && typeof window.JodDynamicDropdown.wireOtherSelect === "function") {
+						window.JodDynamicDropdown.wireOtherSelect(sel);
+					} else {
+						const otherWrap = (questionsContainer || document).querySelector(`[data-other-for="${CSS.escape(sel.id)}"]`);
+						const otherInput = document.getElementById(sel.id + "__other");
+						const sync = () => {
+							const isOther = sel.value === "__other__";
+							if (otherWrap) otherWrap.style.display = isOther ? "block" : "none";
+							if (otherInput) {
+								if (isOther && sel.required) otherInput.setAttribute("required", "required");
+								else {
+									otherInput.removeAttribute("required");
+									if (!isOther) otherInput.value = "";
+								}
+							}
+						};
+						sel.addEventListener("change", sync);
+						sync();
+					}
+				});
 
 				if (window.JodConditionalQuestions && typeof window.JodConditionalQuestions.init === "function") {
 					window.JodConditionalQuestions.init({
@@ -1161,6 +1186,7 @@ height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
 					if (isCondHidden) return;
 
 					let value = "";
+					let markedOther = false;
 					if (q.type === 'radio') {
 						const checked = pubFormElement.querySelector(`input[name="${qId}"]:checked`);
 						value = checked ? checked.value : "";
@@ -1169,12 +1195,33 @@ height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
 					} else if (q.type === 'terms') {
 						const termsCb = document.getElementById(qId);
 						value = termsCb && termsCb.checked ? "Agreed" : "Not Agreed";
+					} else if ((q.type === 'integrated_dropdown' || q.type === 'dropdown') && q.allow_other) {
+						const el = document.getElementById(qId);
+						if (el && window.JodDynamicDropdown && typeof window.JodDynamicDropdown.resolveAnswer === "function") {
+							const resolved = window.JodDynamicDropdown.resolveAnswer(el);
+							value = resolved.value || "";
+							markedOther = !!resolved.isOther;
+						} else if (el && el.value === "__other__") {
+							const otherEl = document.getElementById(qId + "__other");
+							value = otherEl ? String(otherEl.value || "").trim() : "";
+							markedOther = true;
+						} else {
+							value = el ? el.value.trim() : "";
+						}
+						if (markedOther && q.required && !value) {
+							lengthError = { qId: qId + "__other", message: `Please specify a value for "${qTitle}".` };
+							return;
+						}
 					} else {
 						const el = document.getElementById(qId);
 						value = el ? el.value.trim() : "";
 						if (q.type === 'email' && el && el.value) {
 							userEmail = el.value.trim();
 						}
+					}
+					if (markedOther) {
+						if (!Array.isArray(answers._other_fields)) answers._other_fields = [];
+						answers._other_fields.push(qId);
 					}
 					if ((q.type === 'short_answer' || q.type === 'paragraph') && value) {
 						const minL = q.min_length != null && q.min_length !== '' ? parseInt(q.min_length, 10) : null;
@@ -1489,6 +1536,6 @@ height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
 				fetchPublishedForm();
 			}
 		})();
-	</script> <script src="js/include.js?v=61"></script> <script src="js/auth.js?v=58"></script> <script src="js/profile.js?v=15"></script> <script src="js/script.js?v=67"></script> <script src="js/conditional-questions.js?v=2"></script> <script src="js/dynamic-dropdown.js?v=5"></script>
+	</script> <script src="js/include.js?v=61"></script> <script src="js/auth.js?v=58"></script> <script src="js/profile.js?v=15"></script> <script src="js/script.js?v=67"></script> <script src="js/conditional-questions.js?v=2"></script> <script src="js/dynamic-dropdown.js?v=6"></script>
 </body>
 </html>
