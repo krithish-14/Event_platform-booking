@@ -555,11 +555,8 @@ def pdf_page_count(data: bytes) -> int:
 
 
 def guest_label_for_index(index: int) -> str:
-    """The first ticket uses the buyer name. Every other ticket in the order is a guest."""
-    idx = int(index or 0)
-    if idx <= 0:
-        return ""
-    return "Guest"
+    """No Guest labels — each ticket shows its own attendee name."""
+    return ""
 
 
 def registration_contact(
@@ -576,7 +573,7 @@ def registration_contact(
     The saved booking value is only the checkout copy of the same form.
     A login profile name, email, or phone is never read here.
     """
-    name = str(form_name or "").strip() or str(saved_name or "").strip() or "Guest"
+    name = str(form_name or "").strip() or str(saved_name or "").strip() or ""
     email = str(form_email or "").strip() or str(saved_email or "").strip()
     phone = str(form_phone or "").strip() or str(saved_phone or "").strip()
     return name, email, phone
@@ -612,13 +609,9 @@ def _form_identity_for_booking(booking, db) -> tuple:
         return "", "", ""
 
 
-def attendee_display_name(name: str, index: int) -> str:
-    """Buyer name on ticket 1. Later tickets read 'Buyer name (Guest)'."""
-    base = _ascii_text(name, "")
-    label = guest_label_for_index(index)
-    if label and base:
-        return f"{base} ({label})"
-    return base or label
+def attendee_display_name(name: str, index: int = 0) -> str:
+    """Ticket face name — never appends Guest labels."""
+    return _ascii_text(name, "")
 
 
 def ticket_pdf_filename(booking_id, kind: str = "ticket", *, ticket_index: int = 0) -> str:
@@ -667,13 +660,15 @@ def _resolve_per_ticket_context(booking, qr_token: str = "", db=None) -> dict:
         token = (tickets[0].qr_token or "").strip()
         index = 0
 
+    active = tickets[index] if tickets and 0 <= index < len(tickets) else (tickets[0] if tickets else None)
     multi = len(tickets) > 1 or (len(tickets) == 1 and booking_qty > 1)
     if multi and tickets:
         divisor = max(len(tickets), booking_qty)
         return {
             "qr_token": token,
             "ticket_index": index,
-            "guest_label": guest_label_for_index(index),
+            "guest_label": "",
+            "ticket": active,
             "quantity": 1,
             "total_price": total / divisor if divisor else total,
             "gst_amount": gst / divisor if divisor else gst,
@@ -684,6 +679,7 @@ def _resolve_per_ticket_context(booking, qr_token: str = "", db=None) -> dict:
         "qr_token": token,
         "ticket_index": 0,
         "guest_label": "",
+        "ticket": active,
         "quantity": booking_qty,
         "total_price": total,
         "gst_amount": gst,
@@ -2056,9 +2052,9 @@ def build_mticket_pdf_from_booking(
     qty = max(1, int(ctx.get("quantity") or 1))
     total = float(ctx.get("total_price") or 0)
     gst = float(ctx.get("gst_amount") or 0)
-    guest_label = ctx.get("guest_label") or ""
-    if ticket_index is not None:
-        guest_label = guest_label_for_index(int(ticket_index))
+    guest_label = ""
+    idx = int(ticket_index if ticket_index is not None else ctx.get("ticket_index") or 0)
+    active_ticket = ctx.get("ticket")
     event_date = None
     public_start = getattr(event, "start_date", None) if event is not None else None
     if db is not None:
@@ -2085,19 +2081,22 @@ def build_mticket_pdf_from_booking(
     if ticket_layout and not layout_belongs_to_event(ticket_layout, event_id):
         ticket_layout = None
     form_name, form_email, form_phone = _form_identity_for_booking(booking, db)
+    ticket_name = (getattr(active_ticket, "attendee_name", None) or "").strip() if active_ticket else ""
+    ticket_email = (getattr(active_ticket, "attendee_email", None) or "").strip() if active_ticket else ""
+    ticket_phone = (getattr(active_ticket, "attendee_phone", None) or "").strip() if active_ticket else ""
     attendee_name, attendee_email, attendee_phone = registration_contact(
-        form_name,
-        form_email,
-        form_phone,
-        getattr(booking, "receiver_name", None),
-        getattr(booking, "receiver_email", None),
-        getattr(booking, "receiver_phone", None),
+        ticket_name or form_name,
+        ticket_email or form_email,
+        ticket_phone or form_phone,
+        getattr(booking, "receiver_name", None) if not ticket_name else ticket_name,
+        getattr(booking, "receiver_email", None) if not ticket_email else ticket_email,
+        getattr(booking, "receiver_phone", None) if not ticket_phone else ticket_phone,
     )
     form_answers = {}
     if db is not None:
         try:
             from APIs.bookings import _form_answers_for_booking
-            form_answers = _form_answers_for_booking(db, booking) or {}
+            form_answers = _form_answers_for_booking(db, booking, ticket_index=idx) or {}
         except Exception:
             form_answers = {}
 

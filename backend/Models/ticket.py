@@ -5,7 +5,7 @@ Ticket SQLAlchemy model.
 import uuid
 import secrets
 from datetime import datetime
-from sqlalchemy import Column, String, DateTime, ForeignKey
+from sqlalchemy import Column, Integer, String, DateTime, ForeignKey
 from sqlalchemy.orm import relationship, foreign
 
 from Models.base import Base, GUID
@@ -48,6 +48,13 @@ class Ticket(Base):
     created_at  = Column(DateTime, default=datetime.utcnow)
     used_at     = Column(DateTime, nullable=True)
     scanned_by  = Column(String(100), nullable=True)
+
+    # Per-ticket face identity (from repeat-section attendee answers)
+    attendee_name = Column(String(200), nullable=True)
+    attendee_email = Column(String(255), nullable=True)
+    attendee_phone = Column(String(50), nullable=True)
+    form_submission_id = Column(Integer, nullable=True, index=True)
+    attendee_index = Column(Integer, nullable=True)
 
     # Relationships
     booking = relationship(

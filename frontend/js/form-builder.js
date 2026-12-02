@@ -130,10 +130,71 @@ function initFormBuilder() {
 		}
 	];
 
+	function FS() {
+		return window.JodFormSchema || null;
+	}
+
+	function ensureSectionsFromQuestions() {
+		if (!Array.isArray(sections) || !sections.length) {
+			const fs = FS();
+			sections = fs
+				? [fs.defaultSection({ id: "sec_main", title: "Registration", questions: [] })]
+				: [{ id: "sec_main", title: "Registration", repeat_per_ticket: false, questions: [] }];
+		}
+		if (!activeSectionId || !sections.some((s) => s.id === activeSectionId)) {
+			activeSectionId = sections[0].id;
+		}
+	}
+
+	function activeSection() {
+		ensureSectionsFromQuestions();
+		return sections.find((s) => s.id === activeSectionId) || sections[0];
+	}
+
+	function syncQuestionsAlias() {
+		const sec = activeSection();
+		questions = sec && Array.isArray(sec.questions) ? sec.questions : [];
+	}
+
+	function exportSchemaPayload() {
+		ensureSectionsFromQuestions();
+		sections.forEach((s) => {
+			if (s.id === activeSectionId) s.questions = questions;
+		});
+		const fs = FS();
+		return fs ? fs.exportSchema(sections) : { _jod_schema: 2, sections: sections };
+	}
+
+	function flattenAllQuestions() {
+		ensureSectionsFromQuestions();
+		sections.forEach((s) => {
+			if (s.id === activeSectionId) s.questions = questions;
+		});
+		const fs = FS();
+		return fs ? fs.flattenQuestions({ sections: sections }) : questions.slice();
+	}
+
+	function applyImportedSchema(raw) {
+		const fs = FS();
+		const norm = fs ? fs.normalizeSchema(raw) : { sections: [{ id: "sec_main", title: "Registration", repeat_per_ticket: false, questions: Array.isArray(raw) ? raw : [] }] };
+		sections = norm.sections;
+		if (!sections.length) {
+			sections = [fs ? fs.defaultSection({ id: "sec_main", title: "Registration", questions: DEFAULT_QUESTIONS.map((q) => Object.assign({}, q, q.options ? { options: q.options.slice() } : null)) }) : { id: "sec_main", title: "Registration", repeat_per_ticket: false, questions: [] }];
+		}
+		activeSectionId = sections[0].id;
+		syncQuestionsAlias();
+	}
+
 	function reset() {
-		questions = DEFAULT_QUESTIONS.map(function (q) {
+		const defaults = DEFAULT_QUESTIONS.map(function (q) {
 			return Object.assign({}, q, q.options ? { options: q.options.slice() } : null);
 		});
+		const fs = FS();
+		sections = [fs
+			? fs.defaultSection({ id: "sec_main", title: "Registration", repeat_per_ticket: false, questions: defaults })
+			: { id: "sec_main", title: "Registration", repeat_per_ticket: false, questions: defaults }];
+		activeSectionId = sections[0].id;
+		syncQuestionsAlias();
 		formId = null;
 		version = 1;
 		isPublished = false;
@@ -153,22 +214,23 @@ function initFormBuilder() {
 			try { formMeta = JSON.parse(formMeta); } catch (_) { formMeta = null; }
 		}
 		if (Array.isArray(formMeta)) {
-			if (!questionsData || !questionsData.length) questionsData = formMeta;
+			if (!questionsData || !(Array.isArray(questionsData) ? questionsData.length : questionsData)) questionsData = formMeta;
 		} else if (formMeta && typeof formMeta === "object") {
 			if (formMeta.form_title && builderFormTitle) builderFormTitle.value = formMeta.form_title;
 			if (formMeta.form_description && builderFormDesc) builderFormDesc.value = formMeta.form_description;
-			if (Array.isArray(formMeta.schema)) questionsData = formMeta.schema;
+			if (formMeta.schema) questionsData = formMeta.schema;
 			if (formMeta.theme_json) applyThemeObject(formMeta.theme_json);
 		}
 		if (typeof questionsData === "string") {
 			try { questionsData = JSON.parse(questionsData); } catch (_) { questionsData = []; }
 		}
-		if (Array.isArray(questionsData)) {
-			questions = questionsData.length
-				? questionsData
-				: DEFAULT_QUESTIONS.map(function (q) {
+		if (questionsData && (Array.isArray(questionsData) || typeof questionsData === "object")) {
+			applyImportedSchema(questionsData);
+			if (!questions.length) {
+				applyImportedSchema(DEFAULT_QUESTIONS.map(function (q) {
 					return Object.assign({}, q, q.options ? { options: q.options.slice() } : null);
-				});
+				}));
+			}
 		}
 		let themeObj = reg.settings_json;
 		if (typeof themeObj === "string") {
@@ -404,40 +466,12 @@ function initFormBuilder() {
 	let version = 1;
 	let isPublished = false;
 
-	let questions = [
-		{
-			id: "q_name",
-			type: "short_answer",
-			title: "What is your Full Name?",
-			placeholder: "Enter your full name",
-			help_text: "Please enter your name as on official ID.",
-			required: true
-		},
-		{
-			id: "q_email",
-			type: "email",
-			title: "Email Address",
-			placeholder: "example@domain.com",
-			help_text: "",
-			required: true
-		},
-		{
-			id: "q_phone",
-			type: "phone",
-			title: "Mobile Phone Number",
-			placeholder: "9876543210",
-			help_text: "",
-			required: true
-		},
-		{
-			id: "q_food",
-			type: "radio",
-			title: "Dietary Preference",
-			help_text: "",
-			required: false,
-			options: ["Vegetarian", "Non-Vegetarian", "Vegan"]
-		}
-	];
+	let sections = [];
+	let activeSectionId = "sec_main";
+	let questions = [];
+	applyImportedSchema(DEFAULT_QUESTIONS.map(function (q) {
+		return Object.assign({}, q, q.options ? { options: q.options.slice() } : null);
+	}));
 
 	let theme = {
 		primary_color: "#2563eb",
@@ -760,46 +794,89 @@ function initFormBuilder() {
 		}
 	}
 
+	function persistActiveSectionQuestions() {
+		ensureSectionsFromQuestions();
+		sections.forEach((s) => {
+			if (s.id === activeSectionId) s.questions = questions;
+		});
+	}
+
+	function renderSectionsBar() {
+		const bar = document.getElementById("formSectionsBar");
+		if (!bar) return;
+		ensureSectionsFromQuestions();
+		persistActiveSectionQuestions();
+		bar.innerHTML = sections.map((sec) => {
+			const active = sec.id === activeSectionId;
+			return `
+				<div class="form-section-chip" data-sec-id="${sec.id}" style="display:flex;flex-wrap:wrap;align-items:center;gap:0.55rem;padding:0.65rem 0.75rem;border:1.5px solid ${active ? "#2563eb" : "#e2e8f0"};border-radius:10px;background:${active ? "#eff6ff" : "#f8fafc"};">
+					<button type="button" class="sec-select-btn" data-sec-id="${sec.id}" style="border:none;background:transparent;font-weight:800;color:#0f172a;cursor:pointer;padding:0;text-align:left;">${(sec.title || "Section").replace(/</g, "&lt;")}</button>
+					<label style="display:inline-flex;align-items:center;gap:0.35rem;font-size:0.78rem;color:#475569;font-weight:600;cursor:pointer;">
+						<input type="checkbox" class="sec-repeat-toggle" data-sec-id="${sec.id}" ${sec.repeat_per_ticket ? "checked" : ""} />
+						Duplicate this form for each ticket
+					</label>
+					<input type="text" class="setup-input sec-title-input" data-sec-id="${sec.id}" value="${String(sec.title || "").replace(/"/g, "&quot;")}" placeholder="Section title" style="flex:1;min-width:140px;padding:0.35rem 0.55rem;font-size:0.85rem;" />
+					${sections.length > 1 ? `<button type="button" class="sec-remove-btn" data-sec-id="${sec.id}" title="Remove section" style="border:none;background:#fee2e2;color:#b91c1c;border-radius:6px;width:1.85rem;height:1.85rem;cursor:pointer;font-weight:800;">×</button>` : ""}
+				</div>`;
+		}).join("");
+		bar.querySelectorAll(".sec-select-btn").forEach((btn) => {
+			btn.addEventListener("click", () => {
+				persistActiveSectionQuestions();
+				activeSectionId = btn.getAttribute("data-sec-id");
+				syncQuestionsAlias();
+				renderBuilderQuestions();
+				renderLivePreview();
+			});
+		});
+		bar.querySelectorAll(".sec-title-input").forEach((input) => {
+			input.addEventListener("input", () => {
+				const sec = sections.find((s) => s.id === input.getAttribute("data-sec-id"));
+				if (sec) sec.title = input.value;
+				renderLivePreview();
+			});
+			input.addEventListener("focus", () => {
+				persistActiveSectionQuestions();
+				activeSectionId = input.getAttribute("data-sec-id");
+				syncQuestionsAlias();
+				renderBuilderQuestions();
+			});
+		});
+		bar.querySelectorAll(".sec-repeat-toggle").forEach((cb) => {
+			cb.addEventListener("change", () => {
+				const sec = sections.find((s) => s.id === cb.getAttribute("data-sec-id"));
+				if (sec) sec.repeat_per_ticket = !!cb.checked;
+				renderSectionsBar();
+				renderLivePreview();
+			});
+		});
+		bar.querySelectorAll(".sec-remove-btn").forEach((btn) => {
+			btn.addEventListener("click", () => {
+				if (sections.length <= 1) return;
+				persistActiveSectionQuestions();
+				const id = btn.getAttribute("data-sec-id");
+				sections = sections.filter((s) => s.id !== id);
+				if (activeSectionId === id) activeSectionId = sections[0].id;
+				syncQuestionsAlias();
+				renderBuilderQuestions();
+				renderLivePreview();
+			});
+		});
+	}
+
 	function renderBuilderQuestions() {
+		ensureSectionsFromQuestions();
+		syncQuestionsAlias();
 		if (!questions || !Array.isArray(questions) || questions.length === 0) {
-			questions = [
-				{
-					id: "q_name",
-					type: "short_answer",
-					title: "What is your Full Name?",
-					placeholder: "Enter your full name",
-					help_text: "Please enter your name as on official ID.",
-					required: true
-				},
-				{
-					id: "q_email",
-					type: "email",
-					title: "Email Address",
-					placeholder: "example@domain.com",
-					help_text: "",
-					required: true
-				},
-				{
-					id: "q_phone",
-					type: "phone",
-					title: "Mobile Phone Number",
-					placeholder: "9876543210",
-					help_text: "",
-					required: true
-				},
-				{
-					id: "q_food",
-					type: "radio",
-					title: "Dietary Preference",
-					help_text: "",
-					required: false,
-					options: ["Vegetarian", "Non-Vegetarian", "Vegan"]
-				}
-			];
+			questions = DEFAULT_QUESTIONS.map(function (q) {
+				return Object.assign({}, q, q.options ? { options: q.options.slice() } : null);
+			});
+			persistActiveSectionQuestions();
 		}
 
+		renderSectionsBar();
+
 		const countEl = document.getElementById("questionCountLabel");
-		if (countEl) countEl.textContent = questions.length;
+		if (countEl) countEl.textContent = flattenAllQuestions().length;
 
 		const wizardPreview = document.getElementById("manageWizardQuestionsPreview");
 		if (wizardPreview) {
@@ -1320,15 +1397,32 @@ function initFormBuilder() {
 			previewSubmitBtn.style.borderRadius = radius;
 		}
 
-		// Render Questions Controls
+		// Render Questions Controls (sections; sample qty=2 when a section repeats)
 		previewRenderedForm.innerHTML = "";
+		persistActiveSectionQuestions();
+		const fs = FS();
+		const hasRepeat = sections.some((s) => s.repeat_per_ticket);
+		const previewQty = hasRepeat ? 2 : 1;
+		const previewBlocks = fs
+			? fs.forPublishedRender({ sections: sections }, previewQty)
+			: [{ section: { questions: questions, title: "Registration" }, ticketIndex: null, label: "", repeat: false, idPrefix: "" }];
+		const flatForConditional = flattenAllQuestions();
 
-		questions.forEach((q) => {
+		previewBlocks.forEach((block) => {
+			const secQuestions = (block.section && block.section.questions) || [];
+			if (block.label && (previewBlocks.length > 1 || block.repeat)) {
+				const heading = document.createElement("div");
+				heading.style.cssText = "font-size:0.78rem;font-weight:800;color:#2563eb;letter-spacing:0.04em;text-transform:uppercase;margin:0.35rem 0 0.15rem;";
+				heading.textContent = block.label;
+				previewRenderedForm.appendChild(heading);
+			}
+			secQuestions.forEach((q) => {
+			const fieldId = (block.idPrefix || "") + (q.id || "");
 			const group = document.createElement("div");
 			group.className = "setup-form-group";
 			group.dataset.qid = q.id;
 			group.setAttribute("data-question-group", "1");
-			if (q.id === focusedPreviewQid) group.classList.add("is-preview-focus");
+			if (q.id === focusedPreviewQid && !block.idPrefix) group.classList.add("is-preview-focus");
 
 			const reqSpan = q.required ? '<span style="color:#ef4444;">*</span>' : '';
 			const limitHint = charLimitHint(q);
@@ -1339,30 +1433,30 @@ function initFormBuilder() {
 			const escAttr = (v) => String(v == null ? "" : v).replace(/"/g, "&quot;");
 			const limitAttrs = charLimitAttrs(q);
 			const counterHtml = supportsCharRange(q.type) && (q.max_length != null || q.min_length != null)
-				? `<div class="char-count" data-for="${q.id}" style="font-size:0.72rem;color:#64748b;text-align:right;margin-top:0.25rem;">0${q.max_length != null ? " / " + q.max_length : ""}</div>`
+				? `<div class="char-count" data-for="${fieldId}" style="font-size:0.72rem;color:#64748b;text-align:right;margin-top:0.25rem;">0${q.max_length != null ? " / " + q.max_length : ""}</div>`
 				: "";
 
 			let fieldHtml = '';
 
 			switch (q.type) {
 				case 'short_answer':
-					fieldHtml = `<input type="text" id="${q.id}" name="${q.id}" class="setup-input" placeholder="${escAttr(q.placeholder || '')}"${limitAttrs} style="border-radius:${radius}; border-color:#cbd5e1;" />${counterHtml}`;
+					fieldHtml = `<input type="text" id="${fieldId}" name="${fieldId}" class="setup-input" placeholder="${escAttr(q.placeholder || '')}"${limitAttrs} style="border-radius:${radius}; border-color:#cbd5e1;" />${counterHtml}`;
 					break;
 				case 'email':
-					fieldHtml = `<input type="email" id="${q.id}" name="${q.id}" class="setup-input" placeholder="${escAttr(q.placeholder || '')}" style="border-radius:${radius}; border-color:#cbd5e1;" />`;
+					fieldHtml = `<input type="email" id="${fieldId}" name="${fieldId}" class="setup-input" placeholder="${escAttr(q.placeholder || '')}" style="border-radius:${radius}; border-color:#cbd5e1;" />`;
 					break;
 				case 'phone':
-					fieldHtml = `<input type="tel" id="${q.id}" name="${q.id}" class="setup-input" inputmode="numeric" autocomplete="tel" maxlength="10" pattern="[0-9]{10}" placeholder="${escAttr(q.placeholder || '10-digit mobile number')}" style="border-radius:${radius}; border-color:#cbd5e1;" /><span style="font-size:0.72rem;color:#64748b;margin-top:0.15rem;display:block;">Exactly 10 digits</span>`;
+					fieldHtml = `<input type="tel" id="${fieldId}" name="${fieldId}" class="setup-input" inputmode="numeric" autocomplete="tel" maxlength="10" pattern="[0-9]{10}" placeholder="${escAttr(q.placeholder || '10-digit mobile number')}" style="border-radius:${radius}; border-color:#cbd5e1;" /><span style="font-size:0.72rem;color:#64748b;margin-top:0.15rem;display:block;">Exactly 10 digits</span>`;
 					break;
 				case 'paragraph':
-					fieldHtml = `<textarea id="${q.id}" name="${q.id}" class="setup-textarea" placeholder="${escAttr(q.placeholder || '')}"${limitAttrs} style="border-radius:${radius}; border-color:#cbd5e1; min-height:70px;"></textarea>${counterHtml}`;
+					fieldHtml = `<textarea id="${fieldId}" name="${fieldId}" class="setup-textarea" placeholder="${escAttr(q.placeholder || '')}"${limitAttrs} style="border-radius:${radius}; border-color:#cbd5e1; min-height:70px;"></textarea>${counterHtml}`;
 					break;
 				case 'address':
-					fieldHtml = `<textarea id="${q.id}" name="${q.id}" class="setup-textarea" placeholder="${escAttr(q.placeholder || '')}" style="border-radius:${radius}; border-color:#cbd5e1; min-height:70px;"></textarea>`;
+					fieldHtml = `<textarea id="${fieldId}" name="${fieldId}" class="setup-textarea" placeholder="${escAttr(q.placeholder || '')}" style="border-radius:${radius}; border-color:#cbd5e1; min-height:70px;"></textarea>`;
 					break;
 				case 'dropdown':
 					fieldHtml = `
-						<select id="${q.id}" name="${q.id}" class="setup-select" style="border-radius:${radius}; padding-left:0.8rem;">
+						<select id="${fieldId}" name="${fieldId}" class="setup-select" style="border-radius:${radius}; padding-left:0.8rem;">
 							<option value="" disabled selected>${escAttr(q.placeholder || "-- Select an option --")}</option>
 							${(q.options || []).map(opt => `<option value="${escAttr(opt)}">${String(opt == null ? "" : opt).replace(/</g, "&lt;")}</option>`).join('')}
 						</select>
@@ -1370,7 +1464,7 @@ function initFormBuilder() {
 					break;
 				case 'integrated_dropdown':
 					fieldHtml = `
-						<select id="${q.id}" name="${q.id}" data-qid="${q.id}" data-smart-column="${String(q.smart_column_id || '').replace(/"/g, '&quot;')}" class="setup-select smart-mapped-select" data-smart-mapped="1"${q.allow_other ? ' data-allow-other="1"' : ""} style="border-radius:${radius}; padding-left:0.8rem;">
+						<select id="${fieldId}" name="${fieldId}" data-qid="${q.id}" data-smart-column="${String(q.smart_column_id || '').replace(/"/g, '&quot;')}" class="setup-select smart-mapped-select" data-smart-mapped="1"${q.allow_other ? ' data-allow-other="1"' : ""} style="border-radius:${radius}; padding-left:0.8rem;">
 							<option value="" disabled selected>${q.placeholder || (q.smart_column_name ? ('Loading ' + q.smart_column_name + '…') : 'Select…')}</option>
 						</select>
 					`;
@@ -1380,7 +1474,7 @@ function initFormBuilder() {
 						<div style="display:flex; flex-direction:column; gap:0.4rem; margin-top:0.2rem;">
 							${(q.options || []).map(opt => `
 								<label style="font-weight:600; font-size:0.88rem; cursor:pointer; display:flex; align-items:center; gap:0.4rem; color:#334155;">
-									<input type="radio" name="${q.id}" value="${escAttr(opt)}" /> ${String(opt == null ? "" : opt).replace(/</g, "&lt;")}
+									<input type="radio" name="${fieldId}" value="${escAttr(opt)}" /> ${String(opt == null ? "" : opt).replace(/</g, "&lt;")}
 								</label>
 							`).join('')}
 						</div>
@@ -1391,14 +1485,14 @@ function initFormBuilder() {
 						<div style="display:flex; flex-direction:column; gap:0.4rem; margin-top:0.2rem;">
 							${(q.options || []).map(opt => `
 								<label style="font-weight:600; font-size:0.88rem; cursor:pointer; display:flex; align-items:center; gap:0.4rem; color:#334155;">
-									<input type="checkbox" name="${q.id}" value="${escAttr(opt)}" /> ${String(opt == null ? "" : opt).replace(/</g, "&lt;")}
+									<input type="checkbox" name="${fieldId}" value="${escAttr(opt)}" /> ${String(opt == null ? "" : opt).replace(/</g, "&lt;")}
 								</label>
 							`).join('')}
 						</div>
 					`;
 					break;
 				case 'date':
-					fieldHtml = `<input type="date" id="${q.id}" name="${q.id}" class="setup-input" style="border-radius:${radius}; border-color:#cbd5e1;" />`;
+					fieldHtml = `<input type="date" id="${fieldId}" name="${fieldId}" class="setup-input" style="border-radius:${radius}; border-color:#cbd5e1;" />`;
 					break;
 				case 'file_upload':
 					fieldHtml = `
@@ -1410,12 +1504,12 @@ function initFormBuilder() {
 				case 'terms':
 					fieldHtml = `
 						<label style="font-weight:600; font-size:0.85rem; cursor:pointer; display:flex; align-items:center; gap:0.4rem; color:#334155;">
-							<input type="checkbox" id="${q.id}" name="${q.id}" value="agreed" /> I agree to the terms and event policies.
+							<input type="checkbox" id="${fieldId}" name="${fieldId}" value="agreed" /> I agree to the terms and event policies.
 						</label>
 					`;
 					break;
 				default:
-					fieldHtml = `<input type="text" id="${q.id}" name="${q.id}" class="setup-input" placeholder="${escAttr(q.placeholder || '')}" style="border-radius:${radius};" />`;
+					fieldHtml = `<input type="text" id="${fieldId}" name="${fieldId}" class="setup-input" placeholder="${escAttr(q.placeholder || '')}" style="border-radius:${radius};" />`;
 			}
 
 			group.innerHTML = `
@@ -1425,6 +1519,7 @@ function initFormBuilder() {
 			`;
 
 			previewRenderedForm.appendChild(group);
+			});
 		});
 
 		wirePreviewIntegratedDropdowns();
@@ -1432,7 +1527,7 @@ function initFormBuilder() {
 		if (window.JodConditionalQuestions && typeof window.JodConditionalQuestions.init === "function") {
 			window.JodConditionalQuestions.init({
 				container: previewRenderedForm,
-				schema: questions,
+				schema: flatForConditional,
 			});
 		}
 	}
@@ -1722,7 +1817,7 @@ function initFormBuilder() {
 			event_id: resolveActiveEventId(),
 			form_title: builderFormTitle.value.trim() || "Event Registration Form",
 			form_description: builderFormDesc.value.trim() || "",
-			schema_json: questions,
+			schema_json: exportSchemaPayload(),
 			theme_json: {
 				primary_color: themePrimaryColor ? themePrimaryColor.value : "#2563eb",
 				page_bg_color: themePageBgColor ? themePageBgColor.value : "#f8fafc",
@@ -1823,7 +1918,7 @@ function initFormBuilder() {
 			event_id: resolveActiveEventId(),
 			form_title: builderFormTitle.value.trim() || "Event Registration Form",
 			form_description: builderFormDesc.value.trim() || "",
-			schema_json: questions,
+			schema_json: exportSchemaPayload(),
 			theme_json: {
 				primary_color: themePrimaryColor ? themePrimaryColor.value : "#2563eb",
 				page_bg_color: themePageBgColor ? themePageBgColor.value : "#f8fafc",
@@ -1894,6 +1989,22 @@ function initFormBuilder() {
 		}
 	}
 
+	const btnAddSection = document.getElementById("btnAddSection");
+	if (btnAddSection) {
+		btnAddSection.addEventListener("click", () => {
+			persistActiveSectionQuestions();
+			const fs = FS();
+			const sec = fs
+				? fs.defaultSection({ title: "Attendee details", repeat_per_ticket: true, questions: [] })
+				: { id: "sec_" + Date.now().toString(36), title: "Attendee details", repeat_per_ticket: true, questions: [] };
+			sections.push(sec);
+			activeSectionId = sec.id;
+			syncQuestionsAlias();
+			renderBuilderQuestions();
+			renderLivePreview();
+		});
+	}
+
 	if (btnSaveDraftForm) btnSaveDraftForm.addEventListener("click", saveDraftForm);
 	if (btnPublishForm) btnPublishForm.addEventListener("click", publishFormLive);
 
@@ -1911,7 +2022,7 @@ function initFormBuilder() {
 			event_id: eventId,
 			form_title: builderFormTitle.value.trim() || "Event Registration Form",
 			form_description: builderFormDesc.value.trim() || "",
-			schema_json: questions,
+			schema_json: exportSchemaPayload(),
 			theme_json: {
 				primary_color: themePrimaryColor ? themePrimaryColor.value : "#2563eb",
 				page_bg_color: themePageBgColor ? themePageBgColor.value : "#f8fafc",
@@ -1941,7 +2052,14 @@ function initFormBuilder() {
 		reset,
 		loadSubmissionsData,
 		getSchema: function () {
-			return Array.isArray(questions) ? questions.slice() : [];
+			// Flat questions for ticket canvas / identity detection; sections via getSectionSchema.
+			return flattenAllQuestions();
+		},
+		getSectionSchema: function () {
+			return exportSchemaPayload();
+		},
+		getFlatQuestions: function () {
+			return flattenAllQuestions();
 		}
 	};
 
@@ -2001,8 +2119,8 @@ function initFormBuilder() {
 					if (typeof parsed === 'string') {
 						try { parsed = JSON.parse(parsed); } catch(e) {}
 					}
-					if (Array.isArray(parsed) && parsed.length > 0) {
-						questions = parsed;
+					if (parsed && (Array.isArray(parsed) ? parsed.length > 0 : typeof parsed === "object")) {
+						applyImportedSchema(parsed);
 					}
 				}
 

@@ -414,6 +414,9 @@ def _migrate_tables(engine=None):
                 ("booking_id", "UUID" if is_pg else "VARCHAR(36)"),
                 ("ticket_type", "VARCHAR(100)"),
                 ("ticket_price", "DOUBLE PRECISION" if is_pg else "FLOAT"),
+                ("group_id", "VARCHAR(64)"),
+                ("attendee_index", "INTEGER"),
+                ("is_buyer", "BOOLEAN"),
             ]
             with engine.connect() as conn:
                 for col_name, col_type in form_sub_migrations:
@@ -426,6 +429,28 @@ def _migrate_tables(engine=None):
                             print(f"  [DB MIGRATION] Added column form_submissions.{col_name}", flush=True)
                         except Exception as e:
                             print(f"  [DB MIGRATION WARN] Could not add column form_submissions.{col_name}: {e}", flush=True)
+                conn.commit()
+
+        if "tickets" in tables:
+            existing_cols = {c["name"] for c in inspector.get_columns("tickets")}
+            ticket_migrations = [
+                ("attendee_name", "VARCHAR(200)"),
+                ("attendee_email", "VARCHAR(255)"),
+                ("attendee_phone", "VARCHAR(50)"),
+                ("form_submission_id", "INTEGER"),
+                ("attendee_index", "INTEGER"),
+            ]
+            with engine.connect() as conn:
+                for col_name, col_type in ticket_migrations:
+                    if col_name not in existing_cols:
+                        try:
+                            if is_pg:
+                                conn.execute(text(f"ALTER TABLE tickets ADD COLUMN IF NOT EXISTS {col_name} {col_type};"))
+                            else:
+                                conn.execute(text(f"ALTER TABLE tickets ADD COLUMN {col_name} {col_type};"))
+                            print(f"  [DB MIGRATION] Added column tickets.{col_name}", flush=True)
+                        except Exception as e:
+                            print(f"  [DB MIGRATION WARN] Could not add column tickets.{col_name}: {e}", flush=True)
                 conn.commit()
 
         if "organizer_accounts" in tables:

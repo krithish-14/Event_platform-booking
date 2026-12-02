@@ -46,7 +46,8 @@ class FormSaveRequest(BaseModel):
 	event_id: Optional[str] = None
 	form_title: str = "Event Registration Form"
 	form_description: Optional[str] = None
-	schema_json: List[Dict[str, Any]]
+	# Flat question list (legacy) or sectioned schema {_jod_schema:2, sections:[...]}
+	schema_json: Any
 	theme_json: Optional[Dict[str, Any]] = None
 
 
@@ -55,7 +56,12 @@ class SubmissionRequest(BaseModel):
 	organizer_email: Optional[str] = None
 	event_id: Optional[str] = None
 	user_email: EmailStr
-	answers_json: Dict[str, Any]
+	answers_json: Optional[Dict[str, Any]] = None
+	# Multi-ticket group: once-section + N repeat attendees
+	shared_answers: Optional[Dict[str, Any]] = None
+	attendees: Optional[List[Dict[str, Any]]] = None
+	quantity: Optional[int] = None
+	group_id: Optional[str] = None
 	ticket_type: Optional[str] = None
 	ticket_price: Optional[float] = None
 
@@ -120,13 +126,44 @@ def _integer_form_id_for_event(db: Session, event_id: Optional[str], requested: 
 	return requested
 
 
-def _submission_payload(row: FormSubmission, message: str) -> dict:
-	return {
+def _submission_payload(row: FormSubmission, message: str, *, group_id: Optional[str] = None, quantity: Optional[int] = None) -> dict:
+	payload = {
 		"message": message,
 		"submission_id": row.id,
-		"status": row.status or "payment_pending",
-		"submitted_at": json_datetime(row.submission_time),
+		"status": getattr(row, "status", None) or "payment_pending",
+		"submitted_at": json_datetime(getattr(row, "submission_time", None)),
 	}
+	gid = group_id or getattr(row, "group_id", None)
+	if gid:
+		payload["group_id"] = gid
+	if quantity is not None:
+		payload["quantity"] = int(quantity)
+	return payload
+
+
+def _merge_group_answers(shared: Dict[str, Any], attendee: Dict[str, Any], *, index: int, group_id: str) -> Dict[str, Any]:
+	shared = dict(shared or {})
+	attendee = dict(attendee or {})
+	merged = dict(shared)
+	merged.update(attendee)
+	merged["_shared_answers"] = shared
+	merged["_attendee_answers"] = attendee
+	merged["_group_id"] = group_id
+	merged["_attendee_index"] = int(index)
+	return merged
+
+
+def _buyer_email_from_shared(shared: Dict[str, Any], fallback: str = "") -> str:
+	from Utils.form_contact import pick_attendee_email
+	email = (pick_attendee_email(shared) or "").strip().lower()
+	if email and "@" in email:
+		return email
+	for key in ("_contact_email", "email", "Email", "Email Address", "q_email"):
+		val = str((shared or {}).get(key) or "").strip().lower()
+		if val and "@" in val and "guest.com" not in val:
+			return val
+	fb = (fallback or "").strip().lower()
+	return fb if fb and "@" in fb else ""
 
 
 def _insert_form_submission(db: Session, values: Dict[str, Any]) -> FormSubmission:
@@ -645,18 +682,46 @@ def submit_attendee_response(
 		assert_ticket_sales_open(db, event_id_str)
 	form_id = _integer_form_id_for_event(db, event_id_str, payload.form_id) or 1
 
-	answers = dict(payload.answers_json or {})
-	# Smart Data Mapping — validate Excel-connected dropdown selections
-	if event_id_str:
+	shared_answers = dict(payload.shared_answers or {})
+	attendee_list = payload.attendees if isinstance(payload.attendees, list) else None
+	legacy_answers = dict(payload.answers_json or {})
+	qty = max(1, int(payload.quantity or 0) or 1)
+	if attendee_list is not None:
+		qty = max(1, len(attendee_list) or qty)
+		if not attendee_list:
+			attendee_list = [{} for _ in range(qty)]
+		elif len(attendee_list) < qty:
+			attendee_list = list(attendee_list) + [{} for _ in range(qty - len(attendee_list))]
+		else:
+			attendee_list = list(attendee_list)[:qty]
+	elif shared_answers and qty > 1:
+		attendee_list = [dict(legacy_answers) for _ in range(qty)]
+	else:
+		# Single-form legacy path
+		attendee_list = None
+		shared_answers = {}
+
+	if attendee_list is not None:
+		# Buyer email must come from the once (shared) section only.
+		buyer_from_shared = _buyer_email_from_shared(shared_answers, user_email)
+		if buyer_from_shared:
+			user_email = buyer_from_shared
+		answers = _merge_group_answers(shared_answers, attendee_list[0] if attendee_list else {}, index=0, group_id="pending")
+	else:
+		answers = legacy_answers
+
+	def _validate_mapped(ans: Dict[str, Any]) -> None:
+		if not event_id_str:
+			return
 		try:
 			from Services.dropdown_service import validate_mapped_answers, DropdownServiceError
 			expected_hash = None
-			if isinstance(answers.get("_data_mapping_hash"), str):
-				expected_hash = answers.get("_data_mapping_hash")
+			if isinstance(ans.get("_data_mapping_hash"), str):
+				expected_hash = ans.get("_data_mapping_hash")
 			validate_mapped_answers(
 				db,
 				event_id=event_id_str,
-				answers=answers,
+				answers=ans,
 				expected_hash=expected_hash,
 			)
 		except DropdownServiceError as exc:
@@ -669,23 +734,97 @@ def submit_attendee_response(
 				status_code=status.HTTP_400_BAD_REQUEST,
 				detail="Could not validate registration dropdown selections.",
 			)
+
+	# Smart Data Mapping — validate Excel-connected dropdown selections
+	_validate_mapped(answers if attendee_list is None else {**shared_answers, **(attendee_list[0] if attendee_list else {})})
+	if attendee_list is not None:
+		for att in attendee_list[1:]:
+			_validate_mapped({**shared_answers, **(att or {})})
+
 	ticket_type = (payload.ticket_type or "").strip() or None
 	ticket_price = payload.ticket_price
+	meta_source = answers if attendee_list is None else {**shared_answers, **(attendee_list[0] if attendee_list else {})}
 	if not ticket_type:
 		ticket_type = str(
-			answers.get("_ticket_type")
-			or answers.get("ticket_type")
-			or answers.get("Ticket Type")
-			or answers.get("Ticket")
+			meta_source.get("_ticket_type")
+			or meta_source.get("ticket_type")
+			or meta_source.get("Ticket Type")
+			or meta_source.get("Ticket")
 			or ""
 		).strip() or None
 	if ticket_type:
 		ticket_type = ticket_type[:100]
+	if ticket_type and attendee_list is None:
 		answers["_ticket_type"] = ticket_type
-	if ticket_price is not None:
+	if ticket_price is not None and attendee_list is None:
 		answers["_ticket_price"] = ticket_price
 
 	try:
+		import uuid as uuid_mod
+
+		# Multi-attendee group: create N rows; never fold into one unpaid row.
+		if attendee_list is not None:
+			group_id = (payload.group_id or "").strip() or f"grp_{uuid_mod.uuid4().hex[:16]}"
+			# Abandon prior unpaid buyer-row for same email+event so checkout picks this group.
+			if event_id_str:
+				event_keys = {event_id_str.lower(), event_id_str.lower().replace("-", "")}
+				for row in fetch_form_submissions(db):
+					row_email = (getattr(row, "user_email", None) or "").lower().strip()
+					if row_email != user_email:
+						continue
+					stored = str(getattr(row, "event_id", None) or "").strip().lower()
+					if stored not in event_keys and stored.replace("-", "") not in event_keys:
+						continue
+					status_val = (getattr(row, "status", None) or "").lower()
+					has_booking = bool(form_submission_booking_id(db, getattr(row, "id", None)))
+					if status_val == "paid" or has_booking:
+						continue
+					try:
+						db.execute(
+							text("UPDATE form_submissions SET status = :st WHERE id = :id"),
+							{"st": "superseded", "id": int(row.id)},
+						)
+						db.commit()
+					except Exception:
+						db.rollback()
+
+			buyer_row = None
+			for idx, att in enumerate(attendee_list):
+				merged = _merge_group_answers(shared_answers, att or {}, index=idx, group_id=group_id)
+				if ticket_type:
+					merged["_ticket_type"] = ticket_type
+				if ticket_price is not None:
+					merged["_ticket_price"] = ticket_price
+				if shared_answers.get("_data_mapping_hash"):
+					merged["_data_mapping_hash"] = shared_answers.get("_data_mapping_hash")
+				row_vals = {
+					"form_id": form_id,
+					"event_id": event_id_str,
+					"customer_id": customer_id,
+					"user_email": user_email,
+					"ticket_type": ticket_type,
+					"ticket_price": ticket_price,
+					"form_version": 1,
+					"answers_json": merged,
+					"status": "payment_pending",
+					"submission_time": utc_now(),
+					"group_id": group_id,
+					"attendee_index": idx,
+					"is_buyer": idx == 0,
+				}
+				sub = _insert_form_submission(db, row_vals)
+				if idx == 0:
+					buyer_row = sub
+			if buyer_row is None:
+				raise HTTPException(status_code=500, detail="Could not create registration group.")
+			_maybe_auto_issue_free_ticket(db, buyer_row)
+			return _submission_payload(
+				buyer_row,
+				"Registration submitted successfully!",
+				group_id=group_id,
+				quantity=len(attendee_list),
+			)
+
 		existing = None
 		if event_id_str:
 			event_keys = {event_id_str.lower(), event_id_str.lower().replace("-", "")}
@@ -693,6 +832,9 @@ def submit_attendee_response(
 			for row in fetch_form_submissions(db):
 				row_email = (getattr(row, "user_email", None) or "").lower().strip()
 				row_customer = str(getattr(row, "customer_id", None) or "").strip()
+				# Prefer buyer / primary rows when reusing unpaid registrations.
+				if getattr(row, "is_buyer", True) is False and getattr(row, "attendee_index", 0) not in (None, 0):
+					continue
 				if row_email != user_email and not (customer_id and row_customer == customer_id):
 					continue
 				candidates.append(row)
@@ -747,6 +889,9 @@ def submit_attendee_response(
 				"answers_json": answers,
 				"status": "payment_pending",
 				"submission_time": utc_now(),
+				"group_id": None,
+				"attendee_index": 0,
+				"is_buyer": True,
 			},
 		)
 		_maybe_auto_issue_free_ticket(db, sub)
@@ -1113,12 +1258,17 @@ def _question_columns(db: Session, event, submissions: list) -> List[str]:
 			reg_form = None
 		questions = []
 		if reg_form:
-			if isinstance(reg_form.questions_json, list):
-				questions = reg_form.questions_json
-			elif isinstance(reg_form.form_json, dict):
-				questions = reg_form.form_json.get("questions") or []
-			elif isinstance(reg_form.form_json, list):
-				questions = reg_form.form_json
+			try:
+				from Utils.form_schema import flatten_questions
+				raw = reg_form.questions_json
+				if not raw and isinstance(reg_form.form_json, dict):
+					raw = reg_form.form_json.get("schema") or reg_form.form_json.get("questions") or reg_form.form_json.get("fields")
+				elif not raw and isinstance(reg_form.form_json, list):
+					raw = reg_form.form_json
+				questions = flatten_questions(raw)
+			except Exception:
+				if isinstance(reg_form.questions_json, list):
+					questions = reg_form.questions_json
 		for item in questions:
 			if isinstance(item, dict):
 				add_title(item.get("title") or item.get("label") or item.get("name") or item.get("id"))
@@ -1140,10 +1290,17 @@ def _question_columns(db: Session, event, submissions: list) -> List[str]:
 			if form_def is None:
 				form_def = form_q.order_by(FormDefinition.id.desc()).first()
 			schema = form_def.schema_json if form_def else None
-			if isinstance(schema, list):
-				for item in schema:
-					if isinstance(item, dict):
-						add_title(item.get("title") or item.get("label") or item.get("id"))
+			if schema is not None:
+				try:
+					from Utils.form_schema import flatten_questions
+					for item in flatten_questions(schema):
+						if isinstance(item, dict):
+							add_title(item.get("title") or item.get("label") or item.get("id"))
+				except Exception:
+					if isinstance(schema, list):
+						for item in schema:
+							if isinstance(item, dict):
+								add_title(item.get("title") or item.get("label") or item.get("id"))
 
 	for row in submissions:
 		answers = _answers_dict(row)

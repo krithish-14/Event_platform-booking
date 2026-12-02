@@ -342,7 +342,7 @@
  nav.innerHTML = `<p class="ticket-multi-nav-title">${tickets.length} tickets in this order — select one to view or download</p><div class="ticket-multi-nav-buttons"></div>`;
  const buttons = nav.querySelector(".ticket-multi-nav-buttons");
  tickets.forEach((ticket, index) => {
- const label = ticket.guest_label ? `${data.receiver_name || "Guest"} (${ticket.guest_label})` : (data.receiver_name || (index === 0 ? "Primary ticket" : `Ticket ${index + 1}`));
+ const label = ticket.attendee_name || data.attendee_name || (index === 0 ? (data.receiver_name || "Ticket 1") : `Ticket ${index + 1}`);
  const btn = document.createElement("button");
  btn.type = "button";
  btn.className = "ticket-multi-nav-btn" + (String(data.qr_token || "") === String(ticket.qr_token || "") ? " is-active" : "");
@@ -727,10 +727,10 @@
  const recEmail = document.getElementById("receiverEmail");
  const recPhone = document.getElementById("receiverPhone");
 
- const attendeeName = data.receiver_name || "Guest";
- if (recName) recName.textContent = attendeeName;
- const shownEmail = data.receiver_email || data.receiver_email_masked || "—";
- const shownPhone = (data.receiver_phone && data.receiver_phone !== "N/A" ? data.receiver_phone : "") || data.receiver_phone_masked || "—";
+ const attendeeName = data.attendee_name || data.receiver_name || data.user_name || "";
+ if (recName) recName.textContent = attendeeName || "—";
+ const shownEmail = data.attendee_email || data.receiver_email || data.receiver_email_masked || "—";
+ const shownPhone = (data.attendee_phone || (data.receiver_phone && data.receiver_phone !== "N/A" ? data.receiver_phone : "") || data.receiver_phone_masked || "—");
  if (recEmail) recEmail.textContent = shownEmail;
  if (recPhone) recPhone.textContent = shownPhone;
  const attendeeNameEl = document.getElementById("ticketAttendeeName");
@@ -738,7 +738,7 @@
  const attendeeEmailEl = document.getElementById("ticketAttendeeEmail");
  const attendeePhone = shownPhone;
  const attendeeEmail = shownEmail;
- const displayName = data.guest_label ? `${attendeeName} (${data.guest_label})` : attendeeName;
+ const displayName = attendeeName || "—";
  if (attendeeNameEl) attendeeNameEl.textContent = displayName;
  if (attendeePhoneEl) attendeePhoneEl.textContent = attendeePhone;
  if (attendeeEmailEl) attendeeEmailEl.textContent = attendeeEmail;

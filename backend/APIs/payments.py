@@ -299,7 +299,12 @@ def _latest_host_form_submission(
             if _compact_id(row.event_id) != _compact_id(event_id):
                 continue
         status_val = (row.status or "").strip().lower()
-        if status_val in ("cancelled", "canceled", "refunded"):
+        if status_val in ("cancelled", "canceled", "refunded", "superseded"):
+            continue
+        # Multi-ticket groups: checkout binds to the buyer (once-form) row only.
+        is_buyer = getattr(row, "is_buyer", None)
+        att_idx = getattr(row, "attendee_index", None)
+        if is_buyer is False or (att_idx is not None and int(att_idx or 0) > 0):
             continue
         if unpaid_only:
             if status_val == "paid":
@@ -398,6 +403,9 @@ def _attendee_from_host_form(
     from Utils.form_contact import form_contact
 
     answers = _form_answers(submission)
+    # Once-section (shared) drives account / payment / delivery identity.
+    if isinstance(answers.get("_shared_answers"), dict) and answers.get("_shared_answers"):
+        answers = {**answers, **answers["_shared_answers"]}
     form_name, form_email, form_phone = form_contact(answers)
     form_email = form_email or _answer_value(answers, EMAIL_KEYS) or _pick_answer(
         answers, "email", "e-mail", "mail id", "mailid"

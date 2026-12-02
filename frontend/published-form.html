@@ -655,14 +655,24 @@ height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
 				return "";
 			}
 
+			function resolveTicketQuantity() {
+				let qty = 1;
+				try {
+					const bill = JSON.parse(sessionStorage.getItem("jod_pending_ticket_bill") || "{}") || {};
+					qty = Math.max(1, Number(bill.quantity) || 1);
+				} catch (_) {}
+				const urlQty = Number(urlParams.get("qty") || urlParams.get("quantity") || 0);
+				if (Number.isFinite(urlQty) && urlQty > 0) qty = Math.max(qty, Math.floor(urlQty));
+				return Math.max(1, qty);
+			}
+
 			function savePendingTicketBill() {
 				const ticketName = canonicalTicketName(resolvedTicketName || ticketType);
-				let qty = 1;
 				let prev = {};
 				try {
 					prev = JSON.parse(sessionStorage.getItem("jod_pending_ticket_bill") || "{}") || {};
-					qty = Math.max(1, Number(prev.quantity) || 1);
 				} catch (_) {}
+				const qty = Math.max(1, Number(prev.quantity) || resolveTicketQuantity());
 				const bill = {
 					eventId: (formData && formData.event_id) || eventId || "",
 					eventTitle: eventMeta.title || (formData && formData.form_title) || "",
@@ -943,19 +953,34 @@ height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
 					bannerContainer.style.display = "none";
 				}
 
-				// Render Questions
-				const schema = data.schema_json || [];
+				// Render Questions (once sections + N repeat copies)
+				const schemaRaw = data.schema_json || [];
+				const ticketQty = resolveTicketQuantity();
+				const fs = window.JodFormSchema;
+				const flatSchema = fs ? fs.flattenQuestions(schemaRaw) : (Array.isArray(schemaRaw) ? schemaRaw : []);
+				const renderBlocks = fs
+					? fs.forPublishedRender(schemaRaw, ticketQty)
+					: [{ section: { questions: flatSchema, title: "Registration" }, ticketIndex: null, label: "", repeat: false, idPrefix: "" }];
+				window.__jodPubFormMeta = {
+					quantity: ticketQty,
+					blocks: renderBlocks,
+					flatSchema: flatSchema,
+					schemaRaw: schemaRaw
+				};
 				questionsContainer.innerHTML = "";
+				hasEmailQuestionInSchema = false;
 
-				schema.forEach((q, idx) => {
-					if (q.type === "email" || (q.id && q.id.includes("email"))) {
-						hasEmailQuestionInSchema = true;
+				function appendQuestion(q, idx, idPrefix, blockRoot) {
+					if (q.type === "email" || (q.id && String(q.id).includes("email"))) {
+						if (!idPrefix) hasEmailQuestionInSchema = true;
 					}
-
 					const group = document.createElement("div");
 					group.className = "question-group";
-					const qId = q.id || `q_${idx}`;
-					group.dataset.qid = qId;
+					const baseId = q.id || `q_${idx}`;
+					const qId = (idPrefix || "") + baseId;
+					group.dataset.qid = baseId;
+					group.dataset.fieldId = qId;
+					if (idPrefix) group.dataset.ticketPrefix = idPrefix;
 					group.setAttribute("data-question-group", "1");
 
 					const reqSpan = q.required ? '<span class="req-star">*</span>' : '';
@@ -1003,7 +1028,7 @@ height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
 							const allowOther = !!q.allow_other;
 							const optionList = q.type === 'integrated_dropdown' ? [] : (q.options || []);
 							fieldHtml = `
-								<select id="${qId}" name="${qId}" data-qid="${qId}" class="form-select${q.type === 'integrated_dropdown' ? ' smart-mapped-select' : ''}" ${q.required ? 'required' : ''}${allowOther ? ' data-allow-other="1"' : ''} style="border-radius:${radius};"> <option value="" disabled selected>${escapeHtml(q.placeholder || '-- Select an option --')}</option> ${optionList.map(opt => `<option value="${escapeHtml(opt)}">${escapeHtml(opt)}</option>`).join('')}${allowOther && q.type !== 'integrated_dropdown' ? '<option value="__other__">Other</option>' : ''}
+								<select id="${qId}" name="${qId}" data-qid="${baseId}" class="form-select${q.type === 'integrated_dropdown' ? ' smart-mapped-select' : ''}" ${q.required ? 'required' : ''}${allowOther ? ' data-allow-other="1"' : ''} style="border-radius:${radius};"> <option value="" disabled selected>${escapeHtml(q.placeholder || '-- Select an option --')}</option> ${optionList.map(opt => `<option value="${escapeHtml(opt)}">${escapeHtml(opt)}</option>`).join('')}${allowOther && q.type !== 'integrated_dropdown' ? '<option value="__other__">Other</option>' : ''}
 								</select>${allowOther ? `<div class="dropdown-other-wrap" data-other-for="${qId}" style="margin-top:0.55rem;display:none;"><input type="text" id="${qId}__other" name="${qId}__other" class="form-input" placeholder="Enter answer" autocomplete="off" style="border-radius:${radius};" /></div>` : ''} `;
 							break;
 						}
@@ -1046,7 +1071,24 @@ height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
 						${fieldHtml}
 					`;
 
-					questionsContainer.appendChild(group);
+					(blockRoot || questionsContainer).appendChild(group);
+				}
+
+				renderBlocks.forEach((block) => {
+					const wrap = document.createElement("div");
+					wrap.className = "pub-form-section" + (block.repeat ? " pub-form-section-repeat" : "");
+					wrap.dataset.sectionId = (block.section && block.section.id) || "";
+					if (block.ticketIndex != null) wrap.dataset.ticketIndex = String(block.ticketIndex);
+					if (block.label && (renderBlocks.length > 1 || block.repeat)) {
+						const heading = document.createElement("h3");
+						heading.className = "pub-section-heading";
+						heading.style.cssText = "font-size:0.95rem;font-weight:800;color:#0f172a;margin:1.1rem 0 0.65rem;padding-bottom:0.35rem;border-bottom:1px solid #e2e8f0;";
+						heading.textContent = block.label;
+						wrap.appendChild(heading);
+					}
+					const qs = (block.section && block.section.questions) || [];
+					qs.forEach((q, idx) => appendQuestion(q, idx, block.idPrefix || "", wrap));
+					questionsContainer.appendChild(wrap);
 				});
 
 				if (window.JodDynamicDropdown) {
@@ -1083,7 +1125,7 @@ height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
 				if (window.JodConditionalQuestions && typeof window.JodConditionalQuestions.init === "function") {
 					window.JodConditionalQuestions.init({
 						container: questionsContainer || pubFormElement || document,
-						schema: schema,
+						schema: flatSchema,
 					});
 				}
 
@@ -1165,89 +1207,130 @@ height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
 					return;
 				}
 
-				const answers = {};
 				let userEmail = "";
 				let lengthError = null;
+				const meta = window.__jodPubFormMeta || {};
+				const blocks = Array.isArray(meta.blocks) ? meta.blocks : [];
+				const flatSchema = Array.isArray(meta.flatSchema) ? meta.flatSchema : ((formData && formData.schema_json) ? (window.JodFormSchema ? window.JodFormSchema.flattenQuestions(formData.schema_json) : formData.schema_json) : []);
+				const ticketQty = Math.max(1, Number(meta.quantity) || resolveTicketQuantity());
+				const hasRepeat = blocks.some((b) => b && b.repeat);
 
-				const schema = (formData && formData.schema_json) ? formData.schema_json : [];
-
-				schema.forEach((q, idx) => {
-					if (lengthError) return;
-					const qId = q.id || `q_${idx}`;
-					const qTitle = q.title || `Question ${idx + 1}`;
-					const group = questionsContainer
-						? questionsContainer.querySelector(`[data-qid="${CSS.escape(String(qId))}"]`)
+				function readQuestionValue(q, fieldId, scopeRoot) {
+					const qTitle = q.title || q.id || "Question";
+					const group = (scopeRoot || questionsContainer)
+						? (scopeRoot || questionsContainer).querySelector(`[data-field-id="${CSS.escape(String(fieldId))}"]`)
+							|| (scopeRoot || questionsContainer).querySelector(`[data-qid="${CSS.escape(String(q.id || ""))}"]`)
 						: null;
 					const isCondHidden = group && (
 						group.getAttribute("data-cond-hidden") === "1" ||
 						group.hidden ||
 						group.style.display === "none"
 					);
-					if (isCondHidden) return;
+					if (isCondHidden) return { skip: true };
 
 					let value = "";
 					let markedOther = false;
 					if (q.type === 'radio') {
-						const checked = pubFormElement.querySelector(`input[name="${qId}"]:checked`);
+						const checked = pubFormElement.querySelector(`input[name="${fieldId}"]:checked`);
 						value = checked ? checked.value : "";
 					} else if (q.type === 'checkbox') {
-						value = Array.from(pubFormElement.querySelectorAll(`input[name="${qId}"]:checked`)).map(cb => cb.value);
+						value = Array.from(pubFormElement.querySelectorAll(`input[name="${fieldId}"]:checked`)).map(cb => cb.value);
 					} else if (q.type === 'terms') {
-						const termsCb = document.getElementById(qId);
+						const termsCb = document.getElementById(fieldId);
 						value = termsCb && termsCb.checked ? "Agreed" : "Not Agreed";
 					} else if ((q.type === 'integrated_dropdown' || q.type === 'dropdown') && q.allow_other) {
-						const el = document.getElementById(qId);
+						const el = document.getElementById(fieldId);
 						if (el && window.JodDynamicDropdown && typeof window.JodDynamicDropdown.resolveAnswer === "function") {
 							const resolved = window.JodDynamicDropdown.resolveAnswer(el);
 							value = resolved.value || "";
 							markedOther = !!resolved.isOther;
 						} else if (el && el.value === "__other__") {
-							const otherEl = document.getElementById(qId + "__other");
+							const otherEl = document.getElementById(fieldId + "__other");
 							value = otherEl ? String(otherEl.value || "").trim() : "";
 							markedOther = true;
 						} else {
 							value = el ? el.value.trim() : "";
 						}
 						if (markedOther && q.required && !value) {
-							lengthError = { qId: qId + "__other", message: `Please specify a value for "${qTitle}".` };
-							return;
+							return { error: { qId: fieldId + "__other", message: `Please specify a value for "${qTitle}".` } };
 						}
 					} else {
-						const el = document.getElementById(qId);
+						const el = document.getElementById(fieldId);
 						value = el ? el.value.trim() : "";
-						if (q.type === 'email' && el && el.value) {
-							userEmail = el.value.trim();
-						}
-					}
-					if (markedOther) {
-						if (!Array.isArray(answers._other_fields)) answers._other_fields = [];
-						answers._other_fields.push(qId);
 					}
 					if ((q.type === 'short_answer' || q.type === 'paragraph') && value) {
 						const minL = q.min_length != null && q.min_length !== '' ? parseInt(q.min_length, 10) : null;
 						const maxL = q.max_length != null && q.max_length !== '' ? parseInt(q.max_length, 10) : null;
 						const len = String(value).length;
 						if (Number.isFinite(minL) && minL >= 0 && len < minL) {
-							lengthError = { qId, message: `"${qTitle}" needs at least ${minL} characters (currently ${len}).` };
-							return;
+							return { error: { qId: fieldId, message: `"${qTitle}" needs at least ${minL} characters (currently ${len}).` } };
 						}
 						if (Number.isFinite(maxL) && maxL >= 1 && len > maxL) {
-							lengthError = { qId, message: `"${qTitle}" allows at most ${maxL} characters (currently ${len}).` };
-							return;
+							return { error: { qId: fieldId, message: `"${qTitle}" allows at most ${maxL} characters (currently ${len}).` } };
 						}
 					}
 					if (q.type === 'phone' && value) {
 						const digits = String(value).replace(/\D/g, "");
 						value = digits;
 						if (digits.length !== 10) {
-							lengthError = { qId, message: `"${qTitle}" must be exactly 10 digits.` };
-							return;
+							return { error: { qId: fieldId, message: `"${qTitle}" must be exactly 10 digits.` } };
 						}
 					}
-					/* Title (legacy admin) + question id (ticket canvas form fields). */
-					answers[qTitle] = value;
-					if (qId) answers[qId] = value;
-				});
+					if (q.required) {
+						const empty = Array.isArray(value) ? !value.length : !String(value || "").trim();
+						if (empty && q.type !== 'terms') {
+							return { error: { qId: fieldId, message: `"${qTitle}" is required.` } };
+						}
+						if (q.type === 'terms' && value !== "Agreed") {
+							return { error: { qId: fieldId, message: `Please agree to "${qTitle}".` } };
+						}
+					}
+					return { value, markedOther, qTitle, qId: q.id };
+				}
+
+				function collectFromQuestions(questions, idPrefix, scopeRoot) {
+					const out = {};
+					(questions || []).forEach((q, idx) => {
+						if (lengthError) return;
+						const baseId = q.id || `q_${idx}`;
+						const fieldId = (idPrefix || "") + baseId;
+						const result = readQuestionValue(q, fieldId, scopeRoot);
+						if (result.skip) return;
+						if (result.error) {
+							lengthError = result.error;
+							return;
+						}
+						if (result.markedOther) {
+							if (!Array.isArray(out._other_fields)) out._other_fields = [];
+							out._other_fields.push(baseId);
+						}
+						out[result.qTitle] = result.value;
+						if (baseId) out[baseId] = result.value;
+						if (q.type === 'email' && result.value && !idPrefix) {
+							userEmail = String(result.value).trim();
+						}
+					});
+					return out;
+				}
+
+				const shared_answers = {};
+				const attendees = [];
+				if (blocks.length) {
+					blocks.forEach((block) => {
+						if (lengthError) return;
+						const qs = (block.section && block.section.questions) || [];
+						const collected = collectFromQuestions(qs, block.idPrefix || "", questionsContainer);
+						if (block.repeat) {
+							attendees[block.ticketIndex != null ? block.ticketIndex : attendees.length] = collected;
+						} else {
+							Object.assign(shared_answers, collected);
+						}
+					});
+				} else {
+					Object.assign(shared_answers, collectFromQuestions(flatSchema, "", questionsContainer));
+				}
+				while (attendees.length < ticketQty && hasRepeat) attendees.push({});
+				const answers = Object.assign({}, shared_answers, attendees[0] || {});
 
 				if (lengthError) {
 					alert(lengthError.message);
@@ -1256,12 +1339,16 @@ height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
 					return;
 				}
 
-				const contact = contactFromSchema(schema, answers);
+				const contact = contactFromSchema(flatSchema, shared_answers);
+				if (contact.name) shared_answers._contact_name = contact.name;
+				if (contact.email) shared_answers._contact_email = contact.email;
+				if (contact.phone) shared_answers._contact_phone = contact.phone;
 				if (contact.name) answers._contact_name = contact.name;
 				if (contact.email) answers._contact_email = contact.email;
 				if (contact.phone) answers._contact_phone = contact.phone;
+				if (contact.email) userEmail = contact.email;
 
-				// Fallback to standalone email if no email field in schema
+				// Fallback to standalone email if no email field in once-section
 				if (!userEmail && attendeeEmailInput && attendeeEmailInput.value) {
 					userEmail = attendeeEmailInput.value.trim();
 				}
@@ -1279,22 +1366,25 @@ height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
 				}
 				window.__jodGuestCheckout = {
 					email: userEmail,
-					name: guestNameFromAnswers(answers),
-					phone: guestPhoneFromAnswers(answers)
+					name: guestNameFromAnswers(shared_answers),
+					phone: guestPhoneFromAnswers(shared_answers)
 				};
 				try { sessionStorage.setItem("jod_guest_checkout", JSON.stringify(window.__jodGuestCheckout)); } catch (_) {}
 
 				const chosenTicket = canonicalTicketName(resolvedTicketName || ticketType) || resolveTicketFromAnswers(answers);
 				if (chosenTicket) {
 					answers["_ticket_type"] = chosenTicket;
+					shared_answers["_ticket_type"] = chosenTicket;
 				}
 				const priceVal = Number(resolvedTicketPrice || ticketPrice);
 				if (Number.isFinite(priceVal)) {
 					answers["_ticket_price"] = priceVal;
+					shared_answers["_ticket_price"] = priceVal;
 				}
 				const mappingHashEl = document.getElementById("_data_mapping_hash");
 				if (mappingHashEl && mappingHashEl.value) {
 					answers["_data_mapping_hash"] = mappingHashEl.value;
+					shared_answers["_data_mapping_hash"] = mappingHashEl.value;
 				}
 
 				function integerFormId(value) {
@@ -1313,8 +1403,13 @@ height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
 					user_email: userEmail,
 					answers_json: answers,
 					ticket_type: chosenTicket || null,
-					ticket_price: Number.isFinite(priceVal) ? priceVal : null
+					ticket_price: Number.isFinite(priceVal) ? priceVal : null,
+					quantity: ticketQty
 				};
+				if (hasRepeat) {
+					payload.shared_answers = shared_answers;
+					payload.attendees = attendees.length ? attendees : Array.from({ length: ticketQty }, () => ({}));
+				}
 
 				// UI Loading state
 				submitBtn.disabled = true;
@@ -1536,6 +1631,6 @@ height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
 				fetchPublishedForm();
 			}
 		})();
-	</script> <script src="js/include.js?v=61"></script> <script src="js/auth.js?v=58"></script> <script src="js/profile.js?v=15"></script> <script src="js/script.js?v=67"></script> <script src="js/conditional-questions.js?v=2"></script> <script src="js/dynamic-dropdown.js?v=7"></script>
+	</script> <script src="js/include.js?v=61"></script> <script src="js/auth.js?v=58"></script> <script src="js/profile.js?v=15"></script> <script src="js/script.js?v=67"></script> <script src="js/form-schema.js?v=1"></script> <script src="js/conditional-questions.js?v=2"></script> <script src="js/dynamic-dropdown.js?v=7"></script>
 </body>
 </html>

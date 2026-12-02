@@ -554,7 +554,10 @@ def _serialize_ticket_rows(tickets: list, active_token: str = "") -> list:
             "ticket_status": getattr(ticket, "ticket_status", None),
             "used_at": getattr(ticket, "used_at", None),
             "ticket_index": index,
-            "guest_label": _guest_label_for_index(index) or None,
+            "guest_label": None,
+            "attendee_name": (getattr(ticket, "attendee_name", None) or "").strip() or None,
+            "attendee_email": (getattr(ticket, "attendee_email", None) or "").strip() or None,
+            "attendee_phone": (getattr(ticket, "attendee_phone", None) or "").strip() or None,
             "is_primary": index == 0,
             "is_active": bool(active and token == active),
         })
@@ -582,7 +585,18 @@ def _apply_active_ticket_fields(payload: dict, tickets: list, active_token: str 
     payload["ticket_status"] = getattr(active_ticket, "ticket_status", None)
     payload["used_at"] = getattr(active_ticket, "used_at", None)
     payload["ticket_index"] = index
-    payload["guest_label"] = _guest_label_for_index(index) or None
+    payload["guest_label"] = None
+    payload["attendee_name"] = (getattr(active_ticket, "attendee_name", None) or "").strip() or payload.get("receiver_name")
+    payload["attendee_email"] = (getattr(active_ticket, "attendee_email", None) or "").strip() or payload.get("receiver_email")
+    payload["attendee_phone"] = (getattr(active_ticket, "attendee_phone", None) or "").strip() or payload.get("receiver_phone")
+    if payload.get("attendee_name"):
+        payload["receiver_name"] = payload["attendee_name"]
+        payload["user_name"] = payload["attendee_name"]
+    if payload.get("attendee_email"):
+        payload["receiver_email"] = payload["attendee_email"]
+        payload["user_email"] = payload["attendee_email"]
+    if payload.get("attendee_phone"):
+        payload["receiver_phone"] = payload["attendee_phone"]
     payload["quantity"] = 1
     payload["total_price"] = total / divisor if divisor else total
     payload["gst_amount"] = gst / divisor if divisor else gst
@@ -738,8 +752,13 @@ def _form_schema_questions_for_event(db, event_id) -> list:
                     raw = form_json.get("questions") or form_json.get("fields")
                 elif isinstance(form_json, list):
                     raw = form_json
-        if isinstance(raw, list):
-            questions.extend([q for q in raw if isinstance(q, dict)])
+        if raw is not None:
+            try:
+                from Utils.form_schema import flatten_questions
+                questions.extend([q for q in flatten_questions(raw) if isinstance(q, dict)])
+            except Exception:
+                if isinstance(raw, list):
+                    questions.extend([q for q in raw if isinstance(q, dict)])
 
         if not questions:
             form_def = None
@@ -753,8 +772,13 @@ def _form_schema_questions_for_event(db, event_id) -> list:
             except Exception:
                 form_def = None
             schema = getattr(form_def, "schema_json", None) if form_def else None
-            if isinstance(schema, list):
-                questions.extend([q for q in schema if isinstance(q, dict)])
+            if schema is not None:
+                try:
+                    from Utils.form_schema import flatten_questions
+                    questions.extend([q for q in flatten_questions(schema) if isinstance(q, dict)])
+                except Exception:
+                    if isinstance(schema, list):
+                        questions.extend([q for q in schema if isinstance(q, dict)])
     except Exception:
         return questions
     return questions
@@ -764,20 +788,65 @@ def _normalize_answer_key(value: str) -> str:
     return re.sub(r"[^a-z0-9]+", "", str(value or "").strip().lower())
 
 
-def _form_answers_for_booking(db, booking) -> dict:
+def _merged_answers_for_ticket_index(db, booking, ticket_index: int = 0) -> dict:
+    """Shared once-form answers + that seat's repeat-section answers."""
+    buyer_row = _form_submission_row_for_booking(db, booking)
+    if buyer_row is None:
+        return {}
+    try:
+        from Utils.form_submission_query import parse_answers_json, fetch_form_submissions
+        buyer_answers = parse_answers_json(getattr(buyer_row, "answers_json", None))
+    except Exception:
+        buyer_answers = getattr(buyer_row, "answers_json", None) or {}
+        fetch_form_submissions = None
+    if not isinstance(buyer_answers, dict):
+        buyer_answers = {}
+    shared = buyer_answers.get("_shared_answers") if isinstance(buyer_answers.get("_shared_answers"), dict) else {}
+    group_id = (getattr(buyer_row, "group_id", None) or buyer_answers.get("_group_id") or "").strip()
+    attendee_answers = {}
+    if group_id and fetch_form_submissions is not None:
+        try:
+            for row in fetch_form_submissions(db):
+                rid = (getattr(row, "group_id", None) or "").strip()
+                ans = parse_answers_json(getattr(row, "answers_json", None))
+                if not rid:
+                    rid = str((ans or {}).get("_group_id") or "").strip()
+                if rid != group_id:
+                    continue
+                try:
+                    idx = int(getattr(row, "attendee_index", None) if getattr(row, "attendee_index", None) is not None else (ans or {}).get("_attendee_index") or 0)
+                except Exception:
+                    idx = 0
+                if idx == int(ticket_index or 0):
+                    if isinstance((ans or {}).get("_attendee_answers"), dict):
+                        attendee_answers = ans["_attendee_answers"]
+                    else:
+                        attendee_answers = {k: v for k, v in (ans or {}).items() if not str(k).startswith("_")}
+                    break
+        except Exception:
+            attendee_answers = {}
+    if not attendee_answers and isinstance(buyer_answers.get("_attendee_answers"), dict) and int(ticket_index or 0) == 0:
+        attendee_answers = buyer_answers["_attendee_answers"]
+    merged = dict(shared or {})
+    if attendee_answers:
+        merged.update(attendee_answers)
+    else:
+        # Legacy single submission: use flat answers excluding meta.
+        for k, v in buyer_answers.items():
+            if str(k).startswith("_"):
+                continue
+            merged[k] = v
+    return merged
+
+
+def _form_answers_for_booking(db, booking, ticket_index: int = 0) -> dict:
     """Flat registration answers for ticket canvas form fields.
 
     Published forms store answers under question titles. Ticket canvas fields
     look up by form_question_id and form_label — alias both directions.
+    Merges shared once-section answers with the selected ticket's attendee answers.
     """
-    row = _form_submission_row_for_booking(db, booking)
-    if row is None:
-        return {}
-    try:
-        from Utils.form_submission_query import parse_answers_json
-        answers = parse_answers_json(getattr(row, "answers_json", None))
-    except Exception:
-        answers = getattr(row, "answers_json", None)
+    answers = _merged_answers_for_ticket_index(db, booking, ticket_index=ticket_index)
     if not isinstance(answers, dict):
         return {}
 
@@ -903,23 +972,6 @@ def _serialize_booking(b: Booking, db: Optional[Session] = None, *, active_qr_to
     event_title = b.event.title if b.event else "Event"
     event_venue = (b.event.venue or b.event.location) if b.event else None
     event_start = b.event.start_date if b.event else None
-    form_name, form_email, form_phone = _form_attendee_for_booking(db, b)
-    from Services.ticket_pdf import registration_contact
-    user_name, user_email, user_phone = registration_contact(
-        form_name,
-        form_email,
-        form_phone,
-        b.receiver_name,
-        b.receiver_email,
-        b.receiver_phone,
-    )
-    user_city = b.customer.city if b.customer else None
-
-    pid = getattr(b, "payment_id", None)
-    pmode = getattr(b, "payment_mode", None) or "UPI"
-    gst = _as_float(getattr(b, "gst_amount", None))
-    seat = getattr(b, "seat_number", None) or ""
-
     tickets = _booking_tickets(b, db=db)
     active_token = (active_qr_token or "").strip()
     active_ticket = None
@@ -931,13 +983,32 @@ def _serialize_booking(b: Booking, db: Optional[Session] = None, *, active_qr_to
                 active_index = index
                 break
     primary_ticket = active_ticket or (tickets[0] if tickets else None)
+    form_name, form_email, form_phone = _form_attendee_for_booking(db, b)
+    from Services.ticket_pdf import registration_contact
+    # Prefer per-ticket stamped identity when viewing a specific seat.
+    ticket_name = (getattr(primary_ticket, "attendee_name", None) or "").strip() if primary_ticket else ""
+    ticket_email = (getattr(primary_ticket, "attendee_email", None) or "").strip() if primary_ticket else ""
+    ticket_phone = (getattr(primary_ticket, "attendee_phone", None) or "").strip() if primary_ticket else ""
+    user_name, user_email, user_phone = registration_contact(
+        ticket_name or form_name,
+        ticket_email or form_email,
+        ticket_phone or form_phone,
+        b.receiver_name if not ticket_name else ticket_name,
+        b.receiver_email if not ticket_email else ticket_email,
+        b.receiver_phone if not ticket_phone else ticket_phone,
+    )
+    user_city = b.customer.city if b.customer else None
+
+    pid = getattr(b, "payment_id", None)
+    pmode = getattr(b, "payment_mode", None) or "UPI"
+    gst = _as_float(getattr(b, "gst_amount", None))
+    seat = getattr(b, "seat_number", None) or ""
+
     ticket_id = str(primary_ticket.ticket_id) if primary_ticket else None
     qr_token = primary_ticket.qr_token if primary_ticket else None
     ticket_status = primary_ticket.ticket_status if primary_ticket else (b.status or None)
     used_at = primary_ticket.used_at if primary_ticket else None
-    guest_label = _guest_label_for_index(active_index) if active_ticket else (_guest_label_for_index(0) if tickets else None)
-    if guest_label == "":
-        guest_label = None
+    guest_label = None
     tickets_payload = _serialize_ticket_rows(tickets, active_token=active_token or (qr_token or ""))
     ticket_image, card_image, hero_image = _booking_event_images(b, db=db)
     start_display, end_display, start_time, end_time = _event_schedule_display(
@@ -954,7 +1025,7 @@ def _serialize_booking(b: Booking, db: Optional[Session] = None, *, active_qr_to
     form_answers = {}
     if db is not None:
         try:
-            form_answers = _form_answers_for_booking(db, b) or {}
+            form_answers = _form_answers_for_booking(db, b, ticket_index=active_index) or {}
         except Exception:
             form_answers = {}
 

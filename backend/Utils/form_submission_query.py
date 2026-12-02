@@ -100,6 +100,9 @@ def _select_sql(columns: Set[str]) -> Optional[str]:
     add("status", "status" if "status" in columns else None)
     time_col = _first_existing(columns, _TIME_CANDIDATES)
     add("submission_time", time_col)
+    add("group_id", "group_id" if "group_id" in columns else None)
+    add("attendee_index", "attendee_index" if "attendee_index" in columns else None)
+    add("is_buyer", "is_buyer" if "is_buyer" in columns else None)
     order_col = time_col or "id"
     return (
         "SELECT " + ", ".join(chunks) +
@@ -118,6 +121,15 @@ def _namespace_from_mapping(mapping: Any) -> SimpleNamespace:
             form_id = int(form_id)
     except Exception:
         pass
+    is_buyer = data.get("is_buyer")
+    if is_buyer is None:
+        is_buyer = True
+    attendee_index = data.get("attendee_index")
+    try:
+        if attendee_index is not None:
+            attendee_index = int(attendee_index)
+    except Exception:
+        attendee_index = 0
     return SimpleNamespace(
         id=data.get("id"),
         form_id=form_id,
@@ -130,6 +142,9 @@ def _namespace_from_mapping(mapping: Any) -> SimpleNamespace:
         answers_json=parse_answers_json(data.get("answers_json")),
         status=data.get("status"),
         submission_time=data.get("submission_time"),
+        group_id=data.get("group_id"),
+        attendee_index=attendee_index if attendee_index is not None else 0,
+        is_buyer=bool(is_buyer),
         booking_id=None,
         customer=None,
     )

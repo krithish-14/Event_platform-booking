@@ -51,6 +51,7 @@ from Utils.categories import (
     normalize_category,
 )
 from Utils.text_sanitize import sanitize_text, sanitize_rich_text
+from Utils.form_schema import questions_count as form_questions_count
 from Services.geo_validation import parse_venue_coords, sanitize_place_id, sanitize_venue_address
 from Services.ticket_templates import list_templates_public
 from Services.history_report_pdf import build_history_report_pdf_bytes, history_report_pdf_filename
@@ -1721,7 +1722,7 @@ class SaveRegistrationFormRequest(BaseModel):
     event_id: Optional[str] = None
     organizer_email: str
     form_json: Optional[Any] = None
-    questions_json: Optional[List[Dict[str, Any]]] = None
+    questions_json: Optional[Any] = None
     required_fields: Optional[List[str]] = None
     field_order: Optional[List[str]] = None
     settings_json: Optional[Dict[str, Any]] = None
@@ -2508,7 +2509,7 @@ def save_registration_form(
         "published": reg_form.published,
         "form": {
             "form_id": str(reg_form.form_id),
-            "questions_count": len(reg_form.questions_json) if reg_form.questions_json else 0,
+            "questions_count": form_questions_count(reg_form.questions_json) if reg_form.questions_json else 0,
             "published": reg_form.published,
             "updated_at": reg_form.updated_at.isoformat() if reg_form.updated_at else None
         }

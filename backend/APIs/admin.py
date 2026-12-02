@@ -12,6 +12,8 @@ from urllib.parse import quote
 import threading
 from types import SimpleNamespace
 
+logger = logging.getLogger("jod")
+
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from fastapi.responses import Response
 from pydantic import BaseModel
@@ -277,6 +279,83 @@ def _reload_booking(db: Session, booking_id) -> Optional[Booking]:
         except Exception:
             _db_safe_rollback(db)
             return None
+
+
+def _group_submission_rows(db: Session, buyer_row) -> list:
+    """All attendee rows in a multi-ticket registration group (ordered by index)."""
+    if buyer_row is None:
+        return []
+    group_id = (getattr(buyer_row, "group_id", None) or "").strip()
+    if not group_id:
+        answers = parse_answers_json(getattr(buyer_row, "answers_json", None))
+        group_id = str(answers.get("_group_id") or "").strip()
+    if not group_id:
+        return [buyer_row]
+    rows = []
+    for row in fetch_form_submissions(db):
+        rid = (getattr(row, "group_id", None) or "").strip()
+        if not rid:
+            ans = parse_answers_json(getattr(row, "answers_json", None))
+            rid = str(ans.get("_group_id") or "").strip()
+        if rid != group_id:
+            continue
+        rows.append(row)
+    if not rows:
+        return [buyer_row]
+    def _idx(r):
+        try:
+            return int(getattr(r, "attendee_index", None) or 0)
+        except Exception:
+            return 0
+    rows.sort(key=_idx)
+    return rows
+
+
+def _stamp_ticket_attendees(db: Session, booking: Booking, tickets: list, buyer_submission=None) -> None:
+    """Copy per-seat name/email/phone from group form rows onto Ticket rows."""
+    if not tickets:
+        return
+    group_rows = _group_submission_rows(db, buyer_submission) if buyer_submission is not None else []
+    buyer_answers = parse_answers_json(getattr(buyer_submission, "answers_json", None)) if buyer_submission else {}
+    shared = buyer_answers.get("_shared_answers") if isinstance(buyer_answers.get("_shared_answers"), dict) else {}
+    changed = False
+    for index, ticket in enumerate(tickets):
+        row = group_rows[index] if index < len(group_rows) else (group_rows[0] if group_rows else None)
+        answers = parse_answers_json(getattr(row, "answers_json", None)) if row is not None else {}
+        attendee_only = answers.get("_attendee_answers") if isinstance(answers.get("_attendee_answers"), dict) else {}
+        # Face data prefers repeat-section answers; fall back to merged/shared.
+        face_source = dict(shared or {})
+        face_source.update(attendee_only or answers or {})
+        try:
+            name, email, phone = _require_host_form_guest(face_source)
+        except Exception:
+            try:
+                name, email, phone = _form_guest_identity(face_source, fallback_email="")
+            except Exception:
+                name, email, phone = "", "", ""
+        if hasattr(ticket, "attendee_name"):
+            ticket.attendee_name = (name or "").strip() or None
+            changed = True
+        if hasattr(ticket, "attendee_email"):
+            ticket.attendee_email = (email or "").strip().lower() or None
+            changed = True
+        if hasattr(ticket, "attendee_phone"):
+            ticket.attendee_phone = (phone or "").strip() or None
+            changed = True
+        if hasattr(ticket, "attendee_index"):
+            ticket.attendee_index = index
+            changed = True
+        if hasattr(ticket, "form_submission_id") and row is not None and getattr(row, "id", None) is not None:
+            try:
+                ticket.form_submission_id = int(row.id)
+                changed = True
+            except Exception:
+                pass
+    if changed:
+        try:
+            db.commit()
+        except Exception:
+            _db_safe_rollback(db)
 
 
 def _mint_unique_tickets(db: Session, booking: Booking, qty: int, ticket_type: str) -> list:
@@ -1152,9 +1231,9 @@ def _issue_tickets_from_payment(
     name = (row.attendee_name or "").strip()
     email = (row.attendee_email or "").strip().lower()
     phone = (row.attendee_phone or "").strip() or "N/A"
+    form_row = None
 
     try:
-        form_row = None
         if linked_submission_id is not None:
             form_row = form_submission_by_id(db, linked_submission_id)
         if form_row is None and row.customer_id and (not name or not email):
@@ -1179,9 +1258,11 @@ def _issue_tickets_from_payment(
         if form_row is not None:
             linked_submission_id = getattr(form_row, "id", None)
             try:
-                form_name, form_email, form_phone = _require_host_form_guest(
-                    parse_answers_json(getattr(form_row, "answers_json", None))
-                )
+                form_answers = parse_answers_json(getattr(form_row, "answers_json", None))
+                # Account / delivery identity from once-section (shared) only.
+                shared = form_answers.get("_shared_answers") if isinstance(form_answers.get("_shared_answers"), dict) else None
+                identity_source = shared if shared else form_answers
+                form_name, form_email, form_phone = _require_host_form_guest(identity_source)
                 name, email, phone = form_name, form_email, form_phone
             except HTTPException:
                 # Keep proof identity if form answers are incomplete.
@@ -1264,7 +1345,15 @@ def _issue_tickets_from_payment(
             booking.ticket_type = ticket_type
         db.commit()
 
-    _mint_unique_tickets(db, booking, qty, booking.ticket_type or ticket_type)
+    minted = _mint_unique_tickets(db, booking, qty, booking.ticket_type or ticket_type)
+    try:
+        form_for_stamp = form_row
+        if form_for_stamp is None and linked_submission_id is not None:
+            form_for_stamp = form_submission_by_id(db, linked_submission_id)
+        _stamp_ticket_attendees(db, booking, minted, buyer_submission=form_for_stamp)
+    except Exception:
+        logger.exception("stamp_ticket_attendees_failed booking=%s", getattr(booking, "booking_id", None))
+        _db_safe_rollback(db)
     try:
         db.execute(
             text("UPDATE payment_proofs SET status = :st WHERE id = :id"),
@@ -1287,6 +1376,22 @@ def _issue_tickets_from_payment(
             booking_id=booking.booking_id,
             submission_id=linked_submission_id,
         )
+        # Mark sibling group rows paid with the same booking.
+        if form_row is not None:
+            for sibling in _group_submission_rows(db, form_row):
+                sid = getattr(sibling, "id", None)
+                if sid is None or (linked_submission_id is not None and int(sid) == int(linked_submission_id)):
+                    continue
+                try:
+                    _mark_form_submission_paid(
+                        db,
+                        event.id,
+                        user,
+                        booking_id=booking.booking_id,
+                        submission_id=int(sid),
+                    )
+                except Exception:
+                    _db_safe_rollback(db)
     except Exception:
         _db_safe_rollback(db)
     issued = _reload_booking(db, booking.booking_id)

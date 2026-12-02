@@ -5707,15 +5707,25 @@ async function initOrganizerDashboard() {
 	function collectHostFormQuestions() {
 		let questions = [];
 		try {
-			if (window.JodFormBuilder && typeof window.JodFormBuilder.getSchema === "function") {
+			if (window.JodFormBuilder && typeof window.JodFormBuilder.getFlatQuestions === "function") {
+				questions = window.JodFormBuilder.getFlatQuestions() || [];
+			} else if (window.JodFormBuilder && typeof window.JodFormBuilder.getSchema === "function") {
 				questions = window.JodFormBuilder.getSchema() || [];
 			}
 		} catch (_) {}
 		if ((!Array.isArray(questions) || !questions.length) && pendingRegistrationForm) {
 			const raw = pendingRegistrationForm.questions_json || pendingRegistrationForm.form_json;
-			if (Array.isArray(raw)) questions = raw;
-			else if (raw && Array.isArray(raw.questions)) questions = raw.questions;
+			if (window.JodFormSchema && typeof window.JodFormSchema.flattenQuestions === "function") {
+				questions = window.JodFormSchema.flattenQuestions(raw) || [];
+			} else if (Array.isArray(raw)) questions = raw;
+			else if (raw && Array.isArray(raw.sections)) {
+				questions = [];
+				raw.sections.forEach((sec) => {
+					(sec.questions || []).forEach((q) => questions.push(q));
+				});
+			} else if (raw && Array.isArray(raw.questions)) questions = raw.questions;
 			else if (raw && Array.isArray(raw.fields)) questions = raw.fields;
+			else if (raw && Array.isArray(raw.schema)) questions = raw.schema;
 		}
 		return Array.isArray(questions) ? questions : [];
 	}

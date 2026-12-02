@@ -3,7 +3,7 @@ FormSubmission SQLAlchemy model — attendee registration answers linked to user
 """
 
 from datetime import datetime
-from sqlalchemy import Column, Integer, String, DateTime, Float, Sequence, ForeignKey, Uuid
+from sqlalchemy import Boolean, Column, Integer, String, DateTime, Float, Sequence, ForeignKey, Uuid
 from sqlalchemy.orm import relationship
 
 from Models.base import Base, JSONType
@@ -25,6 +25,10 @@ class FormSubmission(Base):
     answers_json    = Column(JSONType, nullable=False)
     status          = Column(String(50), nullable=True)
     submission_time = Column(DateTime, default=datetime.utcnow, nullable=True)
+    # Multi-ticket registration group (one buyer + N attendee rows)
+    group_id        = Column(String(64), nullable=True, index=True)
+    attendee_index  = Column(Integer, nullable=True, default=0)
+    is_buyer        = Column(Boolean, nullable=True, default=True)
 
     customer = relationship("User", back_populates="form_submissions")
     booking  = relationship("Booking", back_populates="form_submissions", lazy="noload")
