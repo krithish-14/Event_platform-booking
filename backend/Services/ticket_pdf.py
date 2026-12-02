@@ -1413,9 +1413,10 @@ def _render_canvas_ticket(
             if values.get(key):
                 values[key] = values[key].upper()
         guest_name_text = values.get("name") or ""
-        if guest_name_text.endswith(" (Guest)"):
-            values["name"] = guest_name_text[:-8].upper() + " (Guest)"
-        elif guest_name_text:
+        # Never re-apply legacy "(Guest)" labels on ticket faces.
+        if guest_name_text.upper().endswith(" (GUEST)"):
+            guest_name_text = guest_name_text[:-8].strip()
+        if guest_name_text:
             values["name"] = guest_name_text.upper()
 
     pending_rotation = None

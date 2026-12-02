@@ -331,17 +331,12 @@ def ticket_ref(ticket: Ticket) -> str:
 
 
 def attendee_names(tickets: Iterable[Ticket]) -> Dict[str, str]:
-    """Buyer name on the first ticket of a booking, 'Name (Guest)' on the others."""
-    by_booking: Dict[str, List[Ticket]] = {}
-    for ticket in tickets:
-        by_booking.setdefault(str(ticket.booking_id), []).append(ticket)
+    """Per-ticket holder name from the registration form stamp — never 'Name (Guest)'."""
+    from Utils.form_contact import ticket_holder_name
+
     names: Dict[str, str] = {}
-    for rows in by_booking.values():
-        rows.sort(key=lambda t: (t.created_at or datetime.min, str(t.ticket_id)))
-        for index, ticket in enumerate(rows):
-            booking = getattr(ticket, "booking", None)
-            base = ((booking.receiver_name if booking else None) or "Guest").strip() or "Guest"
-            names[str(ticket.ticket_id)] = base if index == 0 else f"{base} (Guest)"
+    for ticket in tickets:
+        names[str(ticket.ticket_id)] = ticket_holder_name(ticket)
     return names
 
 

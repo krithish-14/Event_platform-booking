@@ -271,10 +271,14 @@ def _mirror_attendance_from_volunteer(
     booking_label: str,
 ) -> None:
     """Copy a volunteer scan into the host Attendance table without failing the check-in."""
+    from Utils.form_contact import ticket_holder_name
+
     email = ""
-    if ticket.booking and ticket.booking.receiver_email:
+    if getattr(ticket, "attendee_email", None):
+        email = (ticket.attendee_email or "").lower().strip()
+    if not email and ticket.booking and ticket.booking.receiver_email:
         email = (ticket.booking.receiver_email or "").lower().strip()
-    attendee = (ticket.booking.receiver_name if ticket.booking else None) or "Guest"
+    attendee = ticket_holder_name(ticket)
     note = f"Volunteer scan · {booking_label} · {ticket.ticket_type or 'Ticket'}"
     try:
         with db.begin_nested():
@@ -855,8 +859,10 @@ def _verify_ticket_for_assignment(
             )
         return fail("INVALID", "This ticket could not be verified.")
 
-    attendee = (ticket.booking.receiver_name if ticket.booking else None) or "Guest"
-    booking_label = _booking_ref(ticket) or "Guest"
+    from Utils.form_contact import ticket_holder_name
+
+    attendee = ticket_holder_name(ticket)
+    booking_label = _booking_ref(ticket) or attendee
     checkin = VolunteerCheckin(
         ticket_id=ticket.ticket_id,
         event_id=assignment.event_id,

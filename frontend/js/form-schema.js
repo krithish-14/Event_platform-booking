@@ -101,27 +101,95 @@
 		var norm = normalizeSchema(schema);
 		var qty = Math.max(1, parseInt(quantity, 10) || 1);
 		var blocks = [];
+		var onceSecs = [];
+		var repeatSecs = [];
 		norm.sections.forEach(function (sec) {
-			if (sec.repeat_per_ticket) {
-				for (var i = 0; i < qty; i++) {
-					blocks.push({
-						section: sec,
-						ticketIndex: i,
-						label: qty > 1 ? ("Ticket " + (i + 1)) : (sec.title || "Attendee"),
-						repeat: true,
-						idPrefix: "t" + i + "__"
-					});
-				}
-			} else {
+			if (sec && sec.repeat_per_ticket) repeatSecs.push(sec);
+			else onceSecs.push(sec);
+		});
+
+		function sectionHasQuestions(sec) {
+			return !!(sec && Array.isArray(sec.questions) && sec.questions.length);
+		}
+
+		function pushOnceBlocks() {
+			onceSecs.forEach(function (sec) {
 				blocks.push({
 					section: sec,
 					ticketIndex: null,
-					label: sec.title || "Registration",
+					label: (sec && sec.title) || "Registration",
 					repeat: false,
 					idPrefix: ""
 				});
+			});
+		}
+
+		// No duplicate-per-ticket sections — render once-sections only.
+		if (!repeatSecs.length) {
+			pushOnceBlocks();
+			return blocks;
+		}
+
+		var hasOnceQuestions = onceSecs.some(sectionHasQuestions);
+		var hasRepeatQuestions = repeatSecs.some(sectionHasQuestions);
+
+		// Main form = ticket 1; duplicate section only for tickets 2..qty
+		// so qty=3 → main + Ticket 2 + Ticket 3 (3 forms total, not 4).
+		if (hasOnceQuestions) {
+			onceSecs.forEach(function (sec) {
+				if (!sectionHasQuestions(sec)) return;
+				blocks.push({
+					section: sec,
+					ticketIndex: 0,
+					label: qty > 1 ? "Ticket 1" : ((sec && sec.title) || "Registration"),
+					repeat: true,
+					idPrefix: "t0__"
+				});
+			});
+			if (hasRepeatQuestions) {
+				for (var extra = 1; extra < qty; extra++) {
+					repeatSecs.forEach(function (sec) {
+						if (!sectionHasQuestions(sec)) return;
+						blocks.push({
+							section: sec,
+							ticketIndex: extra,
+							label: "Ticket " + (extra + 1),
+							repeat: true,
+							idPrefix: "t" + extra + "__"
+						});
+					});
+				}
+			} else if (qty > 1) {
+				// Repeat flag on but no questions there — duplicate the main form instead.
+				for (var copy = 1; copy < qty; copy++) {
+					onceSecs.forEach(function (sec) {
+						if (!sectionHasQuestions(sec)) return;
+						blocks.push({
+							section: sec,
+							ticketIndex: copy,
+							label: "Ticket " + (copy + 1),
+							repeat: true,
+							idPrefix: "t" + copy + "__"
+						});
+					});
+				}
 			}
-		});
+			return blocks;
+		}
+
+		// Only duplicate sections have questions — show exactly qty copies.
+		for (var i = 0; i < qty; i++) {
+			repeatSecs.forEach(function (sec) {
+				if (!sectionHasQuestions(sec)) return;
+				blocks.push({
+					section: sec,
+					ticketIndex: i,
+					label: qty > 1 ? ("Ticket " + (i + 1)) : ((sec && sec.title) || "Attendee"),
+					repeat: true,
+					idPrefix: "t" + i + "__"
+				});
+			});
+		}
 		return blocks;
 	}
 

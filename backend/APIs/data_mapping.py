@@ -761,6 +761,7 @@ def public_data_fields(
 		fields.append(
 			{
 				"question_id": m.question_id,
+				"column_id": str(m.column_id) if getattr(m, "column_id", None) else None,
 				"mapping_id": mid,
 				"parent_mapping_id": immediate,
 				"parent_question_id": mid_to_qid.get(immediate) if immediate else None,
@@ -809,10 +810,16 @@ async def public_dropdown_options(
 				k, v = part.split(":", 1)
 				parent_answers[k.strip()] = v
 	for key, val in request.query_params.multi_items():
-		if key.startswith("parent_") and val is not None:
+		if val is None:
+			continue
+		if key.startswith("parent_"):
 			parent_answers[key[7:]] = val
-		elif key.startswith("p.") and val is not None:
+		elif key.startswith("p."):
 			parent_answers[key[2:]] = val
+		elif key.startswith("filter_"):
+			# Column-id filters from multi-ticket forms (Ticket 1 uses smart_column ids).
+			parent_answers[key] = val
+			parent_answers[key[7:]] = val
 
 	try:
 		return options_for_question(

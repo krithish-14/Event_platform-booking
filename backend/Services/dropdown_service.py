@@ -127,22 +127,85 @@ def options_for_question(
 	"""
 	qmap = question_mapping_map(db, source.id)
 	mapping = qmap.get(question_id)
+	qid_key = str(question_id or "").strip()
+	parent_answers = parent_answers or {}
 	if not mapping:
-		raise DropdownServiceError("Field is not connected to an Excel column.", 404)
+		# Allow lookup by Excel column_id so Ticket 1 / duplicate-section
+		# questions that share a column can load options without a 1:1 qid map.
+		for m in qmap.values():
+			if str(getattr(m, "column_id", "") or "") == qid_key:
+				mapping = m
+				break
+
+	view = get_workbook_view(db, source)
+
+	# Bare column id on this source (main Ticket 1 fields often are not the mapped qid).
+	if not mapping:
+		col_row = (
+			db.query(RegistrationDataColumn)
+			.filter(
+				RegistrationDataColumn.source_id == source.id,
+				RegistrationDataColumn.id == qid_key,
+			)
+			.first()
+		)
+		if not col_row:
+			raise DropdownServiceError("Field is not connected to an Excel column.", 404)
+		cols_by_id = {
+			str(c.id): c.column_name
+			for c in db.query(RegistrationDataColumn)
+			.filter(RegistrationDataColumn.source_id == source.id)
+			.all()
+		}
+		filters: Dict[str, str] = {}
+		for key, val in parent_answers.items():
+			if val is None or str(val).strip() == "":
+				continue
+			k = str(key)
+			if k.startswith("filter_"):
+				cid = k[7:]
+				filters[cols_by_id.get(cid, cid)] = str(val).strip()
+			elif k in cols_by_id:
+				filters[cols_by_id[k]] = str(val).strip()
+			else:
+				filters[k] = str(val).strip()
+		options, total = unique_values_for_column(
+			view,
+			col_row.column_name,
+			filters=filters,
+			sort_order="alpha_asc",
+			search=search,
+			offset=offset,
+			limit=limit,
+		)
+		return {
+			"options": options,
+			"total": total,
+			"disabled": False,
+			"missing_parents": [],
+			"filtered_by": filters,
+			"column": col_row.column_name,
+			"sort_order": "alpha_asc",
+			"is_searchable": True,
+			"placeholder": None,
+			"source_version_hash": source.file_hash,
+		}
 
 	rels = relationships_for_source(db, source.id)
 	parent_map = build_parent_map(rels)
 	col_by_mapping = column_name_map(db, source.id)
-	view = get_workbook_view(db, source)
 
-	filters: Dict[str, str] = {}
+	filters = {}
 	ancestors = ancestor_chain(str(mapping.id), parent_map)
-	parent_answers = parent_answers or {}
 
 	def _answer_for_mapping(parent_m: RegistrationDataMapping) -> str:
 		"""Resolve parent value from question id or loose title/id keys."""
 		qid = parent_m.question_id
 		raw = parent_answers.get(qid)
+		if raw is None or str(raw).strip() == "":
+			parent_col = str(getattr(parent_m, "column_id", "") or "")
+			if parent_col:
+				raw = parent_answers.get("filter_" + parent_col) or parent_answers.get(parent_col)
 		if raw is None or str(raw).strip() == "":
 			for key, val in parent_answers.items():
 				if key == qid or str(key).endswith(str(qid)) or str(qid) in str(key):

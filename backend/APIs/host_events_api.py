@@ -1186,8 +1186,13 @@ def compute_live_event_stats(db: Session, event_mgt: EventManagement) -> Dict[st
             continue
         seen_ticket_keys.add(key)
         booking = ticket.booking
-        email = ((booking.receiver_email if booking else "") or "").lower().strip()
-        name = (booking.receiver_name if booking else None) or "Guest"
+        from Utils.form_contact import ticket_holder_name
+
+        email = (
+            (getattr(ticket, "attendee_email", None) or "")
+            or ((booking.receiver_email if booking else "") or "")
+        ).lower().strip()
+        name = ticket_holder_name(ticket)
         is_used = (ticket.ticket_status or "").upper() in _CHECKED_IN_STATUSES
         if is_used and email:
             used_emails.add(email)
@@ -3084,11 +3089,19 @@ def save_registration_checkin(
             return _with_checkin_details(result, db, event, ticket=ticket, session=session)
         status_now = (ticket.ticket_status or "").upper()
         booking = ticket.booking
-        attendee_name = payload.attendee_name or (booking.receiver_name if booking else None) or "Guest"
+        from Utils.form_contact import strip_guest_label, ticket_holder_name
+
+        attendee_name = (
+            strip_guest_label(payload.attendee_name)
+            or ticket_holder_name(ticket)
+        )
         attendee_email = (
             payload.attendee_email
             if payload.attendee_email and "@" in payload.attendee_email
-            else ((booking.receiver_email if booking else None) or None)
+            else (
+                (getattr(ticket, "attendee_email", None) or None)
+                or ((booking.receiver_email if booking else None) or None)
+            )
         )
         if status_now in _CANCELLED_STATUSES:
             stats = compute_live_event_stats(db, event)

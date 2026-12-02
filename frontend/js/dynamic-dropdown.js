@@ -258,8 +258,10 @@
 				if (!fields.length) return data;
 
 				var byQ = {};
+				var byColumn = {};
 				fields.forEach(function (f) {
 					byQ[f.question_id] = f;
+					if (f.column_id) byColumn[String(f.column_id)] = f;
 				});
 
 				var childrenOf = {};
@@ -270,6 +272,24 @@
 						childrenOf[parentId].push(f.question_id);
 					}
 				});
+
+				function resolveFieldForSelect(el) {
+					if (!el) return null;
+					var formQid = el.getAttribute("data-form-qid") || el.getAttribute("data-qid") || el.dataset.qid || "";
+					if (formQid && byQ[formQid]) return byQ[formQid];
+					var mapQid = el.dataset.mapQid || "";
+					if (mapQid && byQ[mapQid]) return byQ[mapQid];
+					var col = el.getAttribute("data-smart-column") || el.dataset.smartColumn || "";
+					if (col && byColumn[String(col)]) return byColumn[String(col)];
+					return null;
+				}
+
+				function apiFieldKey(el, field) {
+					// Prefer mapped question_id; fall back to Excel column id for unmapped Ticket 1 fields.
+					if (field && field.question_id) return field.question_id;
+					var col = el && (el.getAttribute("data-smart-column") || el.dataset.smartColumn);
+					return col || "";
+				}
 
 				function parentIdsFor(field) {
 					var ids = [];
@@ -283,9 +303,8 @@
 					});
 				}
 
-				function parentAnswersForElement(el, qid) {
+				function parentAnswersForElement(el, field) {
 					var parents = {};
-					var field = byQ[qid];
 					parentIdsFor(field).forEach(function (pid) {
 						var pel = findSelectNear(container, el, pid);
 						var val = readSelectValue(pel);
@@ -306,7 +325,7 @@
 						findAllSelects(container, cid).forEach(function (childEl) {
 							var sourceScope = selectScope(sourceEl);
 							var childScope = selectScope(childEl);
-							// Once-section parent updates every ticket copy; repeat parent only its block.
+							// Ticket-scoped parent only updates selects in the same ticket block.
 							if (sourceScope && sourceScope.classList && sourceScope.classList.contains("pub-form-section-repeat")) {
 								if (childScope !== sourceScope) return;
 							}
@@ -318,22 +337,64 @@
 					}
 				}
 
-				function loadOptionsForElement(el, qid) {
-					var field = byQ[qid];
+				function columnFiltersFromScope(el) {
+					var params = {};
+					var scope = selectScope(el) || container;
+					var smartSelects = Array.prototype.slice.call(
+						scope.querySelectorAll("select[data-smart-column]")
+					);
+					var idx = smartSelects.indexOf(el);
+					if (idx < 0) return params;
+					for (var i = 0; i < idx; i++) {
+						var p = smartSelects[i];
+						var pcol = p.getAttribute("data-smart-column") || p.dataset.smartColumn || "";
+						var pval = readSelectValue(p);
+						if (pcol && pval) params["filter_" + pcol] = pval;
+					}
+					return params;
+				}
+
+				function loadOptionsForElement(el, fieldOrQid) {
+					var field = typeof fieldOrQid === "object" && fieldOrQid
+						? fieldOrQid
+						: byQ[fieldOrQid] || resolveFieldForSelect(el);
 					if (!el || !field) return Promise.resolve();
 
+					var mapQid = field.question_id;
 					var requiredParents = parentIdsFor(field);
-					var parents = parentAnswersForElement(el, qid);
+					var parents = parentAnswersForElement(el, field);
 					var missing = requiredParents.filter(function (pid) {
 						return !parents[pid];
 					});
 
-					if (missing.length) {
+					// Column-only wiring (no mapping row): wait for prior smart parents in the ticket.
+					var colFilters = columnFiltersFromScope(el);
+					var isColumnOnly = !byQ[mapQid] && !!(el.getAttribute("data-smart-column") || el.dataset.smartColumn);
+					if (isColumnOnly) {
+						var scope = selectScope(el) || container;
+						var smartSelects = Array.prototype.slice.call(
+							scope.querySelectorAll("select[data-smart-column]")
+						);
+						var myIdx = smartSelects.indexOf(el);
+						if (myIdx > 0) {
+							var priorMissing = false;
+							for (var pi = 0; pi < myIdx; pi++) {
+								if (!readSelectValue(smartSelects[pi])) {
+									priorMissing = true;
+									break;
+								}
+							}
+							if (priorMissing) {
+								fillSelect(el, [], field.placeholder || "-- Select parent first --", true);
+								return Promise.resolve();
+							}
+						}
+					} else if (missing.length) {
 						fillSelect(el, [], field.placeholder || "-- Select parent first --", true);
 						return Promise.resolve();
 					}
 
-					var key = instanceKey(el, qid);
+					var key = instanceKey(el, mapQid);
 					var seq = (fieldSeq[key] || 0) + 1;
 					fieldSeq[key] = seq;
 					el.dataset.loading = "1";
@@ -341,8 +402,12 @@
 					Object.keys(parents).forEach(function (pid) {
 						params["parent_" + pid] = parents[pid];
 					});
+					Object.keys(colFilters).forEach(function (fk) {
+						params[fk] = colFilters[fk];
+					});
+					var apiKey = apiFieldKey(el, field);
 					var url = buildUrl(
-						"/api/registration/" + encodeURIComponent(formKey) + "/dropdown/" + encodeURIComponent(qid) + "/options",
+						"/api/registration/" + encodeURIComponent(formKey) + "/dropdown/" + encodeURIComponent(apiKey) + "/options",
 						params
 					);
 					return fetchJson(url)
@@ -381,30 +446,139 @@
 						}
 					}
 					return Promise.all(targets.map(function (el) {
-						return loadOptionsForElement(el, qid);
+						return loadOptionsForElement(el, byQ[qid] || qid);
 					}));
 				}
 
+				function wireSelect(el, field) {
+					if (!el || el.tagName !== "SELECT" || !field) return;
+					var originalQid = el.getAttribute("data-form-qid") || el.getAttribute("data-qid") || "";
+					if (originalQid && !el.getAttribute("data-form-qid")) {
+						el.setAttribute("data-form-qid", originalQid);
+					}
+					el.classList.add("smart-mapped-select");
+					el.dataset.smartMapped = "1";
+					el.dataset.mapQid = field.question_id;
+					// Align data-qid to mapped id so parent/child lookups find every ticket copy.
+					el.dataset.qid = field.question_id;
+					el.setAttribute("data-qid", field.question_id);
+					if (field.column_id) {
+						el.dataset.smartColumn = String(field.column_id);
+						el.setAttribute("data-smart-column", String(field.column_id));
+					}
+					if (field.parent_question_id) el.dataset.parentQid = field.parent_question_id;
+
+					var requiredParents = parentIdsFor(field);
+					if (!requiredParents.length) {
+						loadOptionsForElement(el, field);
+					} else {
+						fillSelect(el, [], field.placeholder || "-- Select parent first --", true);
+					}
+				}
+
+				var wired = {};
+				function markWired(el) {
+					var key = el.id || el.getAttribute("name") || "";
+					if (key && wired[key]) return true;
+					if (key) wired[key] = true;
+					return false;
+				}
+
 				fields.forEach(function (f) {
-					var els = findAllSelects(container, f.question_id);
-					els.forEach(function (el) {
-						if (!el || el.tagName !== "SELECT") return;
+					findAllSelects(container, f.question_id).forEach(function (el) {
+						if (markWired(el)) return;
+						wireSelect(el, f);
+					});
+				});
+
+				function labelTextForSelect(el) {
+					var group = el.closest("[data-question-group], .question-group, .setup-form-group");
+					var lab = group && group.querySelector("label, .question-label");
+					var raw = lab ? lab.textContent : "";
+					return String(raw || "")
+						.replace(/\*/g, " ")
+						.replace(/\s+/g, " ")
+						.trim()
+						.toLowerCase();
+				}
+
+				function normLabel(s) {
+					return String(s || "")
+						.replace(/\*/g, " ")
+						.replace(/\s+/g, " ")
+						.trim()
+						.toLowerCase();
+				}
+
+				// Probe mapped fields for Excel column names (works before column_id ships on API).
+				var probePromise = Promise.all(
+					fields.map(function (f) {
+						if (f.column_name) {
+							f._columnName = f.column_name;
+							return Promise.resolve(f);
+						}
+						if (f.column_id && !f._columnName) {
+							// column_id path handled by resolveFieldForSelect
+						}
+						return fetchJson(
+							buildUrl(
+								"/api/registration/" +
+									encodeURIComponent(formKey) +
+									"/dropdown/" +
+									encodeURIComponent(f.question_id) +
+									"/options",
+								{ limit: "1" }
+							)
+						)
+							.then(function (resp) {
+								f._columnName = resp && resp.column ? String(resp.column) : "";
+								return f;
+							})
+							.catch(function () {
+								return f;
+							});
+					})
+				);
+
+				return probePromise.then(function () {
+				// Ticket 1 main-section selects often use different question ids than the
+				// Activate mapping — wire them by shared Excel column id / column title.
+				container.querySelectorAll("select[data-smart-column], select.smart-mapped-select").forEach(function (el) {
+					if (markWired(el)) return;
+					var field = resolveFieldForSelect(el);
+					if (!field) {
+						var col = el.getAttribute("data-smart-column") || el.dataset.smartColumn || "";
+						var lab = labelTextForSelect(el);
+						fields.forEach(function (f) {
+							if (field) return;
+							if (col && f.column_id && String(f.column_id) === String(col)) field = f;
+							else if (f._columnName && lab && normLabel(f._columnName) === lab) field = f;
+							else if (f._columnName && lab && lab.indexOf(normLabel(f._columnName)) >= 0) field = f;
+						});
+					}
+					if (!field) {
+						// Last resort: load via Excel column UUID (needs API column lookup).
+						var col2 = el.getAttribute("data-smart-column") || el.dataset.smartColumn || "";
+						if (!col2) return;
 						el.classList.add("smart-mapped-select");
 						el.dataset.smartMapped = "1";
-						el.dataset.qid = f.question_id;
-						if (f.parent_question_id) el.dataset.parentQid = f.parent_question_id;
-
-						var requiredParents = parentIdsFor(f);
-						if (!requiredParents.length) {
-							loadOptionsForElement(el, f.question_id);
-						} else {
-							fillSelect(el, [], f.placeholder || "-- Select parent first --", true);
-						}
-					});
+						el.dataset.mapQid = col2;
+						el.dataset.qid = col2;
+						el.setAttribute("data-qid", col2);
+						loadOptionsForElement(el, {
+							question_id: col2,
+							placeholder: el.options && el.options[0] ? el.options[0].textContent : "-- Select an option --",
+							parent_question_id: null,
+							parent_question_ids: [],
+						});
+						return;
+					}
+					wireSelect(el, field);
 				});
 
 				container._jodSmartState = {
 					byQ: byQ,
+					byColumn: byColumn,
 					childrenOf: childrenOf,
 					resetDescendants: resetDescendantsFrom,
 					loadOptions: loadOptions,
@@ -417,20 +591,40 @@
 						if (!t || t.tagName !== "SELECT") return;
 						var st = container._jodSmartState;
 						if (!st) return;
-						var qid = t.dataset.qid;
-						if (!qid || !st.byQ[qid]) return;
-						st.resetDescendants(t, qid);
-						(st.childrenOf[qid] || []).forEach(function (cid) {
-							st.loadOptions(cid, t);
-						});
+						var qid = t.dataset.mapQid || t.dataset.qid;
+						if (qid && st.byQ[qid]) {
+							st.resetDescendants(t, qid);
+							(st.childrenOf[qid] || []).forEach(function (cid) {
+								st.loadOptions(cid, t);
+							});
+						}
+						// Column-wired Ticket 1 fields: reload later smart selects in the same ticket.
+						var col = t.getAttribute("data-smart-column") || t.dataset.smartColumn;
+						if (!col) return;
+						var scope = selectScope(t) || container;
+						var smartSelects = Array.prototype.slice.call(
+							scope.querySelectorAll("select[data-smart-column]")
+						);
+						var idx = smartSelects.indexOf(t);
+						if (idx < 0) return;
+						for (var si = idx + 1; si < smartSelects.length; si++) {
+							var childEl = smartSelects[si];
+							var childField = resolveFieldForSelect(childEl) || {
+								question_id: childEl.getAttribute("data-smart-column") || childEl.dataset.smartColumn,
+								placeholder: "-- Select an option --",
+								parent_question_id: null,
+								parent_question_ids: [],
+							};
+							loadOptionsForElement(childEl, childField);
+						}
 					});
 				}
 
 				fields.forEach(function (f) {
 					if (!f.parent_question_id) return;
 					findAllSelects(container, f.question_id).forEach(function (el) {
-						var parents = parentAnswersForElement(el, f.question_id);
-						if (Object.keys(parents).length) loadOptionsForElement(el, f.question_id);
+						var parents = parentAnswersForElement(el, f);
+						if (Object.keys(parents).length) loadOptionsForElement(el, f);
 					});
 				});
 
@@ -451,6 +645,7 @@
 					return loadOptions(qid);
 				};
 				return data;
+				}); // end probePromise.then
 			})
 			.catch(function () {
 				return null;

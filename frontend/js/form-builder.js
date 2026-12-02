@@ -1397,7 +1397,7 @@ function initFormBuilder() {
 			previewSubmitBtn.style.borderRadius = radius;
 		}
 
-		// Render Questions Controls (sections; sample qty=2 when a section repeats)
+		// Render preview: when a section repeats, sample qty=2 → Ticket 1 + Ticket 2 (not once+2)
 		previewRenderedForm.innerHTML = "";
 		persistActiveSectionQuestions();
 		const fs = FS();

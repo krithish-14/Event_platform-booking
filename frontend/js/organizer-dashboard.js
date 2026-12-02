@@ -3237,7 +3237,7 @@ async function initOrganizerDashboard() {
 				: `<span style="background:#fff7ed;color:#c2410c;border:1px solid #fdba74;padding:0.15rem 0.6rem;border-radius:999px;font-size:0.75rem;font-weight:700;">Yet to check-in</span>`;
 			return `<tr style="border-bottom:1px solid #f1f5f9;">
 				<td style="padding:0.85rem 1.2rem;">
-					<div class="dash-ink" style="font-weight:700;">${escapeVolunteerHtml(row.attendee_name || "Guest")}</div>
+					<div class="dash-ink" style="font-weight:700;">${escapeVolunteerHtml(stripCheckinGuestLabel(row.attendee_name) || "Attendee")}</div>
 					<div class="dash-muted-text" style="font-size:0.78rem;">${escapeVolunteerHtml(row.attendee_email || "")}</div>
 				</td>
 				<td class="dash-muted-text" style="padding:0.85rem 1.2rem;">${escapeVolunteerHtml(ticketLabel)}</td>
@@ -3290,11 +3290,27 @@ async function initOrganizerDashboard() {
 			.replace(/"/g, "&quot;");
 	}
 
+	function stripCheckinGuestLabel(value) {
+		let name = String(value == null ? "" : value).trim();
+		if (!name) return "";
+		const lower = name.toLowerCase();
+		[" (guest)", " - guest", " – guest", " — guest"].forEach((suffix) => {
+			if (lower.endsWith(suffix)) name = name.slice(0, -suffix.length).trim();
+		});
+		if (name.toLowerCase() === "guest") return "";
+		return name;
+	}
+
+	function checkinDisplayName(data) {
+		if (!data || typeof data !== "object") return "";
+		return stripCheckinGuestLabel(data.attendee_name || data.customer_name || "");
+	}
+
 	function checkinDetailRows(data) {
 		if (!data || typeof data !== "object") return [];
 		const when = data.session_start_display || data.event_start_display || "";
 		const rows = [
-			["Name", data.attendee_name || data.customer_name || ""],
+			["Name", checkinDisplayName(data)],
 			["Event", data.event_title || data.linked_event_title || ""],
 			["Time", when],
 			["Session", data.session_name || ""],
@@ -3382,8 +3398,9 @@ async function initOrganizerDashboard() {
 			);
 			const ok = res.ok && data.valid !== false && !already && status !== "cancelled";
 			const detail = typeof data.detail === "string" ? data.detail : "";
-			const name = data.attendee_name || data.customer_name || "";
+			const name = checkinDisplayName(data);
 			let message = data.message || detail || (ok ? `${name || value} checked in successfully.` : "Could not validate this ticket.");
+			message = String(message).replace(/\s*\(Guest\)/gi, "").replace(/\s+—\s+Guest\b/gi, "").trim();
 			if (ok && !/^new check-in/i.test(message)) {
 				message = name ? `New check-in \u2014 ${name}` : `New check-in \u2014 ${message}`;
 			}
@@ -8488,7 +8505,7 @@ async function initOrganizerDashboard() {
 		const now = new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" });
 		const color = status === "valid" ? "#10b981" : (status === "invalid" ? "#f87171" : "#f59e0b");
 		const label = status === "valid" ? "\u2714 Valid" : (status === "invalid" ? "\u2716 Invalid" : "\u26a0 Duplicate");
-		const name = (data && (data.attendee_name || data.customer_name)) || "Attendee";
+		const name = (data && checkinDisplayName(data)) || "Attendee";
 		const eventTitle = (data && (data.event_title || data.linked_event_title)) || "";
 		const when = (data && (data.session_start_display || data.event_start_display)) || "";
 		const seat = (data && data.seat_number) || "";

@@ -247,8 +247,13 @@ def perform_link_checkin(
 ) -> Dict[str, Any]:
     """Record a linked ticket's entry at the public event. Commits on success."""
     booking = getattr(ticket, "booking", None)
-    attendee_name = ((booking.receiver_name if booking else None) or "Guest").strip() or "Guest"
-    attendee_email = ((booking.receiver_email if booking else None) or "").lower().strip() or None
+    from Utils.form_contact import ticket_holder_name
+
+    attendee_name = ticket_holder_name(ticket)
+    attendee_email = (
+        (getattr(ticket, "attendee_email", None) or "")
+        or ((booking.receiver_email if booking else None) or "")
+    ).lower().strip() or None
     source_title = source.event_title or "linked event"
     base = {
         "ticket_id": str(ticket.ticket_id),

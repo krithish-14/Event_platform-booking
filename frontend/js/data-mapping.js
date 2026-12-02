@@ -37,6 +37,11 @@
 	}
 
 	function questions() {
+		// All sections (once + duplicate) — Activate must see every Integrated Dropdown.
+		if (global.JodFormBuilder && typeof global.JodFormBuilder.getFlatQuestions === "function") {
+			const flat = global.JodFormBuilder.getFlatQuestions();
+			if (Array.isArray(flat) && flat.length) return flat;
+		}
 		if (typeof global.getBuilderQuestions === "function") {
 			return global.getBuilderQuestions() || [];
 		}
@@ -393,14 +398,22 @@
 			return;
 		}
 
-		// Prefer Integrated Dropdown questions; auto-create mapping entries by column
+		// Prefer Integrated Dropdown questions; auto-create mapping entries by column.
+		// One mapping per Excel column (DB unique). Prefer once-section / Ticket 1 question ids.
 		const integrated = questions().filter(function (q) {
 			return q && q.type === "integrated_dropdown" && q.smart_column_id;
 		});
 
 		let mappings;
 		if (integrated.length) {
-			mappings = integrated.map(function (q) {
+			const byCol = {};
+			integrated.forEach(function (q) {
+				const col = String(q.smart_column_id);
+				const preferOnce = !q.repeat_per_ticket;
+				if (!byCol[col] || preferOnce) byCol[col] = q;
+			});
+			mappings = Object.keys(byCol).map(function (col) {
+				const q = byCol[col];
 				const sel = selected.find(function (s) {
 					return s.column_id === q.smart_column_id;
 				});

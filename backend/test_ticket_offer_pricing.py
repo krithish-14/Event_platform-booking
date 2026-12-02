@@ -170,18 +170,18 @@ class TicketOfferPricingTests(unittest.TestCase):
             self.assertTrue(pdf.startswith(b"%PDF"))
             self.assertEqual(pdf_page_count(pdf), count)
 
-    def test_package_pdf_names_buyer_then_guests(self):
+    def test_package_pdf_names_use_form_name_without_guest_label(self):
         from Services.ticket_pdf import attendee_display_name
         self.assertEqual(attendee_display_name("Krithish B R", 0), "Krithish B R")
-        self.assertEqual(attendee_display_name("Krithish B R", 1), "Krithish B R (Guest)")
-        self.assertEqual(attendee_display_name("Krithish B R", 2), "Krithish B R (Guest)")
-        self.assertEqual(attendee_display_name("Krithish B R", 9), "Krithish B R (Guest)")
+        self.assertEqual(attendee_display_name("Krithish B R", 1), "Krithish B R")
+        self.assertEqual(attendee_display_name("Krithish B R", 2), "Krithish B R")
+        self.assertEqual(attendee_display_name("Krithish B R", 9), "Krithish B R")
 
     def test_ticket_name_comes_from_the_form(self):
         from Services.ticket_pdf import registration_contact, ticket_attendee_name
         self.assertEqual(ticket_attendee_name("Form Asha", "Profile Asha"), "Form Asha")
         self.assertEqual(ticket_attendee_name("", "Saved Asha"), "Saved Asha")
-        self.assertEqual(ticket_attendee_name("", ""), "Guest")
+        self.assertEqual(ticket_attendee_name("", ""), "")
         name, email, phone = registration_contact(
             "Form Asha",
             "asha@example.com",

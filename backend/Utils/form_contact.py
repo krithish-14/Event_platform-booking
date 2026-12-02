@@ -125,6 +125,32 @@ def form_contact(answers: Any) -> Tuple[str, str, str]:
     return pick_attendee_name(answers), pick_attendee_email(answers), pick_attendee_phone(answers)
 
 
+def strip_guest_label(name: Any) -> str:
+    """Remove legacy ' (Guest)' / ' - Guest' suffixes from multi-ticket names."""
+    text = _text(name)
+    if not text:
+        return ""
+    lower = text.lower()
+    for suffix in (" (guest)", " - guest", " – guest", " — guest"):
+        if lower.endswith(suffix):
+            return text[: -len(suffix)].strip()
+    if lower == "guest":
+        return ""
+    return text
+
+
+def ticket_holder_name(ticket: Any, *, fallback: str = "Attendee") -> str:
+    """Name shown at check-in / lists: per-ticket form stamp first, never 'Name (Guest)'."""
+    stamped = strip_guest_label(getattr(ticket, "attendee_name", None) if ticket is not None else "")
+    if stamped:
+        return stamped
+    booking = getattr(ticket, "booking", None) if ticket is not None else None
+    buyer = strip_guest_label(getattr(booking, "receiver_name", None) if booking is not None else "")
+    if buyer:
+        return buyer
+    return fallback
+
+
 def mask_email(email: str) -> str:
     email = str(email or "").strip()
     if "@" not in email:

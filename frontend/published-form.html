@@ -1027,8 +1027,12 @@ height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
 						case 'integrated_dropdown': {
 							const allowOther = !!q.allow_other;
 							const optionList = q.type === 'integrated_dropdown' ? [] : (q.options || []);
+							const smartCol = q.type === 'integrated_dropdown' ? String(q.smart_column_id || "").replace(/"/g, "&quot;") : "";
+							const smartAttrs = q.type === 'integrated_dropdown'
+								? ` data-qid="${baseId}" data-smart-column="${smartCol}" class="form-select smart-mapped-select" data-smart-mapped="1"`
+								: ` class="form-select"`;
 							fieldHtml = `
-								<select id="${qId}" name="${qId}" data-qid="${baseId}" class="form-select${q.type === 'integrated_dropdown' ? ' smart-mapped-select' : ''}" ${q.required ? 'required' : ''}${allowOther ? ' data-allow-other="1"' : ''} style="border-radius:${radius};"> <option value="" disabled selected>${escapeHtml(q.placeholder || '-- Select an option --')}</option> ${optionList.map(opt => `<option value="${escapeHtml(opt)}">${escapeHtml(opt)}</option>`).join('')}${allowOther && q.type !== 'integrated_dropdown' ? '<option value="__other__">Other</option>' : ''}
+								<select id="${qId}" name="${qId}"${smartAttrs} ${q.required ? 'required' : ''}${allowOther ? ' data-allow-other="1"' : ''} style="border-radius:${radius};"> <option value="" disabled selected>${escapeHtml(q.placeholder || '-- Select an option --')}</option> ${optionList.map(opt => `<option value="${escapeHtml(opt)}">${escapeHtml(opt)}</option>`).join('')}${allowOther && q.type !== 'integrated_dropdown' ? '<option value="__other__">Other</option>' : ''}
 								</select>${allowOther ? `<div class="dropdown-other-wrap" data-other-for="${qId}" style="margin-top:0.55rem;display:none;"><input type="text" id="${qId}__other" name="${qId}__other" class="form-input" placeholder="Enter answer" autocomplete="off" style="border-radius:${radius};" /></div>` : ''} `;
 							break;
 						}
@@ -1306,8 +1310,10 @@ height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
 						}
 						out[result.qTitle] = result.value;
 						if (baseId) out[baseId] = result.value;
-						if (q.type === 'email' && result.value && !idPrefix) {
-							userEmail = String(result.value).trim();
+						if (q.type === 'email' && result.value) {
+							// Buyer email: unprefixed once-section, or Ticket 1 (t0__) when the whole form repeats.
+							const isBuyerPrefix = !idPrefix || String(idPrefix) === "t0__";
+							if (isBuyerPrefix && !userEmail) userEmail = String(result.value).trim();
 						}
 					});
 					return out;
@@ -1321,7 +1327,8 @@ height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
 						const qs = (block.section && block.section.questions) || [];
 						const collected = collectFromQuestions(qs, block.idPrefix || "", questionsContainer);
 						if (block.repeat) {
-							attendees[block.ticketIndex != null ? block.ticketIndex : attendees.length] = collected;
+							const idx = block.ticketIndex != null ? block.ticketIndex : attendees.length;
+							attendees[idx] = Object.assign(attendees[idx] || {}, collected);
 						} else {
 							Object.assign(shared_answers, collected);
 						}
@@ -1339,7 +1346,7 @@ height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
 					return;
 				}
 
-				const contact = contactFromSchema(flatSchema, shared_answers);
+				const contact = contactFromSchema(flatSchema, answers);
 				if (contact.name) shared_answers._contact_name = contact.name;
 				if (contact.email) shared_answers._contact_email = contact.email;
 				if (contact.phone) shared_answers._contact_phone = contact.phone;
@@ -1631,6 +1638,6 @@ height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
 				fetchPublishedForm();
 			}
 		})();
-	</script> <script src="js/include.js?v=61"></script> <script src="js/auth.js?v=58"></script> <script src="js/profile.js?v=15"></script> <script src="js/script.js?v=67"></script> <script src="js/form-schema.js?v=1"></script> <script src="js/conditional-questions.js?v=2"></script> <script src="js/dynamic-dropdown.js?v=9"></script>
+	</script> <script src="js/include.js?v=61"></script> <script src="js/auth.js?v=58"></script> <script src="js/profile.js?v=15"></script> <script src="js/script.js?v=67"></script> <script src="js/form-schema.js?v=3"></script> <script src="js/conditional-questions.js?v=2"></script> <script src="js/dynamic-dropdown.js?v=12"></script>
 </body>
 </html>
