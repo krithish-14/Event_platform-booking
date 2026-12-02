@@ -1,6 +1,7 @@
 /**
  * Smart Data Mapping — dependent Excel dropdowns on published registration forms.
  * Parent selection filters child options (primary-key style); values are unique.
+ * Supports multi-ticket repeat sections (multiple selects share the same data-qid).
  */
 (function (global) {
 	"use strict";
@@ -165,14 +166,59 @@
 		else syncOtherVisibility(select);
 	}
 
+	function findAllSelects(container, qid) {
+		if (!qid || !container || !container.querySelectorAll) return [];
+		var escaped = String(qid).replace(/"/g, '\\"');
+		var found = [];
+		var seen = {};
+		function push(el) {
+			if (!el || el.tagName !== "SELECT") return;
+			var key = el.id || el.getAttribute("name") || String(found.length);
+			if (seen[key]) return;
+			seen[key] = true;
+			found.push(el);
+		}
+		try {
+			var byId = container.querySelector("#" + CSS.escape(qid));
+			push(byId);
+		} catch (_) {}
+		container.querySelectorAll('select[name="' + escaped + '"]').forEach(push);
+		container.querySelectorAll('select[data-qid="' + escaped + '"]').forEach(push);
+		return found;
+	}
+
 	function findSelect(container, qid) {
+		var all = findAllSelects(container, qid);
+		return all.length ? all[0] : null;
+	}
+
+	function selectScope(el) {
+		if (!el || !el.closest) return null;
+		return (
+			el.closest(".pub-form-section-repeat") ||
+			el.closest(".pub-form-section") ||
+			el.closest("[data-ticket-index]") ||
+			null
+		);
+	}
+
+	function findSelectNear(container, sourceEl, qid) {
 		if (!qid) return null;
-		var el = container.querySelector("#" + CSS.escape(qid));
-		if (el && el.tagName === "SELECT") return el;
-		el = container.querySelector('select[name="' + qid.replace(/"/g, '\\"') + '"]');
-		if (el) return el;
-		el = container.querySelector('select[data-qid="' + qid.replace(/"/g, '\\"') + '"]');
-		return el;
+		var scope = selectScope(sourceEl);
+		if (scope) {
+			var local = findAllSelects(scope, qid);
+			if (local.length) return local[0];
+		}
+		// Shared once-section parent: prefer an unprefixed / non-repeat select.
+		var all = findAllSelects(container, qid);
+		for (var i = 0; i < all.length; i++) {
+			var candidate = all[i];
+			var candScope = selectScope(candidate);
+			if (!candScope || !candScope.classList || !candScope.classList.contains("pub-form-section-repeat")) {
+				return candidate;
+			}
+		}
+		return all.length ? all[0] : null;
 	}
 
 	function readSelectValue(el) {
@@ -184,7 +230,6 @@
 			return custom;
 		}
 		if (v != null && String(v).trim() !== "") return String(v).trim();
-		// Fallback: selected option text when value is oddly empty
 		var opt = el.options && el.options[el.selectedIndex];
 		if (opt && opt.value && opt.value !== OTHER_VALUE) return String(opt.value).trim();
 		return "";
@@ -227,7 +272,6 @@
 				});
 
 				function parentIdsFor(field) {
-					// Only parents that exist as mapped fields AND as selects on this form.
 					var ids = [];
 					if (field && field.parent_question_ids && field.parent_question_ids.length) {
 						ids = field.parent_question_ids.slice();
@@ -235,41 +279,51 @@
 						ids = [field.parent_question_id];
 					}
 					return ids.filter(function (pid) {
-						return !!byQ[pid] && !!findSelect(container, pid);
+						return !!byQ[pid] && findAllSelects(container, pid).length > 0;
 					});
 				}
 
-				function parentAnswersFor(qid) {
+				function parentAnswersForElement(el, qid) {
 					var parents = {};
 					var field = byQ[qid];
 					parentIdsFor(field).forEach(function (pid) {
-						var pel = findSelect(container, pid);
+						var pel = findSelectNear(container, el, pid);
 						var val = readSelectValue(pel);
 						if (val) parents[pid] = val;
 					});
 					return parents;
 				}
 
-				function resetDescendants(qid) {
+				function instanceKey(el, qid) {
+					return (el && (el.id || el.getAttribute("name"))) || qid;
+				}
+
+				function resetDescendantsFrom(sourceEl, qid) {
 					var stack = (childrenOf[qid] || []).slice();
 					while (stack.length) {
 						var cid = stack.pop();
-						var el = findSelect(container, cid);
 						var metaC = byQ[cid];
-						fillSelect(el, [], (metaC && metaC.placeholder) || "-- Select parent first --", true);
+						findAllSelects(container, cid).forEach(function (childEl) {
+							var sourceScope = selectScope(sourceEl);
+							var childScope = selectScope(childEl);
+							// Once-section parent updates every ticket copy; repeat parent only its block.
+							if (sourceScope && sourceScope.classList && sourceScope.classList.contains("pub-form-section-repeat")) {
+								if (childScope !== sourceScope) return;
+							}
+							fillSelect(childEl, [], (metaC && metaC.placeholder) || "-- Select parent first --", true);
+						});
 						(childrenOf[cid] || []).forEach(function (x) {
 							stack.push(x);
 						});
 					}
 				}
 
-				function loadOptions(qid) {
-					var el = findSelect(container, qid);
+				function loadOptionsForElement(el, qid) {
 					var field = byQ[qid];
 					if (!el || !field) return Promise.resolve();
 
 					var requiredParents = parentIdsFor(field);
-					var parents = parentAnswersFor(qid);
+					var parents = parentAnswersForElement(el, qid);
 					var missing = requiredParents.filter(function (pid) {
 						return !parents[pid];
 					});
@@ -279,8 +333,9 @@
 						return Promise.resolve();
 					}
 
-					var seq = (fieldSeq[qid] || 0) + 1;
-					fieldSeq[qid] = seq;
+					var key = instanceKey(el, qid);
+					var seq = (fieldSeq[key] || 0) + 1;
+					fieldSeq[key] = seq;
 					el.dataset.loading = "1";
 					var params = { limit: "2000" };
 					Object.keys(parents).forEach(function (pid) {
@@ -292,14 +347,13 @@
 					);
 					return fetchJson(url)
 						.then(function (resp) {
-							if (fieldSeq[qid] !== seq) return;
+							if (fieldSeq[key] !== seq) return;
 							var opts = resp.options || [];
 							var disabled = !!resp.disabled;
 							var placeholder = field.placeholder || "-- Select an option --";
 							if (!disabled && !opts.length) {
 								placeholder = "No matching values for this selection";
 							}
-							// Never keep child locked when parent is selected and API is reachable
 							if (!disabled) {
 								fillSelect(el, opts, placeholder, false);
 							} else {
@@ -308,7 +362,7 @@
 							el.dataset.loading = "0";
 						})
 						.catch(function (err) {
-							if (fieldSeq[qid] !== seq) return;
+							if (fieldSeq[key] !== seq) return;
 							var msg = "Unable to load options";
 							if (err && err.status === 404) msg = "Mapping not active — re-Activate in form builder";
 							fillSelect(el, [], msg, true);
@@ -316,28 +370,45 @@
 						});
 				}
 
-				fields.forEach(function (f) {
-					var el = findSelect(container, f.question_id);
-					if (!el || el.tagName !== "SELECT") return;
-					el.classList.add("smart-mapped-select");
-					el.dataset.smartMapped = "1";
-					el.dataset.qid = f.question_id;
-					if (f.parent_question_id) el.dataset.parentQid = f.parent_question_id;
-
-					var requiredParents = parentIdsFor(f);
-					if (!requiredParents.length) {
-						loadOptions(f.question_id);
-					} else {
-						fillSelect(el, [], f.placeholder || "-- Select parent first --", true);
+				function loadOptions(qid, sourceEl) {
+					var targets = findAllSelects(container, qid);
+					if (sourceEl) {
+						var sourceScope = selectScope(sourceEl);
+						if (sourceScope && sourceScope.classList && sourceScope.classList.contains("pub-form-section-repeat")) {
+							targets = targets.filter(function (el) {
+								return selectScope(el) === sourceScope;
+							});
+						}
 					}
+					return Promise.all(targets.map(function (el) {
+						return loadOptionsForElement(el, qid);
+					}));
+				}
+
+				fields.forEach(function (f) {
+					var els = findAllSelects(container, f.question_id);
+					els.forEach(function (el) {
+						if (!el || el.tagName !== "SELECT") return;
+						el.classList.add("smart-mapped-select");
+						el.dataset.smartMapped = "1";
+						el.dataset.qid = f.question_id;
+						if (f.parent_question_id) el.dataset.parentQid = f.parent_question_id;
+
+						var requiredParents = parentIdsFor(f);
+						if (!requiredParents.length) {
+							loadOptionsForElement(el, f.question_id);
+						} else {
+							fillSelect(el, [], f.placeholder || "-- Select parent first --", true);
+						}
+					});
 				});
 
-				// Store latest graph on container so re-init (e.g. live preview) stays correct
 				container._jodSmartState = {
 					byQ: byQ,
 					childrenOf: childrenOf,
-					resetDescendants: resetDescendants,
+					resetDescendants: resetDescendantsFrom,
 					loadOptions: loadOptions,
+					loadOptionsForElement: loadOptionsForElement,
 				};
 				if (!container._jodSmartChangeAttached) {
 					container._jodSmartChangeAttached = true;
@@ -346,18 +417,21 @@
 						if (!t || t.tagName !== "SELECT") return;
 						var st = container._jodSmartState;
 						if (!st) return;
-						var qid = t.dataset.qid || t.id || t.getAttribute("name");
+						var qid = t.dataset.qid;
 						if (!qid || !st.byQ[qid]) return;
-						st.resetDescendants(qid);
-						(st.childrenOf[qid] || []).forEach(st.loadOptions);
+						st.resetDescendants(t, qid);
+						(st.childrenOf[qid] || []).forEach(function (cid) {
+							st.loadOptions(cid, t);
+						});
 					});
 				}
 
-				// If parent already has a value (browser restore / preview), unlock children now
 				fields.forEach(function (f) {
 					if (!f.parent_question_id) return;
-					var parents = parentAnswersFor(f.question_id);
-					if (Object.keys(parents).length) loadOptions(f.question_id);
+					findAllSelects(container, f.question_id).forEach(function (el) {
+						var parents = parentAnswersForElement(el, f.question_id);
+						if (Object.keys(parents).length) loadOptionsForElement(el, f.question_id);
+					});
 				});
 
 				if (data.source_version_hash) {
@@ -390,5 +464,7 @@
 		wireOtherSelect: wireOtherSelect,
 		resolveAnswer: resolveAnswer,
 		fillSelect: fillSelect,
+		findSelect: findSelect,
+		findAllSelects: findAllSelects,
 	};
 })(window);

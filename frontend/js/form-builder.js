@@ -1410,11 +1410,14 @@ function initFormBuilder() {
 
 		previewBlocks.forEach((block) => {
 			const secQuestions = (block.section && block.section.questions) || [];
+			const blockWrap = document.createElement("div");
+			blockWrap.className = "pub-form-section" + (block.repeat ? " pub-form-section-repeat" : "");
+			if (block.ticketIndex != null) blockWrap.dataset.ticketIndex = String(block.ticketIndex);
 			if (block.label && (previewBlocks.length > 1 || block.repeat)) {
 				const heading = document.createElement("div");
 				heading.style.cssText = "font-size:0.78rem;font-weight:800;color:#2563eb;letter-spacing:0.04em;text-transform:uppercase;margin:0.35rem 0 0.15rem;";
 				heading.textContent = block.label;
-				previewRenderedForm.appendChild(heading);
+				blockWrap.appendChild(heading);
 			}
 			secQuestions.forEach((q) => {
 			const fieldId = (block.idPrefix || "") + (q.id || "");
@@ -1518,8 +1521,9 @@ function initFormBuilder() {
 				${fieldHtml}
 			`;
 
-			previewRenderedForm.appendChild(group);
+			blockWrap.appendChild(group);
 			});
+			previewRenderedForm.appendChild(blockWrap);
 		});
 
 		wirePreviewIntegratedDropdowns();
@@ -1588,7 +1592,8 @@ function initFormBuilder() {
 	}
 
 	async function wirePreviewIntegratedDropdowns() {
-		const integrated = (questions || []).filter((q) => q && q.type === "integrated_dropdown" && q.smart_column_id);
+		persistActiveSectionQuestions();
+		const integrated = flattenAllQuestions().filter((q) => q && q.type === "integrated_dropdown" && q.smart_column_id);
 		if (!integrated.length || !previewRenderedForm) return;
 
 		const seq = ++previewSmartSeq;
@@ -1596,6 +1601,13 @@ function initFormBuilder() {
 			? window.JodDataMapping.getSourceId()
 			: null;
 		const apiRoot = getHostEventsApiBase().replace(/\/api\/host-events\/?$/, "");
+
+		function previewSelectsFor(qid) {
+			if (window.JodDynamicDropdown && typeof window.JodDynamicDropdown.findAllSelects === "function") {
+				return window.JodDynamicDropdown.findAllSelects(previewRenderedForm, qid);
+			}
+			return Array.from(previewRenderedForm.querySelectorAll('select[data-qid="' + String(qid).replace(/"/g, '\\"') + '"]'));
+		}
 
 		// Build parent→child from Smart Data Mapping relationships (column ids)
 		const colToQ = {};
@@ -1625,10 +1637,8 @@ function initFormBuilder() {
 			childrenOfQ[parentQ.id].push(childQ.id);
 		});
 
-		async function loadPreviewOptions(q) {
-			if (seq !== previewSmartSeq || !sourceId) return;
-			const select = previewRenderedForm.querySelector("#" + CSS.escape(q.id));
-			if (!select) return;
+		async function loadPreviewOptionsForSelect(q, select) {
+			if (seq !== previewSmartSeq || !sourceId || !select) return;
 			const parentCol = parentColOf[q.smart_column_id];
 			const sort = q.smart_sort_order
 				|| (window.JodDataMapping.getSortForColumn && window.JodDataMapping.getSortForColumn(q.smart_column_id))
@@ -1636,10 +1646,18 @@ function initFormBuilder() {
 
 			if (parentCol) {
 				const parentQ = colToQ[parentCol];
-				const parentEl = parentQ ? previewRenderedForm.querySelector("#" + CSS.escape(parentQ.id)) : null;
+				const scope = select.closest(".pub-form-section-repeat") || select.closest(".pub-form-section") || previewRenderedForm;
+				let parentEl = parentQ ? scope.querySelector('select[data-qid="' + CSS.escape(parentQ.id) + '"]') : null;
+				if (!parentEl && parentQ) {
+					const parents = previewSelectsFor(parentQ.id);
+					parentEl = parents.find((el) => {
+						const s = el.closest(".pub-form-section-repeat");
+						return !s;
+					}) || parents[0] || null;
+				}
 				let pval = parentEl && parentEl.value ? String(parentEl.value).trim() : "";
-				if (pval === "__other__") {
-					const otherEl = previewRenderedForm.querySelector("#" + CSS.escape(parentQ.id + "__other"));
+				if (pval === "__other__" && parentQ) {
+					const otherEl = document.getElementById((parentEl && parentEl.id ? parentEl.id : parentQ.id) + "__other");
 					pval = otherEl ? String(otherEl.value || "").trim() : "";
 				}
 				if (!pval) {
@@ -1680,10 +1698,25 @@ function initFormBuilder() {
 			}
 		}
 
+		async function loadPreviewOptions(q, sourceSelect) {
+			let selects = previewSelectsFor(q.id);
+			if (sourceSelect) {
+				const srcScope = sourceSelect.closest(".pub-form-section-repeat");
+				if (srcScope) {
+					selects = selects.filter((el) => el.closest(".pub-form-section-repeat") === srcScope);
+				}
+			}
+			for (const select of selects) {
+				if (seq !== previewSmartSeq) return;
+				await loadPreviewOptionsForSelect(q, select);
+			}
+		}
+
 		if (!sourceId) {
 			integrated.forEach((q) => {
-				const select = previewRenderedForm.querySelector("#" + CSS.escape(q.id));
-				fillPreviewSelect(select, [], "Upload Excel in Smart Data Mapping first", true);
+				previewSelectsFor(q.id).forEach((select) => {
+					fillPreviewSelect(select, [], "Upload Excel in Smart Data Mapping first", true);
+				});
 			});
 			return;
 		}
@@ -1710,7 +1743,7 @@ function initFormBuilder() {
 				const load = previewRenderedForm._jodPreviewLoad;
 				(map[qid] || []).forEach((cid) => {
 					const childQ = list.find((x) => x.id === cid);
-					if (childQ && load) load(childQ);
+					if (childQ && load) load(childQ, t);
 				});
 			});
 		}

@@ -312,9 +312,15 @@ def _group_submission_rows(db: Session, buyer_row) -> list:
 
 
 def _stamp_ticket_attendees(db: Session, booking: Booking, tickets: list, buyer_submission=None) -> None:
-    """Copy per-seat name/email/phone from group form rows onto Ticket rows."""
+    """Copy per-seat name/email/phone from group form rows onto Ticket rows.
+
+    Ticket face name/phone come from the repeat (additional) attendee form first.
+    Buyer/once-form answers only fill gaps (e.g. delivery email on the proof).
+    """
     if not tickets:
         return
+    from Utils.form_contact import pick_attendee_email, pick_attendee_name, pick_attendee_phone
+
     group_rows = _group_submission_rows(db, buyer_submission) if buyer_submission is not None else []
     buyer_answers = parse_answers_json(getattr(buyer_submission, "answers_json", None)) if buyer_submission else {}
     shared = buyer_answers.get("_shared_answers") if isinstance(buyer_answers.get("_shared_answers"), dict) else {}
@@ -323,24 +329,27 @@ def _stamp_ticket_attendees(db: Session, booking: Booking, tickets: list, buyer_
         row = group_rows[index] if index < len(group_rows) else (group_rows[0] if group_rows else None)
         answers = parse_answers_json(getattr(row, "answers_json", None)) if row is not None else {}
         attendee_only = answers.get("_attendee_answers") if isinstance(answers.get("_attendee_answers"), dict) else {}
-        # Face data prefers repeat-section answers; fall back to merged/shared.
-        face_source = dict(shared or {})
-        face_source.update(attendee_only or answers or {})
-        try:
-            name, email, phone = _require_host_form_guest(face_source)
-        except Exception:
-            try:
-                name, email, phone = _form_guest_identity(face_source, fallback_email="")
-            except Exception:
-                name, email, phone = "", "", ""
+        if not attendee_only and answers:
+            # Prefer non-meta keys when _attendee_answers was not stored.
+            attendee_only = {k: v for k, v in answers.items() if not str(k).startswith("_")}
+            for key in list(shared.keys()):
+                if key in attendee_only and shared.get(key) == attendee_only.get(key):
+                    # Keep shared-only identity off the "attendee" set when values match buyer.
+                    pass
+        # Name MUST come from additional/repeat ticket answers when present.
+        name = (pick_attendee_name(attendee_only) or "").strip()
+        if not name:
+            name = (pick_attendee_name(answers) or "").strip()
+        email = (pick_attendee_email(attendee_only) or pick_attendee_email(shared) or pick_attendee_email(answers) or "").strip().lower()
+        phone = (pick_attendee_phone(attendee_only) or pick_attendee_phone(shared) or pick_attendee_phone(answers) or "").strip()
         if hasattr(ticket, "attendee_name"):
-            ticket.attendee_name = (name or "").strip() or None
+            ticket.attendee_name = name or None
             changed = True
         if hasattr(ticket, "attendee_email"):
-            ticket.attendee_email = (email or "").strip().lower() or None
+            ticket.attendee_email = email or None
             changed = True
         if hasattr(ticket, "attendee_phone"):
-            ticket.attendee_phone = (phone or "").strip() or None
+            ticket.attendee_phone = phone or None
             changed = True
         if hasattr(ticket, "attendee_index"):
             ticket.attendee_index = index
