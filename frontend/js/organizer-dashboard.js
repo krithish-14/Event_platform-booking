@@ -1014,8 +1014,6 @@ async function initOrganizerDashboard() {
 			const el = row.querySelector(sel);
 			if (el) el.value = "";
 		});
-		const active = row.querySelector(".ticket-active-input");
-		if (active) active.checked = true;
 		row.dataset.offerId = newTicketSectionId();
 		const list = row.querySelector(".ticket-subtype-list");
 		if (list) list.innerHTML = "";
@@ -1170,7 +1168,7 @@ async function initOrganizerDashboard() {
 				qty: Number(row.querySelector(".ticket-qty-input")?.value || 0),
 				sales_start: toIstIsoFromDatetimeLocal(row.querySelector(".ticket-offer-start-input")?.value || "") || null,
 				sales_end: toIstIsoFromDatetimeLocal(row.querySelector(".ticket-offer-end-input")?.value || "") || null,
-				is_active: row.querySelector(".ticket-active-input") ? row.querySelector(".ticket-active-input").checked : true,
+				is_active: true,
 				members_only: !!(row.querySelector(".ticket-members-input") && row.querySelector(".ticket-members-input").checked),
 				section_id: row.dataset.sectionId
 			};
@@ -6716,7 +6714,6 @@ async function initOrganizerDashboard() {
 			})) } });
 		}
 		const maxOrder = saved.max_per_order != null && saved.max_per_order !== "" ? saved.max_per_order : "";
-		const active = saved.is_active === false ? "" : "checked";
 		const membersOnly = saved.members_only === true ? "checked" : "";
 		const div = document.createElement("div");
 		div.className = "ticket-tier-row is-expanded";
@@ -6757,15 +6754,11 @@ async function initOrganizerDashboard() {
 				</div>
 			</div>
 			</div>
-			<div class="setup-grid-3">
+			<div class="setup-grid-2">
 				<div class="setup-form-group">
 					<label>Max per order</label>
 					<input type="number" class="setup-input ticket-max-input" placeholder="Blank = no limit" min="1" value="${attrEscape(maxOrder)}" />
 					<p class="ticket-offer-hint">Leave this blank and buyers can purchase any quantity.</p>
-				</div>
-				<div class="setup-form-group">
-					<label>Offer status</label>
-					<label class="ticket-active-label"><input type="checkbox" class="ticket-active-input" ${active} /> Active</label>
 				</div>
 				<div class="setup-form-group ticket-members-group">
 					<label>Who can book</label>
