@@ -1,5 +1,29 @@
 {
 	"version": 1,
-	"include": ["/event-details", "/event-details/", "/movie", "/movie/"],
-	"exclude": ["/event-details.html", "/movie.html"]
+	"include": [
+		"/event-details",
+		"/event-details/",
+		"/movie",
+		"/movie/",
+		"/movies",
+		"/movies/",
+		"/movies.html",
+		"/movie.html",
+		"/movie-ticket",
+		"/movie-ticket/",
+		"/movie-ticket.html",
+		"/seat-booking",
+		"/seat-booking/",
+		"/seat-booking.html",
+		"/theatre-dashboard",
+		"/theatre-dashboard/",
+		"/theatre-dashboard.html",
+		"/theatre-setup",
+		"/theatre-setup/",
+		"/theatre-setup.html",
+		"/theatre-status",
+		"/theatre-status/",
+		"/theatre-status.html"
+	],
+	"exclude": []
 }
