@@ -3,7 +3,7 @@
 
 	if (!document.querySelector("script[data-jod-cinema-gate]")) {
 		const cinemaGate = document.createElement("script");
-		cinemaGate.src = "/js/cinema-gate.js?v=1";
+		cinemaGate.src = "/js/cinema-gate.js?v=2";
 		cinemaGate.setAttribute("data-jod-cinema-gate", "1");
 		document.head.appendChild(cinemaGate);
 	}
@@ -211,7 +211,7 @@
 
 	const promises = [];
 	const headerEl = document.getElementById("header");
-	if (headerEl) promises.push(loadComponent("header", "components/header.html?v=39"));
+	if (headerEl) promises.push(loadComponent("header", "components/header.html?v=40"));
 	const footerEl = document.getElementById("footer");
 	if (footerEl) promises.push(loadComponent("footer", "components/footer.html?v=14"));
 	const privacyBodyEl = document.getElementById("privacyPolicyBody");

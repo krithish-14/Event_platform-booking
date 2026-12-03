@@ -139,16 +139,10 @@ function cinemaPreviewAllowed(url) {
 	return url.searchParams.get("cinema_preview") === "1";
 }
 
-function cinemaPausedResponse() {
-	const html = `<!DOCTYPE html><html lang="en"><head><meta charset="UTF-8"/><meta name="robots" content="noindex, nofollow"/><meta name="viewport" content="width=device-width, initial-scale=1"/><title>Movies coming soon | JOD Events</title></head><body style="margin:0;font-family:system-ui,sans-serif;color:#25211c;background:#fffaf4"><main style="min-height:100vh;display:flex;align-items:center;justify-content:center;padding:2rem;text-align:center"><div style="max-width:28rem"><p style="margin:0 0 .5rem;font-size:.72rem;font-weight:800;letter-spacing:.12em;text-transform:uppercase;color:#c2560a">Coming soon</p><h1 style="margin:0 0 .75rem;font-size:1.75rem;line-height:1.2">Movie ticket booking isn’t open yet</h1><p style="margin:0 0 1.4rem;line-height:1.55;color:rgba(37,33,28,.7)">We’re still preparing theatre partners and showtimes. Event tickets on JOD Events remain available as usual.</p><a href="/" style="display:inline-block;padding:.7rem 1.15rem;border-radius:.7rem;background:#ff7508;color:#fff;font-weight:700;text-decoration:none">Back to JOD Events</a></div></main></body></html>`;
-	return new Response(html, {
-		status: 200,
-		headers: {
-			"content-type": "text/html; charset=utf-8",
-			"cache-control": "public, max-age=300",
-			"x-robots-tag": "noindex, nofollow",
-		},
-	});
+function cinemaPausedResponse(request) {
+	/* Hide movie/theatre pages entirely on live — send visitors home. */
+	const home = new URL("/", request.url);
+	return Response.redirect(home.toString(), 302);
 }
 
 /* ── /movie?m=<key>: poster, title and details for WhatsApp / social link previews ── */
@@ -287,7 +281,7 @@ export default {
 	async fetch(request, env) {
  const url = new URL(request.url);
  if (isCinemaPausedPath(url.pathname) && !cinemaPreviewAllowed(url)) {
- return cinemaPausedResponse();
+ return cinemaPausedResponse(request);
  }
  if (isEventDetailsPath(url.pathname)) {
  return handleEventDetails(request, env);
