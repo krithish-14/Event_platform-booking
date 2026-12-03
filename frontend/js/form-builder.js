@@ -2201,7 +2201,7 @@ function initFormBuilder() {
 		if (!submissionsTableHead) return;
 		const extra = (columns || []).map((title) => `<th style="padding:0.85rem 1rem; white-space:nowrap;">${escapeHtml(title)}</th>`).join("");
 		submissionsTableHead.innerHTML = `
-			<th style="padding: 0.85rem 1.2rem;">ID</th>
+			<th style="padding: 0.85rem 1.2rem;">No.</th>
 			<th style="padding: 0.85rem 1.2rem;">Name</th>
 			<th style="padding: 0.85rem 1.2rem;">Email</th>
 			<th style="padding: 0.85rem 1.2rem;">Ticket</th>
@@ -2210,6 +2210,24 @@ function initFormBuilder() {
 			${extra}
 			<th style="padding: 0.85rem 1.2rem; text-align: right;">Action</th>
 		`;
+	}
+
+	/** Event-local serial (1, 2, 3…) by first-submitted order — not the global DB id. */
+	function submissionSerialMap(list) {
+		const rows = Array.isArray(list) ? list.slice() : [];
+		rows.sort((a, b) => {
+			const ta = parseSubmissionDate(a);
+			const tb = parseSubmissionDate(b);
+			const na = ta ? ta.getTime() : 0;
+			const nb = tb ? tb.getTime() : 0;
+			if (na !== nb) return na - nb;
+			return String(a && a.id != null ? a.id : "").localeCompare(String(b && b.id != null ? b.id : ""), undefined, { numeric: true });
+		});
+		const map = {};
+		rows.forEach((sub, idx) => {
+			if (sub && sub.id != null) map[String(sub.id)] = idx + 1;
+		});
+		return map;
 	}
 
 	function readableAnswers(sub) {
@@ -2304,6 +2322,7 @@ function initFormBuilder() {
 			return;
 		}
 
+		const serials = submissionSerialMap(allSubmissionsData && allSubmissionsData.length ? allSubmissionsData : items);
 		items.forEach(sub => {
 			const extra = columns.map((title) => {
 				const val = (sub.answer_values && sub.answer_values[title]) || "";
@@ -2313,10 +2332,11 @@ function initFormBuilder() {
 			const downloadBtn = canDownload
 				? `<button type="button" class="btn-download-ticket" style="background:#fff7ed; border:1px solid #fdba74; color:#c2410c; font-weight:700; font-size:0.8rem; padding:0.3rem 0.7rem; border-radius:6px; cursor:pointer;">Download</button>`
 				: `<button type="button" class="btn-download-ticket" disabled title="Ticket not issued yet" style="background:#f8fafc; border:1px solid #e2e8f0; color:#94a3b8; font-weight:700; font-size:0.8rem; padding:0.3rem 0.7rem; border-radius:6px; cursor:not-allowed;">Download</button>`;
+			const serial = serials[String(sub.id)] || "";
 			const tr = document.createElement("tr");
 			tr.style.borderBottom = "1px solid #e2e8f0";
 			tr.innerHTML = `
-				<td style="padding:0.85rem 1.2rem; font-weight:700; color:#2563eb;">#${escapeHtml(sub.id)}</td>
+				<td style="padding:0.85rem 1.2rem; font-weight:700; color:#2563eb;">#${escapeHtml(serial)}</td>
 				<td style="padding:0.85rem 1.2rem; font-weight:600; color:#0f172a;">${escapeHtml(sub.attendee_name || "\u2014")}</td>
 				<td style="padding:0.85rem 1.2rem; font-weight:600; color:#0f172a;">${escapeHtml(sub.user_email || "")}</td>
 				<td style="padding:0.85rem 1.2rem; color:#334155;">${escapeHtml(sub.ticket_type || "\u2014")}</td>
