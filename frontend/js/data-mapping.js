@@ -1,6 +1,6 @@
 /**
- * Smart Data Mapping — select Excel columns + sort (A–Z / numeric),
- * set parent→child relationships, then wire Integrated Dropdown questions.
+ * Excel dropdowns — pick columns in answer order; parent→child links
+ * follow that order automatically. Activate creates Integrated Dropdowns.
  */
 (function (global) {
 	"use strict";
@@ -105,19 +105,37 @@
 		return (state.columns || []).slice();
 	}
 
+	function usableSelected() {
+		return (state.selected || []).filter(function (s) {
+			return s && s.column_id;
+		});
+	}
+
+	function relationshipsFromOrder() {
+		const cols = usableSelected();
+		const out = [];
+		for (let i = 0; i < cols.length - 1; i++) {
+			out.push({
+				parent_column_id: cols[i].column_id,
+				child_column_id: cols[i + 1].column_id,
+			});
+		}
+		return out;
+	}
+
 	function render() {
 		const status = el("sdmStatus");
 		if (status) {
 			if (!state.sourceId) {
-				status.textContent = "Upload Excel, select columns with A–Z/number sort, set relationships, then use Integrated Dropdown.";
+				status.textContent = "Upload a sheet, line up columns in answer order, then Activate.";
 			} else if (!state.columns.length) {
 				status.textContent = "Select a worksheet to detect columns.";
 			} else {
+				const n = usableSelected().length;
 				status.textContent =
-					state.selected.length +
-					" column(s) selected · " +
-					state.relationships.length +
-					" relationship(s). Use Integrated Dropdown on questions.";
+					n
+						? n + " column" + (n === 1 ? "" : "s") + " in chain · Activate builds the dropdowns."
+						: "Pick columns in the order attendees will answer them.";
 			}
 		}
 
@@ -134,7 +152,7 @@
 		}
 
 		renderSelectedColumns();
-		renderRelationships();
+		renderChainPreview();
 		renderHint();
 	}
 
@@ -200,86 +218,84 @@
 		box.innerHTML =
 			state.selected
 				.map(function (row, idx) {
+					const canUp = idx > 0;
+					const canDown = idx < state.selected.length - 1;
 					return (
 						'<div class="sdm-map-row" data-idx="' +
 						idx +
 						'">' +
+						'<span class="sdm-step" title="Answer order">' +
+						(idx + 1) +
+						"</span>" +
 						columnSelectHtml(row.column_id, "sdm-col-select") +
 						'<select class="setup-input sdm-sort-select">' +
 						sortOptionsHtml(row.sort_order) +
 						"</select>" +
-						'<label class="sdm-check"><input type="checkbox" class="sdm-searchable" ' +
-						(row.is_searchable !== false ? "checked" : "") +
-						"/> Searchable</label>" +
-						'<button type="button" class="sdm-rel-remove sdm-col-remove" aria-label="Remove">×</button>' +
+						'<div class="sdm-move">' +
+						'<button type="button" class="sdm-move-up" data-idx="' +
+						idx +
+						'" aria-label="Move up"' +
+						(canUp ? "" : " disabled") +
+						">↑</button>" +
+						'<button type="button" class="sdm-move-down" data-idx="' +
+						idx +
+						'" aria-label="Move down"' +
+						(canDown ? "" : " disabled") +
+						">↓</button>" +
+						"</div>" +
+						'<button type="button" class="sdm-col-remove" aria-label="Remove">×</button>' +
 						"</div>"
 					);
 				})
 				.join("") +
-			'<button type="button" id="sdmAddColumn" class="setup-input" style="width:auto;padding:0.4rem 0.75rem;cursor:pointer;margin-top:0.35rem;">+ Add column</button>';
+			'<button type="button" id="sdmAddColumn" class="setup-input" style="width:auto;padding:0.45rem 0.85rem;cursor:pointer;margin-top:0.35rem;">+ Add next dropdown</button>';
+	}
+
+	function renderChainPreview() {
+		const box = el("sdmChainPreview");
+		if (!box) return;
+		const cols = usableSelected();
+		if (!cols.length) {
+			box.innerHTML = "No columns yet — pick District, then Club, then Member (or your own labels).";
+			return;
+		}
+		box.innerHTML = cols
+			.map(function (s, i) {
+				const name = s.column_name || (colById(s.column_id) || {}).column_name || "Column";
+				return (
+					(i ? "<span>→</span>" : "") +
+					escapeHtml(name)
+				);
+			})
+			.join("");
 	}
 
 	function renderRelationships() {
-		const box = el("sdmRelRows");
-		if (!box) return;
-		const usable = state.selected.filter(function (s) {
-			return s.column_id;
-		});
-		if (usable.length < 2) {
-			box.innerHTML =
-				'<p class="sdm-hint">Select at least two columns above, then link parent → child (e.g. District ID → Club Name).</p>';
-			return;
-		}
-		const colOpts = usable
-			.map(function (s) {
-				const name = s.column_name || (colById(s.column_id) || {}).column_name || s.column_id;
-				return '<option value="' + escapeHtml(s.column_id) + '">' + escapeHtml(name) + "</option>";
-			})
-			.join("");
-
-		if (!state.relationships.length) {
-			state.relationships = [{ parent_column_id: "", child_column_id: "" }];
-		}
-
-		box.innerHTML =
-			state.relationships
-				.map(function (r, idx) {
-					return (
-						'<div class="sdm-rel-row" data-idx="' +
-						idx +
-						'">' +
-						'<select class="setup-input sdm-rel-parent"><option value="">Parent column…</option>' +
-						colOpts +
-						"</select>" +
-						'<span class="sdm-arrow">→</span>' +
-						'<select class="setup-input sdm-rel-child"><option value="">Child column…</option>' +
-						colOpts +
-						"</select>" +
-						'<button type="button" class="sdm-rel-remove" aria-label="Remove">×</button>' +
-						"</div>"
-					);
-				})
-				.join("");
-
-		box.querySelectorAll(".sdm-rel-row").forEach(function (row, idx) {
-			const r = state.relationships[idx] || {};
-			const p = row.querySelector(".sdm-rel-parent");
-			const c = row.querySelector(".sdm-rel-child");
-			if (p && r.parent_column_id) p.value = r.parent_column_id;
-			if (c && r.child_column_id) c.value = r.child_column_id;
-		});
+		/* Kept as no-op: relationships now follow column order. */
+		state.relationships = relationshipsFromOrder();
+		renderChainPreview();
 	}
 
 	function renderHint() {
 		const box = el("sdmPreview");
 		if (!box) return;
+		const cols = usableSelected();
 		const integrated = questions().filter(function (q) {
 			return q && q.type === "integrated_dropdown" && q.smart_column_id;
 		});
 		box.innerHTML =
-			'<p class="sdm-hint">Then add form questions with type <strong>Integrated Dropdown (Excel)</strong> and pick a selected column — title fills automatically. Click Activate when ready.</p>' +
+			'<p class="sdm-hint" style="margin:0;line-height:1.45;">Activate creates <strong>Integrated Dropdown</strong> questions for this chain and wires filtering automatically. Test the cascade in the live preview on the right.</p>' +
+			(cols.length > 1
+				? '<p class="sdm-hint" style="margin:0.45rem 0 0;">Will link: ' +
+					cols
+						.map(function (s) {
+							return "<strong>" + escapeHtml(s.column_name || (colById(s.column_id) || {}).column_name || "") + "</strong>";
+						})
+						.join(" <span>→</span> ") +
+					"</p>"
+				: "") +
 			(integrated.length
-				? '<p class="sdm-hint">Integrated questions: ' +
+				? '<p class="sdm-hint" style="margin:0.45rem 0 0;">Already on form: ' +
 					integrated
 						.map(function (q) {
 							return "<strong>" + escapeHtml(q.title || q.smart_column_name) + "</strong>";
@@ -388,17 +404,30 @@
 			return;
 		}
 		syncSelectedFromDom();
-		syncRelsFromDom();
+		state.relationships = relationshipsFromOrder();
 
-		const selected = state.selected.filter(function (s) {
-			return s.column_id;
-		});
+		const selected = usableSelected();
 		if (!selected.length) {
-			notify("Select at least one Excel column in section 3.");
+			notify("Add at least one Excel column in the dropdown order list.");
 			return;
 		}
 
-		// Prefer Integrated Dropdown questions; auto-create mapping entries by column.
+		emitColumnsChanged();
+		if (global.JodFormBuilder && typeof global.JodFormBuilder.ensureExcelDropdownQuestions === "function") {
+			const ensured = global.JodFormBuilder.ensureExcelDropdownQuestions(
+				selected.map(function (s) {
+					return {
+						id: s.column_id,
+						column_name: s.column_name || (colById(s.column_id) || {}).column_name || "",
+						sort_order: s.sort_order || "alpha_asc",
+					};
+				})
+			);
+			if (ensured && ensured.created) {
+				notify("Added " + ensured.created + " Integrated Dropdown question(s) from your column order.");
+			}
+		}
+
 		// One mapping per Excel column (DB unique). Prefer once-section / Ticket 1 question ids.
 		const integrated = questions().filter(function (q) {
 			return q && q.type === "integrated_dropdown" && q.smart_column_id;
@@ -412,24 +441,28 @@
 				const preferOnce = !q.repeat_per_ticket;
 				if (!byCol[col] || preferOnce) byCol[col] = q;
 			});
-			mappings = Object.keys(byCol).map(function (col) {
-				const q = byCol[col];
-				const sel = selected.find(function (s) {
-					return s.column_id === q.smart_column_id;
-				});
-				return {
-					question_id: q.id,
-					column_id: q.smart_column_id,
-					field_type: "dropdown",
-					sort_order: (sel && sel.sort_order) || q.smart_sort_order || "alpha_asc",
-					is_searchable: !sel || sel.is_searchable !== false,
-					placeholder: q.placeholder || "Select " + (q.title || "option"),
-					is_active: true,
-				};
-			});
+			mappings = selected
+				.map(function (sel) {
+					const q = byCol[String(sel.column_id)];
+					if (!q) return null;
+					return {
+						question_id: q.id,
+						column_id: sel.column_id,
+						field_type: "dropdown",
+						sort_order: sel.sort_order || q.smart_sort_order || "alpha_asc",
+						is_searchable: sel.is_searchable !== false,
+						placeholder: q.placeholder || "Select " + (q.title || "option"),
+						is_active: true,
+					};
+				})
+				.filter(Boolean);
 		} else {
-			notify("Add Integrated Dropdown questions and pick the columns you selected, then Activate again.");
+			notify("Could not create Integrated Dropdown questions. Add them in the form builder, then Activate again.");
 			emitColumnsChanged();
+			return;
+		}
+		if (!mappings.length) {
+			notify("Match each selected column to an Integrated Dropdown, then Activate again.");
 			return;
 		}
 
@@ -454,10 +487,8 @@
 			colToMid[m.column_id] = m.id;
 		});
 
-		let relationships = state.relationships
-			.filter(function (r) {
-				return r.parent_column_id && r.child_column_id && r.parent_column_id !== r.child_column_id;
-			})
+		/* Chain follows the column order list (step 3), not manual parent/child picks. */
+		let relationships = relationshipsFromOrder()
 			.map(function (r) {
 				return {
 					parent_mapping_id: colToMid[r.parent_column_id],
@@ -471,11 +502,10 @@
 				return r.parent_mapping_id && r.child_mapping_id;
 			});
 
-		// Fallback: chain integrated questions in form order (Club → Name primary-key style)
-		if (!relationships.length && integrated.length >= 2) {
-			for (let i = 0; i < integrated.length - 1; i++) {
-				const parentMid = qidToMid[integrated[i].id];
-				const childMid = qidToMid[integrated[i + 1].id];
+		if (!relationships.length && mappings.length >= 2) {
+			for (let i = 0; i < mappings.length - 1; i++) {
+				const parentMid = colToMid[mappings[i].column_id] || qidToMid[mappings[i].question_id];
+				const childMid = colToMid[mappings[i + 1].column_id] || qidToMid[mappings[i + 1].question_id];
 				if (parentMid && childMid) {
 					relationships.push({
 						parent_mapping_id: parentMid,
@@ -507,9 +537,9 @@
 		notify(
 			"Activated " +
 				mappings.length +
-				" integrated dropdown(s)" +
-				(relationships.length ? " with " + relationships.length + " relationship(s)" : "") +
-				". Test Club → child filtering in the live preview on the right."
+				" Excel dropdown(s)" +
+				(relationships.length ? " · chain linked" : "") +
+				". Try the cascade in the live preview."
 		);
 		render();
 		emitColumnsChanged();
@@ -599,7 +629,9 @@
 		const mapBox = el("sdmMappingRows");
 		if (mapBox) {
 			mapBox.addEventListener("click", function (e) {
-				if (e.target && e.target.id === "sdmAddColumn") {
+				const t = e.target;
+				if (!t) return;
+				if (t.id === "sdmAddColumn") {
 					syncSelectedFromDom();
 					state.selected.push({
 						column_id: "",
@@ -610,14 +642,29 @@
 					render();
 					return;
 				}
-				if (e.target && e.target.classList.contains("sdm-col-remove")) {
-					const row = e.target.closest(".sdm-map-row");
+				if (t.classList.contains("sdm-col-remove")) {
+					const row = t.closest(".sdm-map-row");
 					const idx = row ? Number(row.getAttribute("data-idx")) : -1;
 					syncSelectedFromDom();
 					if (idx >= 0) state.selected.splice(idx, 1);
 					if (!state.selected.length) {
 						state.selected = [{ column_id: "", column_name: "", sort_order: "alpha_asc", is_searchable: true }];
 					}
+					state.relationships = relationshipsFromOrder();
+					render();
+					emitColumnsChanged();
+					return;
+				}
+				if (t.classList.contains("sdm-move-up") || t.classList.contains("sdm-move-down")) {
+					const idx = Number(t.getAttribute("data-idx"));
+					syncSelectedFromDom();
+					if (!(idx >= 0 && idx < state.selected.length)) return;
+					const swapWith = t.classList.contains("sdm-move-up") ? idx - 1 : idx + 1;
+					if (swapWith < 0 || swapWith >= state.selected.length) return;
+					const tmp = state.selected[idx];
+					state.selected[idx] = state.selected[swapWith];
+					state.selected[swapWith] = tmp;
+					state.relationships = relationshipsFromOrder();
 					render();
 					emitColumnsChanged();
 				}
@@ -630,36 +677,11 @@
 						e.target.classList.contains("sdm-searchable"))
 				) {
 					syncSelectedFromDom();
-					renderRelationships();
+					state.relationships = relationshipsFromOrder();
+					renderChainPreview();
 					renderHint();
 					emitColumnsChanged();
 				}
-			});
-		}
-
-		const addRel = el("sdmAddRel");
-		if (addRel) {
-			addRel.style.display = "";
-			addRel.addEventListener("click", function () {
-				syncRelsFromDom();
-				state.relationships.push({ parent_column_id: "", child_column_id: "" });
-				renderRelationships();
-			});
-		}
-
-		const relBox = el("sdmRelRows");
-		if (relBox) {
-			relBox.addEventListener("click", function (e) {
-				if (e.target && e.target.classList.contains("sdm-rel-remove")) {
-					const row = e.target.closest(".sdm-rel-row");
-					const idx = row ? Number(row.getAttribute("data-idx")) : -1;
-					syncRelsFromDom();
-					if (idx >= 0) state.relationships.splice(idx, 1);
-					renderRelationships();
-				}
-			});
-			relBox.addEventListener("change", function () {
-				syncRelsFromDom();
 			});
 		}
 

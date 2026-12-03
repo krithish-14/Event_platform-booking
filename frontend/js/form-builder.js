@@ -612,104 +612,13 @@ function initFormBuilder() {
 		if (q.required) bits.push("Required");
 		const hint = charLimitHint(q);
 		if (hint) bits.push(hint);
-		if (q.show_if && q.show_if.enabled && q.show_if.question_id) bits.push("Conditional");
 		return bits.join(" \u00b7 ");
 	}
 
-	function normalizeShowIf(q) {
-		if (!q.show_if || typeof q.show_if !== "object") {
-			q.show_if = { enabled: false, question_id: "", operator: "is", values: [] };
-			return q.show_if;
-		}
-		const values = Array.isArray(q.show_if.values)
-			? q.show_if.values
-			: (q.show_if.equals != null && String(q.show_if.equals).trim()
-				? [String(q.show_if.equals).trim()]
-				: []);
-		const op = String(q.show_if.operator || "is").toLowerCase() === "is_not" ? "is_not" : "is";
-		q.show_if = {
-			enabled: !!q.show_if.enabled,
-			question_id: q.show_if.question_id || "",
-			operator: op,
-			values: values.map((v) => String(v == null ? "" : v).trim()).filter(Boolean),
-		};
-		return q.show_if;
-	}
-
-	function getShowIfControllers(excludeId) {
-		return (questions || []).filter((cand) =>
-			cand &&
-			cand.id &&
-			cand.id !== excludeId &&
-			["dropdown", "radio", "integrated_dropdown"].includes(cand.type)
-		);
-	}
-
-	function buildShowIfPanelHtml(q) {
-		const rule = normalizeShowIf(q);
-		const controllers = getShowIfControllers(q.id);
-		const source = controllers.find((c) => c.id === rule.question_id) || null;
-		const sourceOptions = source && Array.isArray(source.options) ? source.options.filter((o) => String(o || "").trim()) : [];
-		const selected = new Set((rule.values || []).map((v) => String(v).trim().toLowerCase()));
-		const isNot = rule.operator === "is_not";
-		const controllerOpts = controllers.length
-			? controllers.map((c) => {
-				const label = (c.title || c.id) + " (" + (QUESTION_TYPE_LABELS[c.type] || c.type) + ")";
-				return `<option value="${String(c.id).replace(/"/g, "&quot;")}" ${c.id === rule.question_id ? "selected" : ""}>${label.replace(/</g, "&lt;")}</option>`;
-			}).join("")
-			: `<option value="">No dropdown / radio questions yet</option>`;
-
-		let valuesHtml = "";
-		if (!rule.question_id || !source) {
-			valuesHtml = `<p style="margin:0;font-size:0.8rem;color:#64748b;">Pick the question whose answer controls this one (e.g. Position).</p>`;
-		} else if (source.type === "integrated_dropdown" || !sourceOptions.length) {
-			valuesHtml = `
-				<label style="font-size:0.78rem;font-weight:700;color:#475569;display:block;margin-bottom:0.35rem;">${isNot ? "Value to exclude" : "Value that shows this question"}</label>
-				<input type="text" class="setup-input q-show-if-text" value="${(rule.values[0] || "").replace(/"/g, "&quot;")}" placeholder="e.g. Rotarian" style="padding-left:0.8rem;" />
-				<p style="margin:0.35rem 0 0;font-size:0.75rem;color:#64748b;">Enter the option text exactly as attendees see it.</p>
-			`;
-		} else {
-			valuesHtml = `
-				<label style="font-size:0.78rem;font-weight:700;color:#475569;display:block;margin-bottom:0.35rem;">${isNot ? "These answers hide this question (show for everything else)" : "Show this question when answer is any of"}</label>
-				<div class="q-show-if-checks" style="display:flex;flex-direction:column;gap:0.35rem;max-height:160px;overflow:auto;">
-					${sourceOptions.map((opt) => {
-						const safe = String(opt).replace(/"/g, "&quot;");
-						const checked = selected.has(String(opt).trim().toLowerCase()) ? "checked" : "";
-						return `<label style="font-size:0.84rem;font-weight:600;color:#334155;display:flex;align-items:center;gap:0.4rem;cursor:pointer;">
-							<input type="checkbox" class="q-show-if-value" value="${safe}" ${checked} />
-							<span>${String(opt).replace(/</g, "&lt;")}</span>
-						</label>`;
-					}).join("")}
-				</div>
-			`;
-		}
-
-		return `
-			<div class="q-show-if-box" style="margin-top:0.85rem;padding:0.85rem 1rem;border:1px solid #e2e8f0;border-radius:10px;background:#f8fafc;">
-				<label style="font-weight:700;font-size:0.85rem;cursor:pointer;display:flex;align-items:center;gap:0.45rem;color:#0f172a;">
-					<input type="checkbox" class="q-show-if-enable" ${rule.enabled ? "checked" : ""} />
-					Show / hide based on another answer
-				</label>
-				<div class="q-show-if-rules" ${rule.enabled ? "" : "hidden"} style="margin-top:0.75rem;flex-direction:column;gap:0.65rem;${rule.enabled ? "display:flex;" : "display:none;"}">
-					<div>
-						<label style="font-size:0.78rem;font-weight:700;color:#475569;display:block;margin-bottom:0.35rem;">When this question</label>
-						<select class="setup-select q-show-if-source" style="padding:0.4rem 0.7rem;font-size:0.85rem;font-weight:700;border-radius:8px;" ${controllers.length ? "" : "disabled"}>
-							<option value="">— Select question —</option>
-							${controllerOpts}
-						</select>
-					</div>
-					<div>
-						<label style="font-size:0.78rem;font-weight:700;color:#475569;display:block;margin-bottom:0.35rem;">Condition</label>
-						<select class="setup-select q-show-if-operator" style="padding:0.4rem 0.7rem;font-size:0.85rem;font-weight:700;border-radius:8px;">
-							<option value="is" ${!isNot ? "selected" : ""}>Is (equals)</option>
-							<option value="is_not" ${isNot ? "selected" : ""}>Is not</option>
-						</select>
-					</div>
-					<div class="q-show-if-values">${valuesHtml}</div>
-					<p style="margin:0;font-size:0.75rem;color:#64748b;">Example: Club Name → Position <strong>is</strong> Rotarian. Manual club/name field → Position <strong>is not</strong> Rotarian.</p>
-				</div>
-			</div>
-		`;
+	/** Drop old show/hide rules — Excel integrated dropdowns own filtering now. */
+	function clearShowIf(q) {
+		if (!q) return;
+		if (q.show_if) delete q.show_if;
 	}
 
 	function scrollPreviewTo(target) {
@@ -901,7 +810,7 @@ function initFormBuilder() {
 				if (!q.placeholder) q.placeholder = "";
 				if (!q.help_text) q.help_text = "";
 				if (typeof q.required !== "boolean") q.required = false;
-				normalizeShowIf(q);
+				clearShowIf(q);
 				normalizeCharLimits(q);
 
 				const hasOptions = ["dropdown", "radio", "checkbox"].includes(q.type);
@@ -993,8 +902,6 @@ function initFormBuilder() {
 
 					${buildCharRangePanelHtml(q)}
 
-					${buildShowIfPanelHtml(q)}
-
 					${isIntegrated ? `
 						<div class="q-options-box" style="border-color:#bfdbfe;background:#eff6ff;">
 							<label style="font-size: 0.82rem; font-weight: 700; color: #1e40af; margin-bottom: 0.5rem; display: block;">Excel column (title auto-fills)</label>
@@ -1006,7 +913,7 @@ function initFormBuilder() {
 								<input type="checkbox" class="q-allow-other-check" ${q.allow_other ? "checked" : ""} />
 								Allow “Other” (attendees can type a custom value)
 							</label>
-							<p class="q-options-tip" style="color:#1d4ed8;">Pick Club Name here, add another Integrated Dropdown for Member Name, set relationship Club → Name in Smart Data Mapping, then Activate. Selecting a club will show only that club’s names.</p>
+							<p class="q-options-tip" style="color:#1d4ed8;">Or use Smart Data Mapping: pick Excel columns in answer order and click Activate — dropdowns and parent→child filtering are created for you.</p>
 						</div>
 					` : ''}
 
@@ -1146,47 +1053,7 @@ function initFormBuilder() {
 					);
 				});
 
-				const showIfEnable = card.querySelector(".q-show-if-enable");
-				const showIfRules = card.querySelector(".q-show-if-rules");
-				const showIfSource = card.querySelector(".q-show-if-source");
-				showIfEnable?.addEventListener("change", (e) => {
-					normalizeShowIf(q);
-					q.show_if.enabled = !!e.target.checked;
-					if (showIfRules) {
-						showIfRules.hidden = !q.show_if.enabled;
-						showIfRules.style.display = q.show_if.enabled ? "flex" : "none";
-					}
-					summaryMeta.textContent = questionSummaryMeta(q);
-					renderLivePreview();
-				});
-				showIfSource?.addEventListener("change", (e) => {
-					normalizeShowIf(q);
-					q.show_if.question_id = e.target.value || "";
-					q.show_if.values = [];
-					renderBuilderQuestions();
-					renderLivePreview();
-				});
-				card.querySelector(".q-show-if-operator")?.addEventListener("change", (e) => {
-					normalizeShowIf(q);
-					q.show_if.operator = e.target.value === "is_not" ? "is_not" : "is";
-					renderBuilderQuestions();
-					renderLivePreview();
-				});
-				card.querySelectorAll(".q-show-if-value").forEach((cb) => {
-					cb.addEventListener("change", () => {
-						normalizeShowIf(q);
-						q.show_if.values = Array.from(card.querySelectorAll(".q-show-if-value:checked")).map((el) => el.value);
-						summaryMeta.textContent = questionSummaryMeta(q);
-						renderLivePreview();
-					});
-				});
-				card.querySelector(".q-show-if-text")?.addEventListener("input", (e) => {
-					normalizeShowIf(q);
-					const text = String(e.target.value || "").trim();
-					q.show_if.values = text ? [text] : [];
-					summaryMeta.textContent = questionSummaryMeta(q);
-					renderLivePreview();
-				});
+				
 
 				// Up / Down / Duplicate / Delete
 				card.querySelector(".btn-move-up")?.addEventListener("click", () => {
@@ -1225,11 +1092,7 @@ function initFormBuilder() {
 						const removedId = q.id;
 						questions.splice(idx, 1);
 						questions.forEach((other) => {
-							if (other && other.show_if && other.show_if.question_id === removedId) {
-								other.show_if.enabled = false;
-								other.show_if.question_id = "";
-								other.show_if.values = [];
-							}
+						
 						});
 						renderBuilderQuestions();
 						renderLivePreview();
@@ -2078,6 +1941,62 @@ function initFormBuilder() {
 		return data;
 	}
 
+
+	function ensureExcelDropdownQuestions(columns) {
+		const cols = (columns || []).filter((c) => c && c.id);
+		if (!cols.length) return { created: 0, updated: 0 };
+		ensureSectionsFromQuestions();
+		const sec = activeSection();
+		if (!sec) return { created: 0, updated: 0 };
+		if (!Array.isArray(sec.questions)) sec.questions = [];
+		syncQuestionsAlias();
+		let created = 0;
+		let updated = 0;
+		const byCol = {};
+		flattenAllQuestions().forEach((q) => {
+			if (q && q.type === "integrated_dropdown" && q.smart_column_id) byCol[String(q.smart_column_id)] = q;
+		});
+		cols.forEach((col) => {
+			const id = String(col.id);
+			const name = String(col.column_name || "Excel column").trim() || "Excel column";
+			const existing = byCol[id];
+			if (existing) {
+				if (!String(existing.title || "").trim() || existing.title === existing.smart_column_name) {
+					existing.title = name;
+					updated += 1;
+				}
+				existing.smart_column_id = id;
+				existing.smart_column_name = name;
+				existing.smart_sort_order = col.sort_order || existing.smart_sort_order || "alpha_asc";
+				existing.type = "integrated_dropdown";
+				existing.options = [];
+				clearShowIf(existing);
+				return;
+			}
+			const qid = "q_excel_" + Date.now().toString(36) + "_" + Math.random().toString(36).slice(2, 7);
+			const q = {
+				id: qid,
+				type: "integrated_dropdown",
+				title: name,
+				placeholder: "Select " + name,
+				help_text: "",
+				required: true,
+				options: [],
+				smart_column_id: id,
+				smart_column_name: name,
+				smart_sort_order: col.sort_order || "alpha_asc",
+				allow_other: false
+			};
+			sec.questions.push(q);
+			byCol[id] = q;
+			created += 1;
+		});
+		syncQuestionsAlias();
+		renderBuilderQuestions();
+		renderLivePreview();
+		return { created: created, updated: updated };
+	}
+
 	window.JodFormBuilder = {
 		saveDraft: saveDraftForm,
 		saveAndPublishForEvent,
@@ -2093,7 +2012,8 @@ function initFormBuilder() {
 		},
 		getFlatQuestions: function () {
 			return flattenAllQuestions();
-		}
+		},
+		ensureExcelDropdownQuestions: ensureExcelDropdownQuestions
 	};
 
 	const btnViewFormHost = document.getElementById("btnViewFormHost");
