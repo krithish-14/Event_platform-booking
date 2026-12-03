@@ -24,10 +24,11 @@ from Models.cinema import CinemaBooking, CinemaMovie, CinemaScreen, CinemaShow
 from Models.theatre_partner import TheatrePartner
 from Models.user import User
 from Services import cinema_booking as cb
+from Services.cinema_feature import require_cinema_live
 from Services.rate_limit import limit_payment
 from Utils.datetimes import json_datetime, utc_now
 
-router = APIRouter()
+router = APIRouter(dependencies=[Depends(require_cinema_live)])
 logger = logging.getLogger(__name__)
 
 

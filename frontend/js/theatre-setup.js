@@ -2,6 +2,7 @@
  * bank, documents, agreement), saved to /api/theatres/registration. */
 document.addEventListener("DOMContentLoaded", async () => {
 	"use strict";
+	if (window.JodCinemaGate && !window.JodCinemaGate.allowed()) return;
 
 	const ORIGIN = (((window.JodHealth && window.JodHealth.getApiBaseUrl && window.JodHealth.getApiBaseUrl())
 		|| (window.JodConfig && window.JodConfig.getApiOrigin && window.JodConfig.getApiOrigin())

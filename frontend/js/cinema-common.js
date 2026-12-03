@@ -2,6 +2,13 @@
 (function (global) {
 	"use strict";
 
+	function cinemaAllowed() {
+		var gate = global.JodCinemaGate;
+		if (!gate) return true;
+		if (typeof gate.allowed === "function") return gate.allowed();
+		return Boolean(gate.live);
+	}
+
 	function origin() {
 		return (((global.JodHealth && global.JodHealth.getApiBaseUrl && global.JodHealth.getApiBaseUrl())
 			|| (global.JodConfig && global.JodConfig.getApiOrigin && global.JodConfig.getApiOrigin())
@@ -23,6 +30,11 @@
 	}
 
 	async function api(path, options) {
+		if (!cinemaAllowed()) {
+			const err = new Error("Movie ticket booking is not available yet.");
+			err.status = 503;
+			throw err;
+		}
 		const opts = Object.assign({ method: "GET" }, options || {});
 		const headers = Object.assign({ Accept: "application/json" }, opts.headers || {});
 		if (opts.json !== undefined) {
@@ -193,5 +205,5 @@
 		return String(name || "").split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0].toUpperCase()).join("") || "?";
 	}
 
-	global.JodCinema = { origin, api, esc, money, time, day, istDateKey, TIME_SLOTS, timeSlot, splitGenres, resolveMedia, param, loggedIn, askLogin, toast, youtubeId, youtubeThumb, youtubeEmbed, initials, movieKey };
+	global.JodCinema = { origin, api, esc, money, time, day, istDateKey, TIME_SLOTS, timeSlot, splitGenres, resolveMedia, param, loggedIn, askLogin, toast, youtubeId, youtubeThumb, youtubeEmbed, initials, movieKey, allowed: cinemaAllowed };
 })(window);

@@ -1,5 +1,6 @@
 (async function () {
 	"use strict";
+	if (window.JodCinemaGate && !window.JodCinemaGate.allowed()) return;
 	const $ = (id) => document.getElementById(id);
 	if (!(window.JodAuth && window.JodAuth.isLoggedIn && window.JodAuth.isLoggedIn())) {
 		window.location.replace("login.html?redirect=" + encodeURIComponent("theatre-status.html"));

@@ -1,6 +1,7 @@
 /* Public Movies page: now showing in the visitor's state / district, by day, with filters. Each card opens its movie page. */
 document.addEventListener("DOMContentLoaded", async () => {
 	"use strict";
+	if (window.JodCinemaGate && !window.JodCinemaGate.allowed()) return;
 	const C = window.JodCinema;
 	const $ = (id) => document.getElementById(id);
 	const esc = C.esc;

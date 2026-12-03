@@ -1,6 +1,7 @@
 /* Theatre dashboard: screens + seat layout editor, movies, shows, bookings and check-in. */
 document.addEventListener("DOMContentLoaded", async () => {
 	"use strict";
+	if (window.JodCinemaGate && !window.JodCinemaGate.allowed()) return;
 	const C = window.JodCinema;
 	const SM = window.JodSeatMap;
 	const $ = (id) => document.getElementById(id);

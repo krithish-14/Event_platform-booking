@@ -1,6 +1,7 @@
 /* Movie ticket with entry QR, or the list of the customer's movie tickets. */
 document.addEventListener("DOMContentLoaded", async () => {
 	"use strict";
+	if (window.JodCinemaGate && !window.JodCinemaGate.allowed()) return;
 	const C = window.JodCinema;
 	const $ = (id) => document.getElementById(id);
 	const esc = C.esc;

@@ -1,6 +1,13 @@
 (() => {
 	"use strict";
 
+	if (!document.querySelector("script[data-jod-cinema-gate]")) {
+		const cinemaGate = document.createElement("script");
+		cinemaGate.src = "/js/cinema-gate.js?v=1";
+		cinemaGate.setAttribute("data-jod-cinema-gate", "1");
+		document.head.appendChild(cinemaGate);
+	}
+
 	if (!document.querySelector("script[data-jod-guest-password]")) {
 		const guestPwd = document.createElement("script");
 		guestPwd.src = "/js/guest-password.js?v=1";
@@ -11,7 +18,7 @@
 
 	if (!document.querySelector("script[data-jod-host-chooser]")) {
 		const hostChooser = document.createElement("script");
-		hostChooser.src = "/js/host-type-chooser.js?v=2";
+		hostChooser.src = "/js/host-type-chooser.js?v=3";
 		hostChooser.defer = true;
 		hostChooser.setAttribute("data-jod-host-chooser", "1");
 		document.head.appendChild(hostChooser);

@@ -1,6 +1,7 @@
 /* Live seat booking: seat map (refreshed every few seconds), 8-minute hold, Razorpay payment. */
 document.addEventListener("DOMContentLoaded", async () => {
 	"use strict";
+	if (window.JodCinemaGate && !window.JodCinemaGate.allowed()) return;
 	const C = window.JodCinema;
 	const SM = window.JodSeatMap;
 	const $ = (id) => document.getElementById(id);

@@ -3,7 +3,8 @@
  * theatre-setup. Runs in the window capture phase so it decides before the
  * header's own host-link handlers.
  * Once JOD Events approves an account it skips the question: approved for one
- * kind goes straight to that dashboard; approved for both picks a dashboard. */
+ * kind goes straight to that dashboard; approved for both picks a dashboard.
+ * Theatre / movie hosting stays hidden until JodCinemaGate is live. */
 (function (global) {
 	"use strict";
 
@@ -13,6 +14,13 @@
 	var mode = "register";
 	var checking = false;
 	var STATUS_TIMEOUT_MS = 5000;
+
+	function theatreLive() {
+		var gate = global.JodCinemaGate;
+		if (!gate) return false;
+		if (typeof gate.allowed === "function") return gate.allowed();
+		return Boolean(gate.live);
+	}
 	var TEXT = {
 		register: {
 			title: "What would you like to host?",
@@ -189,6 +197,11 @@
 	}
 
 	function start() {
+		/* Movie ticket engine is paused: Host Your Event goes straight to event hosting. */
+		if (!theatreLive()) {
+			choose("event");
+			return;
+		}
 		if (!loggedIn()) return open("register");
 		if (checking) return;
 		checking = true;

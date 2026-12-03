@@ -1,6 +1,7 @@
 /* Movie page: poster, trailers, cast, crew and showtimes near the visitor; showtimes lead to seat booking. */
 document.addEventListener("DOMContentLoaded", async () => {
 	"use strict";
+	if (window.JodCinemaGate && !window.JodCinemaGate.allowed()) return;
 	const C = window.JodCinema;
 	const $ = (id) => document.getElementById(id);
 	const esc = C.esc;

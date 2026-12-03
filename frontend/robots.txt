@@ -1,0 +1,20 @@
+User-agent: *
+Allow: /
+
+# Movie ticket booking is not launched yet — keep pages out of search.
+Disallow: /movies
+Disallow: /movies.html
+Disallow: /movie
+Disallow: /movie.html
+Disallow: /movie-ticket
+Disallow: /movie-ticket.html
+Disallow: /seat-booking
+Disallow: /seat-booking.html
+Disallow: /theatre-dashboard
+Disallow: /theatre-dashboard.html
+Disallow: /theatre-setup
+Disallow: /theatre-setup.html
+Disallow: /theatre-status
+Disallow: /theatre-status.html
+
+Sitemap: https://jodevents.com/sitemap.xml

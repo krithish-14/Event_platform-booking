@@ -22,12 +22,13 @@ from Models.base import get_db
 from Models.organizer_accounts import OrganizerAccount
 from Models.theatre_partner import TheatrePartner
 from Models.user import User
+from Services.cinema_feature import require_cinema_live
 from Services.client_meta import get_client_ip
 from Services.host_agreement import HOST_AGREEMENT_VERSION, new_acceptance_reference
 from Services import theatre_registration as rules
 from Utils.categories import ASSET_FILE_LIMITS, is_allowed_kyc_bytes
 
-router = APIRouter()
+router = APIRouter(dependencies=[Depends(require_cinema_live)])
 admin_router = APIRouter()
 
 DOC_FIELDS = {

@@ -21,10 +21,11 @@ from Models.theatre_partner import TheatrePartner
 from Models.user import User
 from Services import cinema_booking as cb
 from Services import movie_details as md
+from Services.cinema_feature import require_cinema_live
 from Services.theatre_registration import screens_of
 from Utils.datetimes import json_datetime, utc_now
 
-router = APIRouter()
+router = APIRouter(dependencies=[Depends(require_cinema_live)])
 
 POSTER_MIN_BYTES = 20 * 1024
 POSTER_MAX_BYTES = 3 * 1024 * 1024
