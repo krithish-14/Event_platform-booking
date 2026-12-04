@@ -171,6 +171,7 @@
 	}
 
 	/* -------- Venue full-bleed wipe + running copy -------- */
+	function initVenueSlideshow() {
 	const venueWipe = document.getElementById("venueWipe");
 	const venueDotsWrap = document.getElementById("venueDots");
 	const venueCopy = document.getElementById("venueCopy");
@@ -185,7 +186,7 @@
 		const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 		const WIPE_MS = 900;
 		const HOLD_MS = 4200;
-		const COPY = [
+		const fallbackCopy = [
 			{
 				title: "Hotel Exterior",
 				lead: "A grand dusk view of the venue — illuminated facades and a skyline made for Action 360."
@@ -203,6 +204,9 @@
 				lead: "The sculptural staircase welcome — a landmark interior for arrivals and fellowship."
 			}
 		];
+		const COPY = (window.__a360VenueCopy && window.__a360VenueCopy.length)
+			? window.__a360VenueCopy
+			: fallbackCopy;
 
 		let active = 0;
 		let busy = false;
@@ -233,7 +237,7 @@
 		}
 
 		function setCopy(index, animate) {
-			const item = COPY[index];
+			const item = COPY[index] || fallbackCopy[index] || { title: "", lead: "" };
 			const apply = () => {
 				venueTitle.textContent = item.title;
 				venueLead.textContent = item.lead;
@@ -341,6 +345,22 @@
 		paintDots();
 		startTimer();
 	}
+	}
+
+	function bootLanding() {
+		if (!window.JodAction360Landing || typeof window.JodAction360Landing.fetchPublished !== "function") {
+			initVenueSlideshow();
+			return;
+		}
+		window.JodAction360Landing.fetchPublished().then(function (data) {
+			try { window.JodAction360Landing.applyConference(data); } catch (_) {}
+			initVenueSlideshow();
+		}).catch(function () {
+			initVenueSlideshow();
+		});
+	}
+
+	bootLanding();
 
 })();
 

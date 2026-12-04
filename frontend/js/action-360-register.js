@@ -1,16 +1,16 @@
 (function () {
 	"use strict";
 
-	const CLUB_MEMBERS = {
+	let CLUB_MEMBERS = {
 		"Rotary Club of Panaji": ["Anita Desai", "Rahul Mehta", "Priya Fernandes", "Joseph D'Souza"],
 		"Rotary Club of Margao": ["Sunil Naik", "Maria D'Souza", "Kavita Rao"],
 		"Rotary Club of Vasco": ["Arjun Kamat", "Neha Patil", "Vikram Shah"],
 		"Rotary Club of Mapusa": ["Leena Pereira", "Rohan Kulkarni", "Sneha Dias"]
 	};
 
-	const CLUB_OPTIONS = Object.keys(CLUB_MEMBERS).concat(["Others"]);
-	const POSITIONS = ["Rotarian", "ANN", "Annette", "Rotaractor", "Interactor"];
-	const CONFERENCE_PRICE = 4999;
+	let CLUB_OPTIONS = Object.keys(CLUB_MEMBERS).concat(["Others"]);
+	let POSITIONS = ["Rotarian", "ANN", "Annette", "Rotaractor", "Interactor"];
+	let CONFERENCE_PRICE = 4999;
 	const BILL_STORAGE_KEY = "jod_action360_pending_bill";
 
 	const clubSelect = document.getElementById("clubSelect");
@@ -636,6 +636,29 @@
 		});
 	}
 
+	function applyLanding(payload) {
+		if (!window.JodAction360Landing || typeof window.JodAction360Landing.applyRegister !== "function") return;
+		const applied = window.JodAction360Landing.applyRegister(payload);
+		if (!applied) return;
+		if (applied.clubs && Object.keys(applied.clubs).length) {
+			CLUB_MEMBERS = applied.clubs;
+			CLUB_OPTIONS = Object.keys(CLUB_MEMBERS).concat(["Others"]);
+		}
+		if (applied.positions && applied.positions.length) POSITIONS = applied.positions.slice();
+		if (applied.conferencePrice) CONFERENCE_PRICE = Number(applied.conferencePrice) || CONFERENCE_PRICE;
+		if (clubSelect) {
+			const prev = clubSelect.value;
+			clubSelect.innerHTML = clubOptionsHtml(prev);
+		}
+		const primaryPosition = document.getElementById("primaryPosition");
+		if (primaryPosition) {
+			const prevPos = primaryPosition.value;
+			primaryPosition.innerHTML = positionOptionsHtml();
+			if (prevPos) primaryPosition.value = prevPos;
+		}
+	}
+
+	function startRegister() {
 	if (clubSelect && nameSelect) {
 		clubSelect.addEventListener("change", syncNameMode);
 		nameSelect.addEventListener("change", validateStep1);
@@ -722,4 +745,14 @@
 			}
 		}
 	}
+	}
+
+	const landingReady =
+		window.JodAction360Landing && typeof window.JodAction360Landing.fetchPublished === "function"
+			? window.JodAction360Landing.fetchPublished()
+			: Promise.resolve(null);
+	landingReady
+		.then(applyLanding)
+		.catch(function () {})
+		.then(startRegister);
 })();

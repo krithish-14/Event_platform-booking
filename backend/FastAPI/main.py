@@ -47,6 +47,8 @@ from APIs.support import router as support_router
 from APIs.notifications import router as notifications_router
 from APIs.volunteers import router as volunteers_router, compat_router as volunteers_compat_router
 from APIs.admin import router as admin_router
+from APIs.admin_landing import admin_router as admin_landing_router, public_router as landing_public_router
+from Models.admin_landing_page import AdminLandingPage  # noqa: F401
 from APIs.admin_access import router as admin_access_router, public_router as admin_access_public_router
 from APIs.payments import router as payments_router, razorpay_router
 from APIs.whatsapp import router as whatsapp_router
@@ -267,6 +269,8 @@ app.include_router(admin_access_router, prefix="/api/admin/access", tags=["Admin
 app.include_router(admin_access_public_router, prefix="/api/admin-access", tags=["Admin Access"])
 app.include_router(theatres_admin_router, prefix="/api/admin/theatres", tags=["Admin"])
 app.include_router(admin_router, prefix="/api/admin", tags=["Admin"])
+app.include_router(landing_public_router)
+app.include_router(admin_landing_router)
 app.include_router(theatres_router, prefix="/api/theatres", tags=["Theatres"])
 app.include_router(cinema_owner_router, prefix="/api/cinema", tags=["Theatre dashboard"])
 app.include_router(movies_router, prefix="/api/movies", tags=["Movies"])

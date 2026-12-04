@@ -2084,6 +2084,32 @@ async function initOrganizerDashboard() {
 		try { sessionStorage.removeItem("jod_admin_host_toolkit_open"); } catch (_) {}
 	})();
 
+	if (isAdminEmbed && isAdminUser) {
+		window.__jodA360StudioActive = true;
+		(function loadAdminLandingStudio() {
+			function mountStudio() {
+				if (window.JodAdminLandingStudio && typeof window.JodAdminLandingStudio.mount === "function") {
+					window.JodAdminLandingStudio.mount();
+				}
+			}
+			if (window.JodAdminLandingStudio) {
+				mountStudio();
+				return;
+			}
+			const css = document.createElement("link");
+			css.rel = "stylesheet";
+			css.href = "css/admin-landing-studio.css?v=1";
+			document.head.appendChild(css);
+			const script = document.createElement("script");
+			script.src = "js/admin-landing-studio.js?v=1";
+			script.onload = mountStudio;
+			script.onerror = function () {
+				console.error("Action 360 studio failed to load.");
+			};
+			document.head.appendChild(script);
+		})();
+	}
+
 	// \u2500\u2500 Organizer Verification State Management \u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500
 	let currentVerificationInfo = null;
 
@@ -5585,6 +5611,7 @@ async function initOrganizerDashboard() {
 
 	async function autoSaveManageEvent(notifyError = false, syncLive = false) {
 		if (!email) return false;
+		if (window.__jodA360StudioActive && !notifyError) return false;
 		if (hostEventCancelled && !notifyError) return false;
 		if (hostEventCancelled && notifyError) hostEventCancelled = false;
 		const dateInput = document.getElementById("eventDateInput");

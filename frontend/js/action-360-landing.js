@@ -1,0 +1,255 @@
+(function (global) {
+	"use strict";
+
+	var SLUG = "action-360";
+
+	function apiOrigin() {
+		var fromConfig =
+			(global.JodConfig && global.JodConfig.getApiOrigin && global.JodConfig.getApiOrigin()) ||
+			(global.JodHealth && global.JodHealth.getApiBaseUrl && global.JodHealth.getApiBaseUrl()) ||
+			(global.JodAuth && global.JodAuth.API_BASE) ||
+			global.JOD_API_BASE_OVERRIDE ||
+			"";
+		return String(fromConfig || "https://api.jodevents.com").replace(/\/$/, "");
+	}
+
+	function mediaUrl(path) {
+		if (!path) return "";
+		var trimmed = String(path).trim();
+		if (!trimmed) return "";
+		if (/^https?:\/\//i.test(trimmed)) return trimmed;
+		if (trimmed.indexOf("/api/media") === 0 || trimmed.indexOf("api/media") === 0) {
+			var rel = trimmed.charAt(0) === "/" ? trimmed : "/" + trimmed;
+			return apiOrigin() + rel;
+		}
+		return trimmed;
+	}
+
+	function setText(el, value) {
+		if (!el || value == null) return;
+		el.textContent = String(value);
+	}
+
+	function escapeHtml(value) {
+		return String(value == null ? "" : value)
+			.replace(/&/g, "&amp;")
+			.replace(/</g, "&lt;")
+			.replace(/>/g, "&gt;")
+			.replace(/"/g, "&quot;");
+	}
+
+	function moneyInr(n) {
+		var num = Number(n) || 0;
+		return "₹" + Math.round(num).toLocaleString("en-IN") + "/-";
+	}
+
+	function moneyInr2(n) {
+		var num = Number(n) || 0;
+		return "₹" + num.toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+	}
+
+	function fetchPublished() {
+		var controller = typeof AbortController !== "undefined" ? new AbortController() : null;
+		var timer = controller ? setTimeout(function () { controller.abort(); }, 2500) : null;
+		return fetch(apiOrigin() + "/api/landing/" + SLUG, {
+			credentials: "omit",
+			cache: "no-store",
+			signal: controller ? controller.signal : undefined,
+		}).then(function (res) {
+			if (!res.ok) return null;
+			return res.json();
+		}).catch(function () {
+			return null;
+		}).then(function (data) {
+			if (timer) clearTimeout(timer);
+			return data;
+		});
+	}
+
+	function applyConference(payload) {
+		var content = payload && payload.content;
+		if (!content) return content;
+		if (content.page_title) document.title = content.page_title;
+
+		var logos = (content.header && content.header.logos) || [];
+		document.querySelectorAll(".brand-logos img").forEach(function (img, index) {
+			var logo = logos[index];
+			if (!logo) return;
+			if (logo.src) img.src = mediaUrl(logo.src);
+			if (logo.alt) img.alt = logo.alt;
+		});
+		var headerCta = document.querySelector(".header-cta");
+		if (headerCta && content.header && content.header.cta_label) {
+			headerCta.innerHTML = escapeHtml(content.header.cta_label) + ' <span aria-hidden="true">↗</span>';
+		}
+
+		var hero = content.hero || {};
+		setText(document.querySelector(".hero-eyebrow"), hero.eyebrow);
+		setText(document.querySelector(".hero-lead"), hero.lead);
+		var heroLogo = document.querySelector(".hero-logo img");
+		if (heroLogo && hero.logo_url) {
+			heroLogo.src = mediaUrl(hero.logo_url);
+			if (hero.logo_alt) heroLogo.alt = hero.logo_alt;
+		}
+		var heroCta = document.querySelector(".hero-cta");
+		if (heroCta && hero.cta_label) {
+			heroCta.innerHTML = escapeHtml(hero.cta_label) + ' <span aria-hidden="true">↗</span>';
+		}
+
+		var aboutSlides = (content.about && content.about.slides) || [];
+		document.querySelectorAll(".about-slide").forEach(function (slide, index) {
+			var item = aboutSlides[index];
+			if (!item) return;
+			setText(slide.querySelector("h2"), item.title);
+			setText(slide.querySelector(".about-meta"), item.meta);
+			setText(slide.querySelector(".about-desc"), item.desc);
+			setText(slide.querySelector(".about-visual-label"), item.label || item.title);
+			var cta = slide.querySelector(".about-cta");
+			if (cta && item.cta) {
+				cta.innerHTML = escapeHtml(item.cta) + ' <span aria-hidden="true">→</span>';
+				if (item.cta_href) cta.setAttribute("href", item.cta_href);
+			}
+		});
+
+		var venue = content.venue || {};
+		setText(document.querySelector(".venue-eyebrow"), venue.eyebrow);
+		var venueSlides = venue.slides || [];
+		document.querySelectorAll(".venue-wipe-slide img").forEach(function (img, index) {
+			var item = venueSlides[index];
+			if (!item) return;
+			if (item.src) img.src = mediaUrl(item.src);
+			if (item.alt) img.alt = item.alt;
+		});
+		global.__a360VenueCopy = venueSlides.map(function (item) {
+			return { title: item.title || "", lead: item.lead || "" };
+		});
+
+		var reg = content.registration || {};
+		setText(document.querySelector(".registration-details-eyebrow"), reg.eyebrow);
+		setText(document.getElementById("registrationTitle"), reg.section_title);
+		setText(document.querySelector(".ticket-card-date"), reg.date_line);
+		var ticketTitle = document.querySelector(".ticket-card h3");
+		if (ticketTitle && reg.ticket_title) {
+			ticketTitle.innerHTML = "<strong>" + escapeHtml(reg.ticket_title) + "</strong>";
+		}
+		var points = Array.isArray(reg.points) ? reg.points : [];
+		var pointsEl = document.querySelector(".ticket-card-points");
+		if (pointsEl && points.length) {
+			pointsEl.innerHTML = points.map(function (p) {
+				return "<li>" + escapeHtml(p) + "</li>";
+			}).join("");
+		}
+		setText(document.querySelector(".ticket-card-category"), reg.category);
+		var priceEl = document.querySelector(".ticket-price-total strong");
+		if (priceEl && reg.conference_price != null) priceEl.textContent = moneyInr(reg.conference_price);
+		setText(document.querySelector(".ticket-breakdown-note"), reg.price_note);
+
+		var scheduleInner = document.querySelector("#schedule .section-stub-inner");
+		if (scheduleInner && content.schedule) {
+			scheduleInner.innerHTML =
+				"<h2>" + escapeHtml(content.schedule.title || "Schedule") + "</h2>" +
+				"<p>" + escapeHtml(content.schedule.body || "") + "</p>";
+		}
+
+		var galleryInner = document.querySelector("#gallery .section-stub-inner");
+		if (galleryInner && content.gallery) {
+			var images = Array.isArray(content.gallery.images) ? content.gallery.images : [];
+			var heading = "<h2>" + escapeHtml(content.gallery.title || "Gallery") + "</h2>";
+			if (images.length) {
+				galleryInner.innerHTML =
+					heading +
+					'<div class="a360-gallery-grid">' +
+					images.map(function (img) {
+						return (
+							'<figure><img src="' +
+							escapeHtml(mediaUrl(img.url || img.src)) +
+							'" alt="' +
+							escapeHtml(img.alt || "") +
+							'" loading="lazy" /></figure>'
+						);
+					}).join("") +
+					"</div>";
+			} else {
+				galleryInner.innerHTML = heading + "<p>" + escapeHtml(content.gallery.body || "") + "</p>";
+			}
+		}
+
+		var footer = content.footer || {};
+		setText(document.querySelector(".footer-brand-title"), footer.title);
+		setText(document.querySelector(".footer-brand-copy"), footer.copy);
+		var phoneLink = document.querySelector('.footer-contact-item[href^="tel:"]');
+		if (phoneLink && footer.phone) {
+			var digits = String(footer.phone).replace(/\D/g, "");
+			phoneLink.setAttribute("href", "tel:+91" + digits);
+			var spans = phoneLink.querySelectorAll("span");
+			if (spans[1]) spans[1].textContent = footer.phone;
+		}
+		var mailLink = document.querySelector('.footer-contact-item[href^="mailto:"]');
+		if (mailLink && footer.email) {
+			mailLink.setAttribute("href", "mailto:" + footer.email);
+			var mailSpans = mailLink.querySelectorAll("span");
+			if (mailSpans[1]) mailSpans[1].textContent = footer.email;
+		}
+
+		return content;
+	}
+
+	function applyRegister(payload) {
+		var content = payload && payload.content;
+		if (!content) return null;
+		var reg = content.registration || {};
+		setText(document.querySelector(".register-flow-brand"), reg.register_brand);
+		setText(document.querySelector(".register-flow-meta"), reg.register_meta);
+		setText(document.querySelector(".register-flow-chip"), reg.register_chip);
+
+		var ticket = document.getElementById("conferenceTicket");
+		if (ticket && reg.conference_price != null) ticket.dataset.price = String(reg.conference_price);
+		setText(document.querySelector(".reg-ticket-date"), reg.ticket_date);
+		setText(document.querySelector(".reg-ticket-title"), reg.ticket_title);
+
+		var youth = document.querySelector('[data-addon="youth"]');
+		if (youth && reg.youth_price != null) {
+			youth.dataset.price = String(reg.youth_price);
+			setText(youth.querySelector(".interest-card-title"), (reg.youth_label || "Youth conference") + " ");
+			var youthTitle = youth.querySelector(".interest-card-title");
+			if (youthTitle) youthTitle.innerHTML = escapeHtml(reg.youth_label || "Youth conference") + " <em>*</em>";
+			setText(youth.querySelector(".interest-card-price"), moneyInr2(reg.youth_price));
+		}
+		var pre = document.querySelector('[data-addon="pre"]');
+		if (pre && reg.pre_price != null) {
+			pre.dataset.price = String(reg.pre_price);
+			var preTitle = pre.querySelector(".interest-card-title");
+			if (preTitle) preTitle.innerHTML = escapeHtml(reg.pre_label || "Pre conference") + " <em>*</em>";
+			setText(pre.querySelector(".interest-card-price"), moneyInr2(reg.pre_price));
+		}
+
+		var help = document.querySelector(".register-help");
+		if (help && reg.help_phone) {
+			help.innerHTML =
+				"Cannot find your name? Choose <strong>Others</strong> under Club, or contact us at " +
+				escapeHtml(reg.help_phone) +
+				".";
+		}
+
+		var clubs = {};
+		(reg.clubs || []).forEach(function (club) {
+			if (!club || !club.name) return;
+			clubs[club.name] = Array.isArray(club.members) ? club.members.slice() : [];
+		});
+
+		return {
+			clubs: clubs,
+			positions: Array.isArray(reg.positions) && reg.positions.length ? reg.positions.slice() : null,
+			conferencePrice: reg.conference_price,
+		};
+	}
+
+	global.JodAction360Landing = {
+		slug: SLUG,
+		apiOrigin: apiOrigin,
+		mediaUrl: mediaUrl,
+		fetchPublished: fetchPublished,
+		applyConference: applyConference,
+		applyRegister: applyRegister,
+	};
+})(window);

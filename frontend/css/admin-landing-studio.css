@@ -1,0 +1,237 @@
+html.admin-embed .host-classic-flow {
+	display: none !important;
+}
+
+html.admin-embed .a360-studio {
+	--a360-ink: #0f172a;
+	--a360-muted: #64748b;
+	--a360-line: #e2e8f0;
+	--a360-bg: #f8fafc;
+	--a360-navy: #0a1e49;
+	--a360-gold: #c9a227;
+	max-width: 1080px;
+	margin: 0 auto;
+	padding: 1.1rem 1.25rem 3.5rem;
+	color: var(--a360-ink);
+	font-family: inherit;
+}
+
+.a360-studio * { box-sizing: border-box; }
+
+.a360-studio-head {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: flex-start;
+	justify-content: space-between;
+	gap: 1rem;
+	margin-bottom: 1.15rem;
+}
+
+.a360-studio-head h2 {
+	margin: 0 0 0.25rem;
+	font-size: 1.35rem;
+	font-weight: 800;
+}
+
+.a360-studio-head p {
+	margin: 0;
+	color: var(--a360-muted);
+	font-size: 0.9rem;
+	line-height: 1.45;
+	max-width: 46rem;
+}
+
+.a360-chip-row {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 0.45rem;
+}
+
+.a360-chip {
+	display: inline-flex;
+	align-items: center;
+	padding: 0.22rem 0.65rem;
+	border-radius: 999px;
+	font-size: 0.75rem;
+	font-weight: 700;
+	background: #eef2ff;
+	color: #3730a3;
+}
+
+.a360-chip.is-live { background: #dcfce7; color: #166534; }
+.a360-chip.is-draft { background: #fef3c7; color: #92400e; }
+
+.a360-bar {
+	position: sticky;
+	top: 0;
+	z-index: 4;
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 0.65rem;
+	margin: 0 0 1.1rem;
+	padding: 0.75rem 0.9rem;
+	background: #fff;
+	border: 1px solid var(--a360-line);
+	border-radius: 12px;
+	box-shadow: 0 8px 24px rgba(15, 23, 42, 0.06);
+}
+
+.a360-bar-status {
+	flex: 1 1 12rem;
+	font-size: 0.85rem;
+	color: var(--a360-muted);
+	font-weight: 600;
+}
+
+.a360-btn {
+	appearance: none;
+	border: 0;
+	border-radius: 8px;
+	padding: 0.55rem 0.95rem;
+	font-weight: 700;
+	font-size: 0.88rem;
+	cursor: pointer;
+	background: var(--a360-navy);
+	color: #fff;
+}
+
+.a360-btn:disabled { opacity: 0.55; cursor: not-allowed; }
+.a360-btn.ghost {
+	background: #f1f5f9;
+	color: #334155;
+	border: 1px solid #cbd5e1;
+}
+.a360-btn.gold { background: var(--a360-gold); color: #1f1403; }
+
+.a360-card {
+	background: #fff;
+	border: 1px solid var(--a360-line);
+	border-radius: 14px;
+	padding: 1.05rem 1.15rem 1.2rem;
+	margin-bottom: 1rem;
+	box-shadow: 0 4px 16px rgba(15, 23, 42, 0.03);
+}
+
+.a360-card h3 {
+	margin: 0 0 0.85rem;
+	font-size: 1.02rem;
+	font-weight: 800;
+}
+
+.a360-grid {
+	display: grid;
+	grid-template-columns: repeat(2, minmax(0, 1fr));
+	gap: 0.85rem 1rem;
+}
+
+.a360-field {
+	display: flex;
+	flex-direction: column;
+	gap: 0.32rem;
+}
+
+.a360-field.is-wide { grid-column: 1 / -1; }
+
+.a360-field span {
+	font-size: 0.78rem;
+	font-weight: 700;
+	color: #475569;
+}
+
+.a360-field input,
+.a360-field textarea,
+.a360-field select {
+	width: 100%;
+	border: 1px solid #cbd5e1;
+	border-radius: 8px;
+	padding: 0.55rem 0.7rem;
+	font: inherit;
+	background: #fff;
+}
+
+.a360-field textarea { min-height: 5.2rem; resize: vertical; }
+
+.a360-preview {
+	width: 100%;
+	min-height: 68vh;
+	border: 1px solid var(--a360-line);
+	border-radius: 12px;
+	background: #0a1e49;
+}
+
+.a360-image {
+	display: flex;
+	flex-direction: column;
+	gap: 0.4rem;
+}
+
+.a360-image > span {
+	font-size: 0.78rem;
+	font-weight: 700;
+	color: #475569;
+}
+
+.a360-image-row {
+	display: flex;
+	align-items: center;
+	gap: 0.7rem;
+	flex-wrap: wrap;
+}
+
+.a360-thumb {
+	width: 96px;
+	height: 64px;
+	object-fit: cover;
+	border-radius: 8px;
+	border: 1px solid var(--a360-line);
+	background: var(--a360-bg);
+}
+
+.a360-club {
+	border: 1px dashed #cbd5e1;
+	border-radius: 12px;
+	padding: 0.85rem;
+	margin-bottom: 0.75rem;
+	background: var(--a360-bg);
+}
+
+.a360-club-top {
+	display: flex;
+	gap: 0.6rem;
+	align-items: center;
+	margin-bottom: 0.55rem;
+}
+
+.a360-gallery-list {
+	display: grid;
+	grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
+	gap: 0.75rem;
+}
+
+.a360-gallery-item {
+	border: 1px solid var(--a360-line);
+	border-radius: 10px;
+	padding: 0.5rem;
+	background: #fff;
+}
+
+.a360-gallery-item img {
+	width: 100%;
+	height: 88px;
+	object-fit: cover;
+	border-radius: 6px;
+	display: block;
+	margin-bottom: 0.4rem;
+}
+
+.a360-empty {
+	padding: 0.8rem;
+	color: var(--a360-muted);
+	font-size: 0.88rem;
+}
+
+@media (max-width: 800px) {
+	.a360-grid { grid-template-columns: 1fr; }
+	.a360-preview { min-height: 50vh; }
+}

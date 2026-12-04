@@ -33,6 +33,7 @@ from Models.payment_proof import PaymentProof
 from Models.support_ticket import SupportTicket
 from Models.notification import EventAnnouncement
 from Models.admin_access import AdminAccess
+from Models.admin_landing_page import AdminLandingPage
 from Models.event_session import EventSession, EventSessionRegistration, EventSessionCheckin
 from Models.event_link import EventLinkCheckin
 from Models.theatre_partner import TheatrePartner
@@ -84,6 +85,7 @@ __all__ = [
     "SupportTicket",
     "EventAnnouncement",
     "AdminAccess",
+    "AdminLandingPage",
     "EventSession",
     "EventSessionRegistration",
     "EventSessionCheckin",
