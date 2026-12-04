@@ -8042,10 +8042,10 @@ html.admin-embed .dash-sidebar.host-bottom-bar {
 	min-width: 0 !important;
 	max-width: none !important;
 	height: auto !important;
-	min-height: 72px !important;
+	min-height: 0 !important;
 	max-height: none !important;
 	margin: 0 !important;
-	padding: 0.4rem 0.65rem calc(0.4rem + env(safe-area-inset-bottom, 0px)) !important;
+	padding: 0.35rem 0.5rem calc(0.35rem + env(safe-area-inset-bottom, 0px)) !important;
 	border: 0 !important;
 	border-top: 1px solid #e2e8f0 !important;
 	border-right: 0 !important;
@@ -8054,24 +8054,23 @@ html.admin-embed .dash-sidebar.host-bottom-bar {
 	box-shadow: 0 -8px 24px rgba(15, 23, 42, 0.08) !important;
 	transform: none !important;
 	overflow-x: auto !important;
-	overflow-y: hidden !important;
-	-webkit-overflow-scrolling: touch;
-	scrollbar-width: thin;
+	overflow-y: visible !important;
 	z-index: 40 !important;
 	visibility: visible !important;
 	opacity: 1 !important;
 	pointer-events: auto !important;
 }
 
-html.admin-embed .dash-sidebar .sidebar-menu-top,
-html.admin-embed .dash-sidebar .host-bottom-nav {
+html.admin-embed .dash-sidebar .host-bottom-nav,
+html.admin-embed .dash-sidebar.host-bottom-bar .host-bottom-nav {
 	display: flex !important;
 	flex-direction: row !important;
 	flex-wrap: nowrap !important;
 	align-items: stretch !important;
+	justify-content: flex-start !important;
 	flex: 0 0 auto !important;
 	width: max-content !important;
-	min-width: 0 !important;
+	min-width: 100% !important;
 	min-height: 0 !important;
 	margin: 0 !important;
 	padding: 0 !important;
@@ -8080,6 +8079,7 @@ html.admin-embed .dash-sidebar .host-bottom-nav {
 	overflow: visible !important;
 	background: transparent !important;
 }
+html.admin-embed .dash-sidebar .sidebar-menu-top,
 html.admin-embed .dash-sidebar .sidebar-menu-bottom {
 	display: none !important;
 }
@@ -8093,12 +8093,12 @@ html.admin-embed aside.dash-sidebar .sidebar-item {
 	align-items: center !important;
 	gap: 0.22rem !important;
 	position: relative !important;
-	width: 4.75rem !important;
-	min-width: 4.75rem !important;
-	max-width: 4.75rem !important;
-	min-height: 3.4rem !important;
-	height: 3.4rem !important;
-	max-height: 3.4rem !important;
+	width: 4.35rem !important;
+	min-width: 4.35rem !important;
+	max-width: 4.35rem !important;
+	min-height: 3.15rem !important;
+	height: 3.15rem !important;
+	max-height: 3.15rem !important;
 	padding: 0.3rem 0.35rem !important;
 	margin: 0 !important;
 	box-sizing: border-box !important;
