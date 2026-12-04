@@ -2072,24 +2072,37 @@ async function initOrganizerDashboard() {
 		} catch (_) {}
 	}
 
-	/* Bottom host toolkit (admin embed only) — always visible, no right drawer */
+	/* Bottom host nav (admin embed only) — in-flow bar under content */
 	(function initHostToolkit() {
 		if (!isAdminEmbed) return;
 		const toggle = document.getElementById("hostToolkitToggle");
 		const sidebar = document.getElementById("dashSidebar") || document.querySelector(".dash-sidebar");
 
 		try {
-			if (sidebar && sidebar.parentElement !== document.body) {
+			if (sidebar && document.body) {
 				document.body.appendChild(sidebar);
 			}
 		} catch (_) {}
 
 		document.body.classList.remove("host-toolkit-open");
 		document.documentElement.classList.remove("host-toolkit-open");
+
 		if (sidebar) {
-			sidebar.classList.add("is-toolkit-open");
+			sidebar.classList.add("is-toolkit-open", "host-bottom-bar");
 			sidebar.setAttribute("aria-hidden", "false");
 			sidebar.setAttribute("aria-orientation", "horizontal");
+			sidebar.setAttribute("aria-label", "Hosting navigation");
+
+			let row = sidebar.querySelector(".host-bottom-nav");
+			if (!row) {
+				row = document.createElement("div");
+				row.className = "host-bottom-nav sidebar-menu-top";
+				row.setAttribute("role", "presentation");
+				const items = Array.from(sidebar.querySelectorAll(".sidebar-item"));
+				items.forEach((item) => row.appendChild(item));
+				sidebar.innerHTML = "";
+				sidebar.appendChild(row);
+			}
 		}
 		if (toggle) {
 			toggle.hidden = true;
