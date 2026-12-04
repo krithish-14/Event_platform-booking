@@ -231,8 +231,9 @@
 	function ensureHostingFrame() {
 		const frame = document.getElementById("adminHostingFrame");
 		if (!frame) return;
-		const src = frame.getAttribute("data-src") || "organizer-dashboard.html?adminEmbed=1&v=148";
-		if (!frame.getAttribute("src") || frame.getAttribute("src") === "about:blank") {
+		const src = frame.getAttribute("data-src") || "organizer-dashboard.html?adminEmbed=1&v=149";
+		const current = frame.getAttribute("src") || "";
+		if (!current || current === "about:blank" || current.indexOf("v=149") === -1) {
 			frame.setAttribute("src", src);
 		}
 	}

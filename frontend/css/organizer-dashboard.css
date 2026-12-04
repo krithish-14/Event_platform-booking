@@ -8081,7 +8081,13 @@ html.admin-embed .dash-sidebar.host-bottom-bar .host-bottom-nav {
 }
 html.admin-embed .dash-sidebar .sidebar-menu-top,
 html.admin-embed .dash-sidebar .sidebar-menu-bottom {
-	display: none !important;
+	display: flex !important;
+	flex-direction: row !important;
+	flex-wrap: nowrap !important;
+	width: auto !important;
+	min-width: 0 !important;
+	overflow: visible !important;
+	height: auto !important;
 }
 
 html.admin-embed .dash-sidebar .sidebar-item,

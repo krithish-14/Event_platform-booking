@@ -2671,6 +2671,12 @@ async function initOrganizerDashboard() {
 	/** Keep header/sidebar/content shell intact for every tab (Ticket → Attendance included). */
 	function enforceAppShellLayout() {
 		repairDashboardNesting();
+		if (isAdminEmbed || document.documentElement.classList.contains("admin-embed")) {
+			if (typeof window.__jodLayoutAdminEmbed === "function") {
+				window.__jodLayoutAdminEmbed();
+			}
+			return;
+		}
 		const root = document.documentElement;
 		const body = document.body;
 		const shell = document.querySelector(".dash-shell");

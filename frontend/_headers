@@ -4,6 +4,7 @@
 
 /*.html
   Content-Type: text/html; charset=UTF-8
+  Cache-Control: no-cache
 
 /404.html
   Content-Type: text/html; charset=UTF-8
