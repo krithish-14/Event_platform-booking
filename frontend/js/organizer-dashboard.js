@@ -144,6 +144,7 @@ function capitalize(str) {
 	}
 
 	function setup() {
+		if (document.documentElement.classList.contains('admin-embed')) return;
 		const bar = document.querySelector('.dash-sidebar');
 		if (!bar || bar.dataset.carouselBound === '1') return;
 		bar.dataset.carouselBound = '1';
@@ -2092,6 +2093,7 @@ async function initOrganizerDashboard() {
 			sidebar.setAttribute("aria-hidden", "false");
 			sidebar.setAttribute("aria-orientation", "horizontal");
 			sidebar.setAttribute("aria-label", "Hosting navigation");
+			sidebar.querySelectorAll(".dash-tabs-arrow").forEach((el) => el.remove());
 
 			let row = sidebar.querySelector(".host-bottom-nav");
 			if (!row) {

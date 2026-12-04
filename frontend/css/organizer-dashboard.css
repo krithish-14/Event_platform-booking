@@ -8153,7 +8153,8 @@ html.admin-embed .sidebar-checkin-badge {
 }
 
 html.admin-embed body > .host-toolkit-toggle,
-html.admin-embed .host-toolkit-toggle {
+html.admin-embed .host-toolkit-toggle,
+html.admin-embed .dash-tabs-arrow {
 	display: none !important;
 }
 
