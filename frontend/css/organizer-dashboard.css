@@ -7962,45 +7962,45 @@ html[data-theme="dark"] .host-support-cat.is-on { background: #FF7508; border-co
 	height: 0;
 }
 
-/* ---- Admin embed: in-flow bottom host nav (iframe-safe, no 100vh/fixed) ---- */
-html.admin-embed {
+/* ---- Admin embed: content on top, host icons in a full-width bottom row ---- */
+html.admin-embed,
+html.admin-embed body.dashboard-body {
 	height: 100% !important;
+	max-height: 100% !important;
 	width: 100% !important;
 	overflow: hidden !important;
+	margin: 0 !important;
 }
 html.admin-embed body.dashboard-body {
 	display: flex !important;
 	flex-direction: column !important;
-	height: 100% !important;
-	max-height: 100% !important;
 	min-height: 0 !important;
-	width: 100% !important;
-	overflow: hidden !important;
-	margin: 0 !important;
 	padding: 0 !important;
 	background: #f8fafc !important;
 	box-sizing: border-box !important;
 }
-html.admin-embed .dash-topbar {
+html.admin-embed .dash-topbar,
+html.admin-embed .host-toolkit-toggle,
+html.admin-embed .dash-tabs-arrow {
 	display: none !important;
 }
 html.admin-embed .dash-shell {
-	display: flex !important;
-	flex-direction: column !important;
-	flex: 1 1 auto !important;
-	grid-template-columns: none !important;
-	grid-template-rows: none !important;
+	display: grid !important;
+	grid-template-columns: minmax(0, 1fr) !important;
+	grid-template-rows: minmax(0, 1fr) auto !important;
 	width: 100% !important;
 	max-width: 100% !important;
-	height: auto !important;
-	max-height: none !important;
+	height: 100% !important;
+	max-height: 100% !important;
 	min-height: 0 !important;
+	flex: 1 1 auto !important;
 	overflow: hidden !important;
 	position: relative !important;
 }
 html.admin-embed .dash-content {
 	display: block !important;
-	flex: 1 1 auto !important;
+	grid-column: 1 / -1 !important;
+	grid-row: 1 !important;
 	width: 100% !important;
 	max-width: 100% !important;
 	min-width: 0 !important;
@@ -8009,12 +8009,11 @@ html.admin-embed .dash-content {
 	overflow: auto !important;
 	padding: 1rem 1.25rem 1.25rem !important;
 	box-sizing: border-box !important;
-	grid-column: auto !important;
-	grid-row: auto !important;
 }
 html.admin-embed .host-home,
 html.admin-embed .host-pricing,
-html.admin-embed .host-plan {
+html.admin-embed .host-plan,
+html.admin-embed .host-home-actions {
 	max-width: 100% !important;
 	min-width: 0 !important;
 	box-sizing: border-box !important;
@@ -8023,23 +8022,27 @@ html.admin-embed .host-pricing {
 	grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr) !important;
 }
 
-/* Bottom nav sits in normal document flow under the content */
-html.admin-embed body > aside.dash-sidebar,
-html.admin-embed body > .dash-sidebar,
 html.admin-embed aside.dash-sidebar,
-html.admin-embed .dash-sidebar {
+html.admin-embed .dash-sidebar,
+html.admin-embed .dash-sidebar.host-bottom-bar {
+	display: flex !important;
+	flex-direction: row !important;
+	flex-wrap: nowrap !important;
+	align-items: stretch !important;
+	justify-content: flex-start !important;
+	gap: 0.2rem !important;
+	grid-column: 1 / -1 !important;
+	grid-row: 2 !important;
 	position: relative !important;
 	top: auto !important;
 	right: auto !important;
 	bottom: auto !important;
 	left: auto !important;
-	flex: 0 0 auto !important;
-	align-self: stretch !important;
 	width: 100% !important;
 	min-width: 0 !important;
 	max-width: none !important;
 	height: auto !important;
-	min-height: 0 !important;
+	min-height: 72px !important;
 	max-height: none !important;
 	margin: 0 !important;
 	padding: 0.4rem 0.65rem calc(0.4rem + env(safe-area-inset-bottom, 0px)) !important;
@@ -8050,27 +8053,17 @@ html.admin-embed .dash-sidebar {
 	background: #ffffff !important;
 	box-shadow: 0 -8px 24px rgba(15, 23, 42, 0.08) !important;
 	transform: none !important;
-	transition: none !important;
-	z-index: 40 !important;
-	grid-column: unset !important;
-	grid-row: unset !important;
 	overflow-x: auto !important;
 	overflow-y: hidden !important;
 	-webkit-overflow-scrolling: touch;
 	scrollbar-width: thin;
-	display: flex !important;
-	flex-direction: row !important;
-	flex-wrap: nowrap !important;
-	align-items: stretch !important;
-	justify-content: flex-start !important;
-	gap: 0.2rem !important;
+	z-index: 40 !important;
 	visibility: visible !important;
 	opacity: 1 !important;
 	pointer-events: auto !important;
 }
 
 html.admin-embed .dash-sidebar .sidebar-menu-top,
-html.admin-embed .dash-sidebar .sidebar-menu-bottom,
 html.admin-embed .dash-sidebar .host-bottom-nav {
 	display: flex !important;
 	flex-direction: row !important;
@@ -8088,7 +8081,7 @@ html.admin-embed .dash-sidebar .host-bottom-nav {
 	background: transparent !important;
 }
 html.admin-embed .dash-sidebar .sidebar-menu-bottom {
-	display: none !important; /* items merged into .host-bottom-nav */
+	display: none !important;
 }
 
 html.admin-embed .dash-sidebar .sidebar-item,
@@ -8103,9 +8096,9 @@ html.admin-embed aside.dash-sidebar .sidebar-item {
 	width: 4.75rem !important;
 	min-width: 4.75rem !important;
 	max-width: 4.75rem !important;
-	min-height: 3.35rem !important;
-	height: 3.35rem !important;
-	max-height: 3.35rem !important;
+	min-height: 3.4rem !important;
+	height: 3.4rem !important;
+	max-height: 3.4rem !important;
 	padding: 0.3rem 0.35rem !important;
 	margin: 0 !important;
 	box-sizing: border-box !important;
@@ -8149,18 +8142,25 @@ html.admin-embed .sidebar-checkin-badge {
 	top: 2px !important;
 	right: 6px !important;
 	margin-left: 0 !important;
-	flex: 0 0 auto !important;
-}
-
-html.admin-embed body > .host-toolkit-toggle,
-html.admin-embed .host-toolkit-toggle,
-html.admin-embed .dash-tabs-arrow {
-	display: none !important;
 }
 
 @media (max-width: 900px) {
+	html.admin-embed .dash-shell {
+		display: grid !important;
+		grid-template-columns: minmax(0, 1fr) !important;
+		grid-template-rows: minmax(0, 1fr) auto !important;
+	}
 	html.admin-embed .dash-content {
+		grid-column: 1 / -1 !important;
+		grid-row: 1 !important;
+		width: 100% !important;
 		padding: 0.85rem !important;
+	}
+	html.admin-embed .dash-sidebar {
+		grid-column: 1 / -1 !important;
+		grid-row: 2 !important;
+		width: 100% !important;
+		flex-direction: row !important;
 	}
 	html.admin-embed .host-pricing {
 		grid-template-columns: 1fr !important;

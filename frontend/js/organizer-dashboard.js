@@ -2073,42 +2073,13 @@ async function initOrganizerDashboard() {
 		} catch (_) {}
 	}
 
-	/* Bottom host nav (admin embed only) — in-flow bar under content */
+	/* Bottom host nav (admin embed only) — full-width row under content */
 	(function initHostToolkit() {
 		if (!isAdminEmbed) return;
-		const toggle = document.getElementById("hostToolkitToggle");
-		const sidebar = document.getElementById("dashSidebar") || document.querySelector(".dash-sidebar");
-
-		try {
-			if (sidebar && document.body) {
-				document.body.appendChild(sidebar);
-			}
-		} catch (_) {}
-
 		document.body.classList.remove("host-toolkit-open");
 		document.documentElement.classList.remove("host-toolkit-open");
-
-		if (sidebar) {
-			sidebar.classList.add("is-toolkit-open", "host-bottom-bar");
-			sidebar.setAttribute("aria-hidden", "false");
-			sidebar.setAttribute("aria-orientation", "horizontal");
-			sidebar.setAttribute("aria-label", "Hosting navigation");
-			sidebar.querySelectorAll(".dash-tabs-arrow").forEach((el) => el.remove());
-
-			let row = sidebar.querySelector(".host-bottom-nav");
-			if (!row) {
-				row = document.createElement("div");
-				row.className = "host-bottom-nav sidebar-menu-top";
-				row.setAttribute("role", "presentation");
-				const items = Array.from(sidebar.querySelectorAll(".sidebar-item"));
-				items.forEach((item) => row.appendChild(item));
-				sidebar.innerHTML = "";
-				sidebar.appendChild(row);
-			}
-		}
-		if (toggle) {
-			toggle.hidden = true;
-			toggle.setAttribute("aria-hidden", "true");
+		if (typeof window.__jodLayoutAdminEmbed === "function") {
+			window.__jodLayoutAdminEmbed();
 		}
 		try { sessionStorage.removeItem("jod_admin_host_toolkit_open"); } catch (_) {}
 	})();
