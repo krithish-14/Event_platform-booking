@@ -1887,8 +1887,8 @@ def save_manage_event(
                 status_code=status.HTTP_403_FORBIDDEN,
                 detail="You can only publish events for your own organizer account."
             )
-        # Gate #2 (optional): organizer KYC — disabled until admin portal is live
-        if ORGANIZER_VERIFICATION_REQUIRED:
+        # Gate #2 (optional): organizer KYC — admins may publish without host KYC
+        if ORGANIZER_VERIFICATION_REQUIRED and not getattr(current_user, "is_admin", False):
             if not org_acc:
                 raise HTTPException(
                     status_code=status.HTTP_403_FORBIDDEN,
@@ -2111,7 +2111,10 @@ def save_manage_event(
         **life,
         "organizer_verification": {
             "verification_status": public_ver_status,
-            "can_publish_events": is_organizer_verified(org_acc.status if org_acc else None),
+            "can_publish_events": bool(
+                getattr(current_user, "is_admin", False)
+                or is_organizer_verified(org_acc.status if org_acc else None)
+            ),
             "rejection_reason": rejection_reason
         },
         "event": {

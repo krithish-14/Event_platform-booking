@@ -1991,6 +1991,19 @@ async function initOrganizerDashboard() {
 
 	const currentUser = window.JodAuth ? window.JodAuth.getUser() : null;
 	const urlParams = new URLSearchParams(window.location.search);
+	const isAdminEmbed = urlParams.get("adminEmbed") === "1"
+		|| document.documentElement.classList.contains("admin-embed");
+	const isAdminUser = Boolean(
+		currentUser && (
+			currentUser.is_admin
+			|| currentUser.is_super_admin
+			|| (window.JodAuth && typeof window.JodAuth.isAdminUser === "function" && window.JodAuth.isAdminUser(currentUser))
+		)
+	);
+	if (isAdminEmbed) {
+		document.documentElement.classList.add("admin-embed");
+		document.body.classList.add("admin-embed");
+	}
 	let email = (currentUser && currentUser.email)
 		? currentUser.email
 		: (urlParams.get("email") || sessionStorage.getItem("verified_organizer_email") || "");
@@ -2003,14 +2016,20 @@ async function initOrganizerDashboard() {
 	} catch (_) {}
 
 	if (!email) {
-		window.location.replace("login.html?redirect=" + encodeURIComponent("organizer-dashboard.html"));
+		window.location.replace("login.html?redirect=" + encodeURIComponent(
+			isAdminEmbed ? "admin-portal.html" : "organizer-dashboard.html"
+		));
 		return;
 	}
 
 	// Require authenticated session \u2014 do not fabricate tokens
 	const isLoggedIn = window.JodAuth && typeof window.JodAuth.isLoggedIn === "function" && window.JodAuth.isLoggedIn();
 	if (!isLoggedIn) {
-		window.location.replace("login.html?redirect=" + encodeURIComponent(`organizer-dashboard.html?email=${encodeURIComponent(email)}`));
+		window.location.replace("login.html?redirect=" + encodeURIComponent(
+			isAdminEmbed
+				? "admin-portal.html"
+				: `organizer-dashboard.html?email=${encodeURIComponent(email)}`
+		));
 		return;
 	}
 
@@ -2022,33 +2041,65 @@ async function initOrganizerDashboard() {
 		sessionStorage.setItem("verified_organizer_email", email);
 	} catch (_) {}
 
-	try {
-		const bankRes = await fetch(`${API_BASE}/account-setup?email=${encodeURIComponent(email)}`, {
-			headers: getAuthHeaders()
-		});
-		if (bankRes.status === 404) {
-			window.location.replace("account-setup.html");
-			return;
-		}
-		if (bankRes.ok) {
-			const bankData = await bankRes.json();
-			const acc = bankData.account;
-			const setupComplete = window.JodAuth && typeof window.JodAuth.isHostSetupComplete === "function"
-				? window.JodAuth.isHostSetupComplete(acc, bankData)
-				: Boolean(bankData.setup_complete);
-			if (!setupComplete) {
+	/* Admin embed: skip host KYC / pending gates so admins can host inside Admin Portal */
+	if (!(isAdminEmbed && isAdminUser)) {
+		try {
+			const bankRes = await fetch(`${API_BASE}/account-setup?email=${encodeURIComponent(email)}`, {
+				headers: getAuthHeaders()
+			});
+			if (bankRes.status === 404) {
 				window.location.replace("account-setup.html");
 				return;
 			}
-			const access = window.JodAuth && typeof window.JodAuth.canAccessHostDashboard === "function"
-				? window.JodAuth.canAccessHostDashboard(bankData)
-				: Boolean(bankData.dashboard_access);
-			if (!access) {
-				window.location.replace("host-pending.html");
-				return;
+			if (bankRes.ok) {
+				const bankData = await bankRes.json();
+				const acc = bankData.account;
+				const setupComplete = window.JodAuth && typeof window.JodAuth.isHostSetupComplete === "function"
+					? window.JodAuth.isHostSetupComplete(acc, bankData)
+					: Boolean(bankData.setup_complete);
+				if (!setupComplete) {
+					window.location.replace("account-setup.html");
+					return;
+				}
+				const access = window.JodAuth && typeof window.JodAuth.canAccessHostDashboard === "function"
+					? window.JodAuth.canAccessHostDashboard(bankData)
+					: Boolean(bankData.dashboard_access);
+				if (!access) {
+					window.location.replace("host-pending.html");
+					return;
+				}
 			}
+		} catch (_) {}
+	}
+
+	/* Right-side host toolkit (admin embed only) */
+	(function initHostToolkit() {
+		if (!isAdminEmbed) return;
+		const toggle = document.getElementById("hostToolkitToggle");
+		const KEY = "jod_admin_host_toolkit_open";
+		if (toggle) toggle.hidden = false;
+		function setOpen(open) {
+			document.body.classList.toggle("host-toolkit-open", open);
+			if (toggle) {
+				toggle.setAttribute("aria-expanded", open ? "true" : "false");
+				toggle.setAttribute("aria-label", open ? "Close host toolkit" : "Open host toolkit");
+			}
+			try { sessionStorage.setItem(KEY, open ? "1" : "0"); } catch (_) {}
 		}
-	} catch (_) {}
+		let initial = false;
+		try { initial = sessionStorage.getItem(KEY) === "1"; } catch (_) {}
+		setOpen(initial);
+		if (toggle) {
+			toggle.addEventListener("click", () => {
+				setOpen(!document.body.classList.contains("host-toolkit-open"));
+			});
+		}
+		document.querySelectorAll(".dash-sidebar .sidebar-item[data-tab]").forEach((item) => {
+			item.addEventListener("click", () => {
+				if (window.matchMedia("(max-width: 900px)").matches) setOpen(false);
+			});
+		});
+	})();
 
 	// \u2500\u2500 Organizer Verification State Management \u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500
 	let currentVerificationInfo = null;
@@ -5576,6 +5627,9 @@ async function initOrganizerDashboard() {
 			linked_event_id: readLinkedEventId(),
 			sync_live: syncLive ? true : undefined
 		};
+		if (isAdminEmbed && isAdminUser) {
+			payload.event_type = "admin_hosting";
+		}
 
 		try {
 			const res = await fetch(`${HOST_EVENTS_API_BASE}/manage`, {
@@ -9154,7 +9208,7 @@ async function initOrganizerDashboard() {
 			}
 			return;
 		}
-		if (VERIFICATION_UI_ENABLED) {
+		if (VERIFICATION_UI_ENABLED && !(isAdminEmbed && isAdminUser)) {
 		const info = await fetchVerificationStatus(true);
 		const statusKey = info ? info.verification_status : "NOT_SUBMITTED";
 		if (statusKey !== "VERIFIED") {
@@ -9238,6 +9292,9 @@ async function initOrganizerDashboard() {
 						about_event: readAboutEventHtml() || undefined,
 						is_private: readIsPrivate()
 				};
+				if (isAdminEmbed && isAdminUser) {
+					payload.event_type = "admin_hosting";
+				}
 
 				const res = await fetch(`${HOST_EVENTS_API_BASE}/manage`, {
 					method: "POST",

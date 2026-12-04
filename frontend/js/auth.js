@@ -352,6 +352,7 @@ window.JodAuth = (() => {
 	}
 
 	function canAccessHostDashboard(meta) {
+		if (isAdminUser()) return true;
 		if (meta && typeof meta.dashboard_access === "boolean") return meta.dashboard_access;
 		const status = String((meta && meta.verification_status) || "").toUpperCase();
 		return status === "VERIFIED";
@@ -2346,6 +2347,7 @@ html[data-theme=dark] .google-complete-card .form-input{background:#241f1a;borde
 		hasHostPayoutBank,
 		isHostSetupComplete,
 		canAccessHostDashboard,
+		isAdminUser,
 		fetchOrganizerAccount,
 		resolvePostAuthDestination,
 		getRedirectTarget,

@@ -1,0 +1,269 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+	<meta charset="UTF-8" />
+	<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+	<meta name="theme-color" content="#101c59" />
+	<title>Register | Action 360 Conference</title>
+	<meta name="description" content="Register for Action 360 Conference — Goa, 6–7 December 2026." />
+	<link rel="icon" href="/favicon.ico" sizes="any" />
+	<link rel="preconnect" href="https://fonts.googleapis.com" />
+	<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+	<link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Playfair+Display:ital,wght@0,500;0,600;0,700;1,500;1,600;1,700&display=swap" rel="stylesheet" />
+	<link rel="stylesheet" href="css/action-360-conference.css?v=38" />
+</head>
+<body class="register-page">
+	<a class="register-home-link" href="action-360-conference.html">← Back to conference</a>
+
+	<main class="register-flow register-flow-page" id="register-flow">
+		<div class="register-flow-bg" aria-hidden="true"></div>
+		<div class="register-flow-inner">
+			<header class="register-flow-banner">
+				<p class="register-flow-brand">Action 360 Conference</p>
+				<p class="register-flow-meta">Goa · 6th – 7th December, 2026</p>
+				<span class="register-flow-chip">Goa, India</span>
+			</header>
+
+			<div class="register-panel" id="registerPanel">
+				<div class="register-panel-head">
+					<h1 id="registerFlowTitle">Registration Form</h1>
+					<ol class="register-steps" id="registerSteps" aria-label="Registration steps">
+						<li class="is-active" data-step="1"><span>1</span> Select your club</li>
+						<li data-step="2"><span>2</span> Select ticket</li>
+						<li data-step="3"><span>3</span> Attendee details</li>
+						<li data-step="4"><span>4</span> Bill &amp; pay</li>
+					</ol>
+				</div>
+
+				<!-- Step 1 -->
+				<div class="register-step-view is-active" data-view="1" id="registerStep1">
+					<div class="register-fields">
+						<label class="register-field" id="clubFieldWrap">
+							<span>Club <em>*</em></span>
+							<select id="clubSelect" required>
+								<option value="" selected disabled>Select club</option>
+								<option value="Rotary Club of Panaji">Rotary Club of Panaji</option>
+								<option value="Rotary Club of Margao">Rotary Club of Margao</option>
+								<option value="Rotary Club of Vasco">Rotary Club of Vasco</option>
+								<option value="Rotary Club of Mapusa">Rotary Club of Mapusa</option>
+								<option value="Others">Others</option>
+							</select>
+						</label>
+
+						<label class="register-field is-hidden" id="clubOtherWrap">
+							<span>Enter club name <em>*</em></span>
+							<input type="text" id="clubOtherInput" placeholder="Type your club name" autocomplete="organization" />
+						</label>
+
+						<label class="register-field" id="nameSelectWrap">
+							<span>Name <em>*</em></span>
+							<select id="nameSelect" disabled>
+								<option value="" selected disabled>Select your club first</option>
+							</select>
+						</label>
+
+						<label class="register-field is-hidden" id="nameTextWrap">
+							<span>Name <em>*</em></span>
+							<input type="text" id="nameTextInput" placeholder="Enter your full name" autocomplete="name" />
+						</label>
+					</div>
+					<p class="register-help">Cannot find your name? Choose <strong>Others</strong> under Club, or contact us at 9150904455.</p>
+					<button type="button" class="register-next-btn" id="registerToTickets" disabled>Continue to tickets</button>
+				</div>
+
+				<!-- Step 2: Conference ticket only -->
+				<div class="register-step-view" data-view="2" id="registerStep2" hidden>
+					<p class="register-selected" id="registerSelectedLabel"></p>
+					<div class="register-ticket-pick register-ticket-pick-single">
+						<article class="reg-ticket-card is-selected" id="conferenceTicket" data-price="4999">
+							<span class="reg-ticket-check" aria-hidden="true"></span>
+							<span class="reg-ticket-body">
+								<span class="reg-ticket-date">7 December 2026</span>
+								<span class="reg-ticket-title">Conference</span>
+								<span class="reg-ticket-price" id="conferencePriceLabel">₹5,294</span>
+							</span>
+						</article>
+					</div>
+
+					<div class="register-summary" id="registerSummaryStep2">
+						<div class="register-summary-row"><span>Amount before GST</span><strong id="sumBeforeGst2">₹0</strong></div>
+						<div class="register-summary-row"><span>GST @ 18%</span><strong id="sumGst2">₹0</strong></div>
+						<div class="register-summary-row is-total"><span>Total payable</span><strong id="sumTotal2">₹0</strong></div>
+					</div>
+
+					<div class="register-actions">
+						<button type="button" class="register-back-btn" id="registerBack1">Back</button>
+						<button type="button" class="register-buy-btn" id="registerBuy">Buy Ticket</button>
+					</div>
+				</div>
+
+				<!-- Step 3: Primary details + add tickets + interest add-ons -->
+				<div class="register-step-view" data-view="3" id="registerStep3" hidden>
+					<div class="attendee-layout">
+						<div class="attendee-main">
+							<p class="register-selected" id="registerSelectedLabel3"></p>
+
+							<div class="attendee-block" data-primary="true">
+								<p class="attendee-block-title">Primary attendee</p>
+								<div class="register-fields">
+									<label class="register-field">
+										<span>Phone number <em>*</em></span>
+										<input type="tel" id="primaryPhone" placeholder="10-digit mobile number" inputmode="numeric" autocomplete="tel" />
+									</label>
+									<label class="register-field">
+										<span>Email <em>*</em></span>
+										<input type="email" id="primaryEmail" placeholder="name@example.com" autocomplete="email" />
+									</label>
+									<label class="register-field">
+										<span>Position <em>*</em></span>
+										<select id="primaryPosition">
+											<option value="" selected disabled>Select position</option>
+											<option value="Rotarian">Rotarian</option>
+											<option value="ANN">ANN</option>
+											<option value="Annette">Annette</option>
+											<option value="Rotaractor">Rotaractor</option>
+											<option value="Interactor">Interactor</option>
+										</select>
+									</label>
+									<fieldset class="register-field register-choice register-choice-stack">
+										<legend>What would you prefer? <em>*</em></legend>
+										<label class="choice-pill">
+											<input type="radio" name="primaryFood" value="Vegetarian" />
+											<span class="choice-radio" aria-hidden="true"></span>
+											<span class="choice-label">Vegetarian</span>
+										</label>
+										<label class="choice-pill">
+											<input type="radio" name="primaryFood" value="Non-vegetarian" />
+											<span class="choice-radio" aria-hidden="true"></span>
+											<span class="choice-label">Non-vegetarian</span>
+										</label>
+									</fieldset>
+								</div>
+							</div>
+
+							<div class="extra-tickets-head">
+								<p class="attendee-block-title">Additional tickets</p>
+								<button type="button" class="register-add-btn" id="addTicketBtn">+ Add ticket</button>
+							</div>
+							<div id="extraTickets" class="extra-tickets"></div>
+
+							<div class="interest-section">
+								<p class="attendee-block-title">Additional interests</p>
+								<div class="interest-cards">
+									<div class="interest-card" data-addon="youth" data-price="1999">
+										<div class="interest-card-copy">
+											<p class="interest-card-title">Youth conference <em>*</em></p>
+											<p class="interest-card-price">₹1,999.00</p>
+										</div>
+										<div class="interest-toggle" role="group" aria-label="Youth conference interest">
+											<label class="interest-toggle-opt">
+												<input type="radio" name="interestYouth" value="yes" />
+												<span>Yes</span>
+											</label>
+											<label class="interest-toggle-opt">
+												<input type="radio" name="interestYouth" value="no" />
+												<span>No</span>
+											</label>
+										</div>
+									</div>
+									<div class="interest-card" data-addon="pre" data-price="1499">
+										<div class="interest-card-copy">
+											<p class="interest-card-title">Pre conference <em>*</em></p>
+											<p class="interest-card-price">₹1,499.00</p>
+										</div>
+										<div class="interest-toggle" role="group" aria-label="Pre conference interest">
+											<label class="interest-toggle-opt">
+												<input type="radio" name="interestPre" value="yes" />
+												<span>Yes</span>
+											</label>
+											<label class="interest-toggle-opt">
+												<input type="radio" name="interestPre" value="no" />
+												<span>No</span>
+											</label>
+										</div>
+									</div>
+								</div>
+							</div>
+
+							<div class="register-actions">
+								<button type="button" class="register-back-btn" id="registerBack2">Back</button>
+								<button type="button" class="register-buy-btn" id="registerSubmit" disabled>Continue</button>
+							</div>
+						</div>
+
+						<aside class="summary-card" id="summaryCard" aria-label="Order summary">
+							<p class="summary-card-eyebrow">Summary</p>
+							<h2 class="summary-card-title">Action 360 Conference</h2>
+							<div class="summary-card-divider" aria-hidden="true"></div>
+							<div class="summary-card-lines" id="summaryLines"></div>
+							<div class="summary-card-totals">
+								<div class="summary-totals-row">
+									<span>Amount before GST</span>
+									<strong id="sumBeforeGst">₹0.00</strong>
+								</div>
+								<div class="summary-totals-row">
+									<span>GST @ 18%</span>
+									<strong id="sumGst3">+ ₹0.00</strong>
+								</div>
+								<div class="summary-totals-row summary-totals-total">
+									<span>Total</span>
+									<strong id="sumTotalLine">₹0.00</strong>
+								</div>
+								<div class="summary-to-pay">
+									<span>To pay</span>
+									<strong id="sumTotal3">₹0.00</strong>
+								</div>
+							</div>
+						</aside>
+					</div>
+				</div>
+
+				<!-- Step 4: Bill then Razorpay -->
+				<div class="register-step-view" data-view="4" id="registerStep4" hidden>
+					<div class="bill-layout">
+						<div class="bill-card-panel">
+							<p class="attendee-block-title">Ticket bill</p>
+							<p class="register-help" id="billIntro">Review your registration, then pay securely with Razorpay.</p>
+							<div class="bill-rows" id="billDetailRows"></div>
+							<div class="register-actions">
+								<button type="button" class="register-back-btn" id="registerBack3">Back</button>
+								<button type="button" class="register-buy-btn" id="registerPayNow">Pay now</button>
+							</div>
+							<p class="register-help bill-error" id="billError" hidden></p>
+						</div>
+						<aside class="summary-card" id="billSummaryCard" aria-label="Payment summary">
+							<p class="summary-card-eyebrow">Summary</p>
+							<h2 class="summary-card-title">Action 360 Conference</h2>
+							<div class="summary-card-divider" aria-hidden="true"></div>
+							<div class="summary-card-lines" id="billSummaryLines"></div>
+							<div class="summary-card-totals">
+								<div class="summary-totals-row">
+									<span>Amount before GST</span>
+									<strong id="billBeforeGst">₹0.00</strong>
+								</div>
+								<div class="summary-totals-row">
+									<span>GST @ 18%</span>
+									<strong id="billGst">+ ₹0.00</strong>
+								</div>
+								<div class="summary-totals-row summary-totals-total">
+									<span>Total</span>
+									<strong id="billTotalLine">₹0.00</strong>
+								</div>
+								<div class="summary-to-pay">
+									<span>To pay</span>
+									<strong id="billToPay">₹0.00</strong>
+								</div>
+							</div>
+						</aside>
+					</div>
+				</div>
+			</div>
+		</div>
+	</main>
+
+	<script src="https://checkout.razorpay.com/v1/checkout.js"></script>
+	<script src="js/health.js?v=3"></script>
+	<script src="js/auth.js?v=58"></script>
+	<script src="js/action-360-register.js?v=9"></script>
+</body>
+</html>

@@ -226,7 +226,16 @@
 	}
 
 	const SECTION_KEY = "jod_admin_section";
-	const VALID_SECTIONS = ["overview", "host", "payment", "cancel", "host-data", "support", "access"];
+	const VALID_SECTIONS = ["overview", "host", "payment", "cancel", "host-data", "hosting", "support", "access"];
+
+	function ensureHostingFrame() {
+		const frame = document.getElementById("adminHostingFrame");
+		if (!frame) return;
+		const src = frame.getAttribute("data-src") || "organizer-dashboard.html?adminEmbed=1";
+		if (!frame.getAttribute("src") || frame.getAttribute("src") === "about:blank") {
+			frame.setAttribute("src", src);
+		}
+	}
 
 	function canManageAccess() {
 		return Boolean(window.__adminMe && window.__adminMe.is_super_admin);
@@ -345,11 +354,16 @@
 		const toolbar = document.getElementById("adminToolbar");
 		const backBtn = document.getElementById("adminNotifyClose");
 		const accessPanel = document.getElementById("adminAccessPanel");
+		const hostingPanel = document.getElementById("adminHostingPanel");
 		if (overviewPanel) overviewPanel.hidden = true;
 		if (dataPanel) dataPanel.hidden = true;
 		if (accessPanel) accessPanel.hidden = true;
+		if (hostingPanel) hostingPanel.hidden = true;
 		if (notifyPanel) notifyPanel.hidden = false;
 		if (toolbar) toolbar.hidden = true;
+		document.body.classList.remove("admin-hosting-active");
+		const pageHead = document.querySelector(".admin-page-head");
+		if (pageHead) pageHead.hidden = false;
 		if (backBtn) backBtn.hidden = false;
 		if (pageTitle) pageTitle.textContent = "Notifications";
 		if (hint) hint.textContent = "Help & Support tickets only. Click a ticket to open it in Help & Support.";
@@ -444,16 +458,23 @@
 		const showingNotifications = Boolean(window.__adminShowingNotifications);
 
 		const showingAccess = !showingNotifications && section === "access";
+		const showingHosting = !showingNotifications && section === "hosting";
 		const accessPanel = document.getElementById("adminAccessPanel");
+		const hostingPanel = document.getElementById("adminHostingPanel");
+		const pageHead = document.querySelector(".admin-page-head");
 		if (notifyPanel) notifyPanel.hidden = !showingNotifications;
-		if (overviewPanel) overviewPanel.hidden = showingNotifications || !showingOverview;
-		if (dataPanel) dataPanel.hidden = showingNotifications || showingOverview || showingAccess;
+		if (overviewPanel) overviewPanel.hidden = showingNotifications || showingHosting || !showingOverview;
+		if (dataPanel) dataPanel.hidden = showingNotifications || showingOverview || showingAccess || showingHosting;
 		if (accessPanel) accessPanel.hidden = !showingAccess;
-		if (searchInput) searchInput.hidden = showingNotifications || showingOverview || showingAccess;
-		if (eventFilterWrap) eventFilterWrap.hidden = showingNotifications || showingAccess || section === "support" || section === "host-data";
+		if (hostingPanel) hostingPanel.hidden = !showingHosting;
+		if (searchInput) searchInput.hidden = showingNotifications || showingOverview || showingAccess || showingHosting;
+		if (eventFilterWrap) eventFilterWrap.hidden = showingNotifications || showingAccess || showingHosting || section === "support" || section === "host-data";
 		const toolbar = document.getElementById("adminToolbar");
-		if (toolbar) toolbar.hidden = showingNotifications;
+		if (toolbar) toolbar.hidden = showingNotifications || showingHosting;
 		if (backBtn) backBtn.hidden = !showingNotifications;
+		if (pageHead) pageHead.hidden = showingHosting;
+		document.body.classList.toggle("admin-hosting-active", showingHosting);
+		if (showingHosting) ensureHostingFrame();
 
 		if (showingNotifications) {
 			renderNotifications();
@@ -485,6 +506,13 @@
 			if (hint) hint.textContent = "Invite people by email to use this admin portal, and revoke access when it is no longer needed.";
 			renderAdminAccess();
 			if (!window.__adminAccess) loadAdminAccess();
+			window.__adminData = payload;
+			return;
+		}
+
+		if (showingHosting) {
+			if (pageTitle) pageTitle.textContent = "Hosting";
+			if (hint) hint.textContent = "Create and manage events with the host dashboard. Open the right-side toolkit for host tabs.";
 			window.__adminData = payload;
 			return;
 		}

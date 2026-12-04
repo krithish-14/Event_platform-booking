@@ -1,0 +1,373 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+	<meta charset="UTF-8" />
+	<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+	<meta name="theme-color" content="#061633" />
+	<title>Action 360 Conference | Goa, India</title>
+	<meta name="description" content="Action 360 Conference — single-page landing." />
+	<link rel="icon" href="/favicon.ico" sizes="any" />
+	<link rel="preconnect" href="https://fonts.googleapis.com" />
+	<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+	<link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Outfit:wght@400;500;600;700&family=Playfair+Display:ital,wght@0,500;0,600;0,700;1,500;1,600;1,700&display=swap" rel="stylesheet" />
+	<link rel="stylesheet" href="css/action-360-conference.css?v=56" />
+</head>
+<body>
+	<header class="site-header" id="siteHeader">
+		<div class="site-header-inner">
+			<a class="brand brand-logos" href="#home" aria-label="Action 360 Conference home">
+				<img class="brand-logo brand-logo-rotary" src="images/action-360/header/logo-rotary-district-3234-clear.png" alt="Rotary District 3234" width="160" height="56" />
+				<img class="brand-logo brand-logo-dsj" src="images/action-360/header/logo-dsj-tribe-clear.png" alt="DSJ Tribe 2026-2027" width="72" height="72" />
+				<img class="brand-logo brand-logo-impact" src="images/action-360/header/logo-create-lasting-impact-clear.png" alt="Create Lasting Impact" width="88" height="56" />
+			</a>
+
+			<nav class="desktop-nav" id="mainNav" aria-label="Main navigation">
+				<a class="active" href="#home">Home</a>
+				<a href="#about">About</a>
+				<a href="#venue">Venue</a>
+				<a href="#schedule">Schedule</a>
+				<a href="#gallery">Gallery</a>
+				<a href="#contact">Contact</a>
+			</nav>
+
+			<a class="header-cta" href="action-360-register.html">Register Now <span aria-hidden="true">↗</span></a>
+			<button class="mobile-menu-button" id="menuButton" type="button" aria-label="Open navigation" aria-expanded="false">
+				<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 7h16M4 12h16M4 17h16"/></svg>
+			</button>
+		</div>
+	</header>
+
+	<main>
+		<section class="hero" id="home" aria-label="Action 360 Conference homepage hero">
+			<div class="hero-atmosphere" aria-hidden="true">
+				<span class="hero-glow hero-glow-a"></span>
+				<span class="hero-glow hero-glow-b"></span>
+				<span class="hero-grain"></span>
+			</div>
+
+			<!-- Asymmetrical architectural stairs — left -->
+			<div class="stair-arch stair-arch-left" data-parallax="0.12" aria-hidden="true">
+				<svg class="stair-arch-svg" viewBox="0 0 480 720" preserveAspectRatio="none">
+					<defs>
+						<linearGradient id="archFillL" x1="0" y1="0" x2="1" y2="1">
+							<stop offset="0" stop-color="#0A1E49"/>
+							<stop offset=".55" stop-color="#142B62"/>
+							<stop offset="1" stop-color="#1a3678"/>
+						</linearGradient>
+						<linearGradient id="archEdgeL" gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="420" y2="680">
+							<stop offset="0" stop-color="#5ec8ff" stop-opacity=".15"/>
+							<stop offset=".35" stop-color="#9b8cff" stop-opacity=".95"/>
+							<stop offset=".55" stop-color="#e8d5a8" stop-opacity="1"/>
+							<stop offset=".75" stop-color="#6eb8ff" stop-opacity=".85"/>
+							<stop offset="1" stop-color="#5ec8ff" stop-opacity=".2"/>
+							<animate attributeName="x1" values="-200;420" dur="4.5s" repeatCount="indefinite"/>
+							<animate attributeName="x2" values="220;840" dur="4.5s" repeatCount="indefinite"/>
+							<animate attributeName="y1" values="0;200" dur="4.5s" repeatCount="indefinite"/>
+							<animate attributeName="y2" values="480;880" dur="4.5s" repeatCount="indefinite"/>
+						</linearGradient>
+						<linearGradient id="treadRunL" gradientUnits="objectBoundingBox" x1="-0.5" y1="0" x2="0.15" y2="0">
+							<stop offset="0" stop-color="#061633" stop-opacity="0"/>
+							<stop offset=".42" stop-color="#5ec8ff" stop-opacity=".45"/>
+							<stop offset=".5" stop-color="#fff8e8" stop-opacity="1"/>
+							<stop offset=".58" stop-color="#b8a6ff" stop-opacity=".55"/>
+							<stop offset="1" stop-color="#061633" stop-opacity="0"/>
+							<animate attributeName="x1" values="-0.7;1.1" dur="3.2s" repeatCount="indefinite"/>
+							<animate attributeName="x2" values="0;1.8" dur="3.2s" repeatCount="indefinite"/>
+						</linearGradient>
+					</defs>
+					<path class="stair-mass" d="M0 40 H72 V150 H168 V270 H272 V410 H384 V560 H460 V720 H0 Z" fill="url(#archFillL)" opacity=".92"/>
+					<path class="stair-edge" d="M0 40 H72 V150 H168 V270 H272 V410 H384 V560 H460 V720" fill="none" stroke="url(#archEdgeL)" stroke-width="1.75" stroke-linejoin="miter" stroke-linecap="square"/>
+					<g class="stair-treads" fill="url(#treadRunL)">
+						<rect x="0" y="40" width="72" height="3"/>
+						<rect x="72" y="150" width="96" height="3"/>
+						<rect x="168" y="270" width="104" height="3"/>
+						<rect x="272" y="410" width="112" height="3"/>
+						<rect x="384" y="560" width="76" height="3"/>
+					</g>
+					<path class="stair-inner" d="M18 58 H58 V158 H154 V278 H258 V418 H370 V568" fill="none" stroke="rgba(94,200,255,.12)" stroke-width="1"/>
+				</svg>
+			</div>
+
+			<!-- Mirrored twin of left stairs — same size and geometry -->
+			<div class="stair-arch stair-arch-right" data-parallax="0.12" aria-hidden="true">
+				<svg class="stair-arch-svg" viewBox="0 0 480 720" preserveAspectRatio="none">
+					<defs>
+						<linearGradient id="archFillR" x1="0" y1="0" x2="1" y2="1">
+							<stop offset="0" stop-color="#0A1E49"/>
+							<stop offset=".55" stop-color="#142B62"/>
+							<stop offset="1" stop-color="#1a3678"/>
+						</linearGradient>
+						<linearGradient id="archEdgeR" gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="420" y2="680">
+							<stop offset="0" stop-color="#5ec8ff" stop-opacity=".15"/>
+							<stop offset=".35" stop-color="#9b8cff" stop-opacity=".95"/>
+							<stop offset=".55" stop-color="#e8d5a8" stop-opacity="1"/>
+							<stop offset=".75" stop-color="#6eb8ff" stop-opacity=".85"/>
+							<stop offset="1" stop-color="#5ec8ff" stop-opacity=".2"/>
+							<animate attributeName="x1" values="-200;420" dur="4.5s" begin="0.35s" repeatCount="indefinite"/>
+							<animate attributeName="x2" values="220;840" dur="4.5s" begin="0.35s" repeatCount="indefinite"/>
+							<animate attributeName="y1" values="0;200" dur="4.5s" begin="0.35s" repeatCount="indefinite"/>
+							<animate attributeName="y2" values="480;880" dur="4.5s" begin="0.35s" repeatCount="indefinite"/>
+						</linearGradient>
+						<linearGradient id="treadRunR" gradientUnits="objectBoundingBox" x1="-0.5" y1="0" x2="0.15" y2="0">
+							<stop offset="0" stop-color="#061633" stop-opacity="0"/>
+							<stop offset=".42" stop-color="#5ec8ff" stop-opacity=".45"/>
+							<stop offset=".5" stop-color="#fff8e8" stop-opacity="1"/>
+							<stop offset=".58" stop-color="#b8a6ff" stop-opacity=".55"/>
+							<stop offset="1" stop-color="#061633" stop-opacity="0"/>
+							<animate attributeName="x1" values="-0.7;1.1" dur="3.2s" begin="0.35s" repeatCount="indefinite"/>
+							<animate attributeName="x2" values="0;1.8" dur="3.2s" begin="0.35s" repeatCount="indefinite"/>
+						</linearGradient>
+					</defs>
+					<path class="stair-mass" d="M0 40 H72 V150 H168 V270 H272 V410 H384 V560 H460 V720 H0 Z" fill="url(#archFillR)" opacity=".92"/>
+					<path class="stair-edge" d="M0 40 H72 V150 H168 V270 H272 V410 H384 V560 H460 V720" fill="none" stroke="url(#archEdgeR)" stroke-width="1.75" stroke-linejoin="miter" stroke-linecap="square"/>
+					<g class="stair-treads" fill="url(#treadRunR)">
+						<rect x="0" y="40" width="72" height="3"/>
+						<rect x="72" y="150" width="96" height="3"/>
+						<rect x="168" y="270" width="104" height="3"/>
+						<rect x="272" y="410" width="112" height="3"/>
+						<rect x="384" y="560" width="76" height="3"/>
+					</g>
+					<path class="stair-inner" d="M18 58 H58 V158 H154 V278 H258 V418 H370 V568" fill="none" stroke="rgba(94,200,255,.12)" stroke-width="1"/>
+				</svg>
+			</div>
+
+			<div class="hero-center" data-parallax="0.04">
+				<p class="hero-eyebrow">Goa · India · 2026</p>
+				<div class="hero-logo" aria-label="Action 360 logo">
+					<img src="images/action-360/logo-action-360-clear.png" alt="Action 360°" width="720" height="240" />
+				</div>
+				<p class="hero-lead">Celebrate Leadership &amp; Service</p>
+				<div class="hero-actions">
+					<a class="hero-cta" href="action-360-register.html">Register Now <span aria-hidden="true">↗</span></a>
+					<a class="hero-cta-ghost" href="#about">Discover More</a>
+				</div>
+			</div>
+
+			<a class="scroll-cue" href="#about" aria-label="Scroll to about">
+				<span class="scroll-cue-line" aria-hidden="true"></span>
+			</a>
+
+			<svg class="hero-curve" viewBox="0 0 1440 140" preserveAspectRatio="none" aria-hidden="true">
+				<path d="M0 48 C360 128 1080 128 1440 48 V140 H0 Z" fill="#f7f1e4"/>
+			</svg>
+		</section>
+
+		<section class="about" id="about" aria-label="About the Conference" data-active="0">
+			<div class="about-pin" id="aboutPin">
+				<div class="about-slides" id="aboutSlides">
+					<article class="about-slide is-active" data-index="0" data-theme="navy">
+						<div class="about-copy">
+							<span class="about-num" aria-hidden="true">01</span>
+							<div class="about-copy-main">
+								<h2>Action 360 Conference</h2>
+								<p class="about-meta">12 · 13 · 14 February</p>
+								<p class="about-desc">A three-day gathering of Rotary leaders and change-makers — keynotes, breakouts, and conversations that shape the year ahead.</p>
+								<a class="about-cta" href="#schedule">Programme schedule <span aria-hidden="true">→</span></a>
+							</div>
+						</div>
+						<div class="about-visual">
+							<div class="about-visual-card">
+								<div class="about-visual-art" aria-hidden="true"></div>
+								<p class="about-visual-label">Global Networking</p>
+							</div>
+						</div>
+					</article>
+
+					<article class="about-slide" data-index="1" data-theme="coral">
+						<div class="about-copy">
+							<span class="about-num" aria-hidden="true">02</span>
+							<div class="about-copy-main">
+								<h2>Leadership Learning</h2>
+								<p class="about-meta">Insights · Ideas · Impact</p>
+								<p class="about-desc">Gain fresh perspectives from experienced leaders. Workshops and panels built to sharpen how you lead clubs, projects, and communities.</p>
+								<a class="about-cta" href="#schedule">View sessions <span aria-hidden="true">→</span></a>
+							</div>
+						</div>
+						<div class="about-visual">
+							<div class="about-visual-card">
+								<div class="about-visual-art" aria-hidden="true"></div>
+								<p class="about-visual-label">Leadership Learning</p>
+							</div>
+						</div>
+					</article>
+
+					<article class="about-slide" data-index="2" data-theme="violet">
+						<div class="about-copy">
+							<span class="about-num" aria-hidden="true">03</span>
+							<div class="about-copy-main">
+								<h2>Collaborative Action</h2>
+								<p class="about-meta">Ideas into Motion</p>
+								<p class="about-desc">Turn shared ideas into lasting service. Connect with partners, plan projects, and leave with clear next steps for your district.</p>
+								<a class="about-cta" href="#venue">Explore venue <span aria-hidden="true">→</span></a>
+							</div>
+						</div>
+						<div class="about-visual">
+							<div class="about-visual-card">
+								<div class="about-visual-art" aria-hidden="true"></div>
+								<p class="about-visual-label">Collaborative Action</p>
+							</div>
+						</div>
+					</article>
+
+					<article class="about-slide" data-index="3" data-theme="teal">
+						<div class="about-copy">
+							<span class="about-num" aria-hidden="true">04</span>
+							<div class="about-copy-main">
+								<h2>A Goa Experience</h2>
+								<p class="about-meta">Goa, India</p>
+								<p class="about-desc">Sun, culture, and fellowship. Experience Goa’s hospitality while celebrating Rotary’s spirit of service by the coast.</p>
+								<a class="about-cta" href="#contact">Plan your visit <span aria-hidden="true">→</span></a>
+							</div>
+						</div>
+						<div class="about-visual">
+							<div class="about-visual-card">
+								<div class="about-visual-art" aria-hidden="true"></div>
+								<p class="about-visual-label">A Goa Experience</p>
+							</div>
+						</div>
+					</article>
+				</div>
+
+				<div class="about-progress" id="aboutDots" role="tablist" aria-label="About slides">
+					<button type="button" class="about-dot is-active" role="tab" aria-selected="true" aria-label="Slide 1" data-index="0"></button>
+					<button type="button" class="about-dot" role="tab" aria-selected="false" aria-label="Slide 2" data-index="1"></button>
+					<button type="button" class="about-dot" role="tab" aria-selected="false" aria-label="Slide 3" data-index="2"></button>
+					<button type="button" class="about-dot" role="tab" aria-selected="false" aria-label="Slide 4" data-index="3"></button>
+				</div>
+
+				<button type="button" class="about-scroll-hint" id="aboutNext" aria-label="Next slide">
+					<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="m6 15 6-6 6 6"/></svg>
+				</button>
+			</div>
+		</section>
+		<section class="venue" id="venue" aria-label="Venue slideshow">
+			<div class="venue-wipe" id="venueWipe" aria-roledescription="carousel">
+				<div class="venue-wipe-frame">
+					<figure class="venue-wipe-slide is-active" data-index="0">
+						<img src="images/venue/venue-1.png" alt="Hotel exterior at dusk" />
+					</figure>
+					<figure class="venue-wipe-slide" data-index="1">
+						<img src="images/venue/venue-2.png" alt="Hotel arrival drive and entrance" />
+					</figure>
+					<figure class="venue-wipe-slide" data-index="2">
+						<img src="images/venue/venue-3.png" alt="Courtyard pools at dusk" />
+					</figure>
+					<figure class="venue-wipe-slide" data-index="3">
+						<img src="images/venue/venue-4.png" alt="Grand lobby staircase" />
+					</figure>
+
+					<div class="venue-scrim" aria-hidden="true"></div>
+
+					<div class="venue-copy">
+						<p class="venue-eyebrow">The Venue</p>
+						<div class="venue-copy-run is-in" id="venueCopy" aria-live="polite">
+							<h2 id="venueTitle">Hotel Exterior</h2>
+							<p id="venueLead">A grand dusk view of the venue — illuminated facades and a skyline made for Action 360.</p>
+						</div>
+						<div class="venue-ticker" aria-hidden="true">
+							<div class="venue-ticker-track" id="venueTicker">
+								<span>Hotel Exterior</span>
+								<span aria-hidden="true">·</span>
+								<span>A grand dusk view of the venue</span>
+								<span aria-hidden="true">·</span>
+								<span>Hotel Exterior</span>
+								<span aria-hidden="true">·</span>
+								<span>A grand dusk view of the venue</span>
+								<span aria-hidden="true">·</span>
+							</div>
+						</div>
+					</div>
+
+					<div class="venue-wipe-dots" id="venueDots" role="tablist" aria-label="Venue slides">
+						<button type="button" class="venue-wipe-dot is-active" role="tab" aria-selected="true" aria-label="Slide 1" data-index="0"></button>
+						<button type="button" class="venue-wipe-dot" role="tab" aria-selected="false" aria-label="Slide 2" data-index="1"></button>
+						<button type="button" class="venue-wipe-dot" role="tab" aria-selected="false" aria-label="Slide 3" data-index="2"></button>
+						<button type="button" class="venue-wipe-dot" role="tab" aria-selected="false" aria-label="Slide 4" data-index="3"></button>
+					</div>
+				</div>
+			</div>
+		</section>
+
+		<section class="registration-details" id="registration" aria-labelledby="registrationTitle">
+			<div class="registration-details-inner">
+				<header class="registration-details-head">
+					<p class="registration-details-eyebrow">Registration</p>
+					<h2 id="registrationTitle">Event Registration Details</h2>
+				</header>
+
+				<div class="ticket-cards ticket-cards-single">
+					<article class="ticket-card">
+						<div class="ticket-card-top">
+							<p class="ticket-card-date">6 &amp; 7 · December · 2026</p>
+							<h3><strong>Conference</strong></h3>
+							<ul class="ticket-card-points">
+								<li>Youth Conference — 6 December morning · 9:00 AM – 5:00 PM</li>
+								<li>Pre-conference — 6 December evening · 6:00 PM – 10:00 PM</li>
+								<li>Conference — 7 December morning</li>
+							</ul>
+						</div>
+						<div class="ticket-card-divider" aria-hidden="true"></div>
+						<div class="ticket-card-pricing">
+							<p class="ticket-card-category">Delegate</p>
+							<div class="ticket-price-row ticket-price-total">
+								<span>Price <em>(inclusive of GST)</em></span>
+								<strong>₹4,999/-</strong>
+							</div>
+							<p class="ticket-breakdown-note">Conference ticket ₹4,999/- inclusive of GST. Youth Conference and Pre-conference can be added during registration.</p>
+						</div>
+						<a class="ticket-register-btn" href="action-360-register.html">Register Now</a>
+					</article>
+				</div>
+			</div>
+		</section>
+
+		<section id="schedule" class="section-stub" aria-label="Schedule">
+			<div class="section-stub-inner"><h2>Schedule</h2><p>Content coming soon.</p></div>
+		</section>
+		<section id="gallery" class="section-stub section-stub-dark" aria-label="Gallery">
+			<div class="section-stub-inner"><h2>Gallery</h2><p>Content coming soon.</p></div>
+		</section>
+		<footer class="site-footer" id="contact" aria-label="Site footer">
+			<div class="site-footer-inner">
+				<div class="footer-grid">
+					<div class="footer-brand">
+						<p class="footer-brand-title">Action 360 Conference</p>
+						<p class="footer-brand-copy">A gathering of Rotary leaders and change-makers — hosted with JOD Events.</p>
+					</div>
+
+					<div class="footer-links">
+						<p class="footer-heading">Quick Links</p>
+						<nav aria-label="Footer quick links">
+							<a href="#home">Home</a>
+							<a href="#about">About</a>
+							<a href="#venue">Venue</a>
+							<a href="action-360-register.html">Registration</a>
+							<a href="#schedule">Schedule</a>
+							<a href="#gallery">Gallery</a>
+						</nav>
+					</div>
+
+					<div class="footer-contact">
+						<p class="footer-heading">Contact</p>
+						<a class="footer-contact-item" href="tel:+919150904455">
+							<span class="footer-contact-label">Phone</span>
+							<span>9150904455</span>
+						</a>
+						<a class="footer-contact-item" href="mailto:contact@jodevents.com">
+							<span class="footer-contact-label">Email</span>
+							<span>contact@jodevents.com</span>
+						</a>
+					</div>
+				</div>
+
+				<div class="footer-bottom">
+					<img class="footer-logo" src="images/jod-logo-dark.webp" alt="JOD Events" width="140" height="48" />
+					<p class="footer-copy">© <span id="footerYear">2026</span> JOD Events. All rights reserved.</p>
+				</div>
+			</div>
+		</footer>
+	</main>
+
+	<script src="js/action-360-conference.js?v=26"></script>
+</body>
+</html>
