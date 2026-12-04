@@ -2086,8 +2086,12 @@ async function initOrganizerDashboard() {
 			}
 			try { sessionStorage.setItem(KEY, open ? "1" : "0"); } catch (_) {}
 		}
-		let initial = false;
-		try { initial = sessionStorage.getItem(KEY) === "1"; } catch (_) {}
+		let initial = true;
+		try {
+			const stored = sessionStorage.getItem(KEY);
+			if (stored === "0") initial = false;
+			else if (stored === "1") initial = true;
+		} catch (_) {}
 		setOpen(initial);
 		if (toggle) {
 			toggle.addEventListener("click", () => {

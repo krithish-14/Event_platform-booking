@@ -7965,132 +7965,215 @@ html[data-theme="dark"] .host-support-cat.is-on { background: #FF7508; border-co
 /* ---- Admin embed: right-side host toolkit ---- */
 html.admin-embed,
 html.admin-embed body.dashboard-body {
-	height: 100%;
-	overflow: hidden;
+	height: 100% !important;
+	width: 100% !important;
+	overflow: hidden !important;
+	margin: 0 !important;
 }
 html.admin-embed body.dashboard-body {
-	display: flex;
-	flex-direction: column;
-	min-height: 100%;
-	background: #f8fafc;
+	display: flex !important;
+	flex-direction: column !important;
+	min-height: 100% !important;
+	background: #f8fafc !important;
 }
 html.admin-embed .dash-topbar {
 	display: none !important;
 }
 html.admin-embed .dash-shell {
-	grid-template-columns: minmax(0, 1fr) 0px !important;
+	display: block !important;
+	grid-template-columns: none !important;
+	grid-template-rows: none !important;
+	width: 100% !important;
+	max-width: 100% !important;
 	height: 100vh !important;
 	height: 100dvh !important;
 	max-height: 100vh !important;
 	max-height: 100dvh !important;
-	position: relative;
+	overflow: hidden !important;
+	position: relative !important;
+	flex: 1 1 auto !important;
 }
 html.admin-embed .dash-content {
-	grid-column: 1 !important;
-	padding-right: 28px;
+	display: block !important;
+	width: 100% !important;
+	max-width: 100% !important;
+	height: 100% !important;
+	min-height: 0 !important;
+	overflow: auto !important;
+	padding: 1rem 2.5rem 1.5rem 1rem !important;
+	box-sizing: border-box !important;
+	grid-column: auto !important;
+	grid-row: auto !important;
+	transition: padding-right 0.28s cubic-bezier(0.16, 1, 0.3, 1);
 }
+html.admin-embed body.host-toolkit-open .dash-content {
+	padding-right: 300px !important;
+}
+
+/* Host nav = fixed right drawer only (never the 78px left rail) */
+html.admin-embed aside.dash-sidebar,
 html.admin-embed .dash-sidebar {
 	position: fixed !important;
 	top: 0 !important;
-	right: 0 !important;
+	right: -300px !important;
 	left: auto !important;
 	bottom: 0 !important;
-	width: 260px !important;
-	min-width: 260px !important;
-	max-width: 260px !important;
+	width: 280px !important;
+	min-width: 280px !important;
+	max-width: 280px !important;
 	height: 100% !important;
-	border-right: 0 !important;
-	border-left: 1px solid var(--dash-border);
-	box-shadow: -12px 0 28px rgba(15, 23, 42, 0.12);
-	transform: translateX(100%);
-	transition: transform 0.28s cubic-bezier(0.16, 1, 0.3, 1);
-	z-index: 80 !important;
-	grid-column: auto !important;
-	padding: 0.7rem 0.35rem 0.7rem;
-	background: #fff;
+	margin: 0 !important;
+	padding: 0.85rem 0.55rem 1rem !important;
+	border: 0 !important;
+	border-left: 1px solid #e2e8f0 !important;
+	border-radius: 0 !important;
+	background: #ffffff !important;
+	box-shadow: -16px 0 36px rgba(15, 23, 42, 0.14) !important;
+	transform: none !important;
+	transition: right 0.28s cubic-bezier(0.16, 1, 0.3, 1) !important;
+	z-index: 120 !important;
+	grid-column: unset !important;
+	grid-row: unset !important;
+	align-self: auto !important;
+	overflow-x: hidden !important;
+	overflow-y: auto !important;
+	display: flex !important;
+	flex-direction: column !important;
+	visibility: visible !important;
+	opacity: 1 !important;
+	pointer-events: auto !important;
 }
+html.admin-embed body.host-toolkit-open aside.dash-sidebar,
 html.admin-embed body.host-toolkit-open .dash-sidebar {
-	transform: translateX(0);
+	right: 0 !important;
 }
-html.admin-embed body.host-toolkit-open .dash-shell {
-	grid-template-columns: minmax(0, 1fr) 0px !important;
+
+html.admin-embed .dash-sidebar .sidebar-menu-top,
+html.admin-embed .dash-sidebar .sidebar-menu-bottom {
+	display: flex !important;
+	flex-direction: column !important;
+	align-items: stretch !important;
+	width: 100% !important;
+	gap: 0.2rem !important;
 }
-html.admin-embed body.host-toolkit-open .dash-content {
-	padding-right: 268px;
+html.admin-embed .dash-sidebar .sidebar-menu-bottom {
+	margin-top: auto !important;
+	padding-top: 0.65rem !important;
+	border-top: 1px solid #e2e8f0 !important;
 }
-html.admin-embed .dash-sidebar .sidebar-item {
+
+html.admin-embed .dash-sidebar .sidebar-item,
+html.admin-embed aside.dash-sidebar .sidebar-item {
+	display: flex !important;
 	flex-direction: row !important;
+	flex: 0 0 auto !important;
 	justify-content: flex-start !important;
 	align-items: center !important;
-	gap: 0.7rem !important;
-	flex: 0 0 auto !important;
-	min-height: 44px !important;
-	padding: 0.55rem 0.85rem !important;
-	border-left: 0 !important;
-	border-right: 3px solid transparent;
-	font-size: 0.82rem !important;
-	width: 100%;
+	gap: 0.75rem !important;
+	width: 100% !important;
+	min-width: 0 !important;
+	min-height: 46px !important;
+	height: auto !important;
+	max-height: none !important;
+	padding: 0.65rem 0.9rem !important;
+	margin: 0 !important;
+	box-sizing: border-box !important;
+	border: 0 !important;
+	border-left: 3px solid transparent !important;
+	border-radius: 10px !important;
+	color: #334155 !important;
+	font-size: 0.9rem !important;
+	font-weight: 650 !important;
+	line-height: 1.2 !important;
+	text-align: left !important;
+	white-space: nowrap !important;
+	overflow: visible !important;
+	text-overflow: clip !important;
+}
+html.admin-embed .dash-sidebar .sidebar-item span {
+	display: inline !important;
+	overflow: visible !important;
+	white-space: nowrap !important;
+	width: auto !important;
+	max-width: none !important;
 }
 html.admin-embed .dash-sidebar .sidebar-item svg {
-	width: 18px;
-	height: 18px;
-	flex: 0 0 auto;
+	width: 18px !important;
+	height: 18px !important;
+	min-width: 18px !important;
+	flex: 0 0 18px !important;
 }
 html.admin-embed .dash-sidebar .sidebar-item.active,
-html.admin-embed .dash-sidebar .sidebar-item[aria-selected="true"] {
-	border-right-color: #2563eb;
-	background: #eff6ff;
-	color: #1d4ed8;
-}
-html.admin-embed .host-toolkit-toggle {
-	display: inline-flex !important;
-	position: fixed;
-	top: 50%;
-	right: 0;
-	transform: translateY(-50%);
-	z-index: 90;
-	width: 28px;
-	height: 72px;
-	padding: 0;
-	border: 1px solid #dbe3f0;
-	border-right: 0;
-	border-radius: 10px 0 0 10px;
-	background: #0f172a;
-	color: #fff;
-	align-items: center;
-	justify-content: center;
-	cursor: pointer;
-	box-shadow: -4px 0 16px rgba(15, 23, 42, 0.18);
-	transition: right 0.28s cubic-bezier(0.16, 1, 0.3, 1), background 0.2s ease;
-}
-html.admin-embed body.host-toolkit-open .host-toolkit-toggle {
-	right: 260px;
-	background: #1e293b;
-}
-html.admin-embed .host-toolkit-toggle:hover {
-	background: #2563eb;
-}
-html.admin-embed .host-toolkit-toggle-icon {
-	display: grid;
-	place-items: center;
-}
-html.admin-embed .host-toolkit-toggle-icon svg {
-	width: 16px;
-	height: 16px;
-	display: none;
-}
-html.admin-embed .host-toolkit-toggle .host-toolkit-chevron-open {
-	display: block;
-}
-html.admin-embed body.host-toolkit-open .host-toolkit-toggle .host-toolkit-chevron-open {
-	display: none;
-}
-html.admin-embed body.host-toolkit-open .host-toolkit-toggle .host-toolkit-chevron-close {
-	display: block;
-}
-html.admin-embed .sidebar-menu-top {
-	gap: 0.15rem;
+html.admin-embed .dash-sidebar .sidebar-item[aria-selected="true"],
+html.admin-embed .dash-sidebar .sidebar-item:hover {
+	background: #eff6ff !important;
+	color: #1d4ed8 !important;
+	border-left-color: #2563eb !important;
 }
 html.admin-embed .sidebar-checkin-badge {
-	margin-left: auto;
+	margin-left: auto !important;
+	flex: 0 0 auto !important;
+}
+
+html.admin-embed .host-toolkit-toggle {
+	display: inline-flex !important;
+	position: fixed !important;
+	top: 50% !important;
+	right: 0 !important;
+	left: auto !important;
+	transform: translateY(-50%) !important;
+	z-index: 130 !important;
+	width: 30px !important;
+	height: 84px !important;
+	padding: 0 !important;
+	border: 1px solid #dbe3f0 !important;
+	border-right: 0 !important;
+	border-radius: 12px 0 0 12px !important;
+	background: #0f172a !important;
+	color: #fff !important;
+	align-items: center !important;
+	justify-content: center !important;
+	cursor: pointer !important;
+	box-shadow: -4px 0 18px rgba(15, 23, 42, 0.2) !important;
+	transition: right 0.28s cubic-bezier(0.16, 1, 0.3, 1), background 0.2s ease !important;
+}
+html.admin-embed body.host-toolkit-open .host-toolkit-toggle {
+	right: 280px !important;
+	background: #1e293b !important;
+}
+html.admin-embed .host-toolkit-toggle:hover {
+	background: #2563eb !important;
+}
+html.admin-embed .host-toolkit-toggle-icon {
+	display: grid !important;
+	place-items: center !important;
+}
+html.admin-embed .host-toolkit-toggle-icon svg {
+	width: 16px !important;
+	height: 16px !important;
+	display: none !important;
+}
+html.admin-embed .host-toolkit-toggle .host-toolkit-chevron-open {
+	display: block !important;
+}
+html.admin-embed body.host-toolkit-open .host-toolkit-toggle .host-toolkit-chevron-open {
+	display: none !important;
+}
+html.admin-embed body.host-toolkit-open .host-toolkit-toggle .host-toolkit-chevron-close {
+	display: block !important;
+}
+
+@media (max-width: 900px) {
+	html.admin-embed body.host-toolkit-open .dash-content {
+		padding-right: 1rem !important;
+	}
+	html.admin-embed aside.dash-sidebar,
+	html.admin-embed .dash-sidebar {
+		width: min(86vw, 300px) !important;
+		min-width: 0 !important;
+		max-width: min(86vw, 300px) !important;
+	}
+	html.admin-embed body.host-toolkit-open .host-toolkit-toggle {
+		right: min(86vw, 300px) !important;
+	}
 }

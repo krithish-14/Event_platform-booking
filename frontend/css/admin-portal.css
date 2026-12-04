@@ -1496,8 +1496,8 @@ html[data-theme="dark"] .admin-notify-empty {
 	flex-direction: column;
 	flex: 1;
 	min-height: 0;
-	margin: -1.35rem -1.4rem -2.5rem;
-	height: calc(100% + 3.85rem);
+	margin: 0;
+	height: 100%;
 }
 .admin-hosting-active .admin-main {
 	display: flex;
@@ -1505,14 +1505,17 @@ html[data-theme="dark"] .admin-notify-empty {
 	overflow: hidden;
 	padding: 0;
 }
-.admin-hosting-active .admin-page-head[hidden] {
+.admin-hosting-active .admin-page-head[hidden],
+.admin-hosting-active .admin-toolbar[hidden] {
 	display: none !important;
 }
 .admin-hosting-frame-wrap {
-	flex: 1;
+	flex: 1 1 auto;
 	min-height: 0;
 	height: 100%;
+	width: 100%;
 	background: #f8fafc;
+	overflow: hidden;
 }
 .admin-hosting-frame-wrap iframe {
 	display: block;
