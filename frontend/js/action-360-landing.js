@@ -97,12 +97,18 @@
 		}
 
 		var aboutSlides = (content.about && content.about.slides) || [];
+		if (aboutSlides[0] && /February/i.test(String(aboutSlides[0].meta || ""))) {
+			aboutSlides = [];
+		}
 		document.querySelectorAll(".about-slide").forEach(function (slide, index) {
 			var item = aboutSlides[index];
 			if (!item) return;
 			setText(slide.querySelector("h2"), item.title);
 			setText(slide.querySelector(".about-meta"), item.meta);
-			setText(slide.querySelector(".about-desc"), item.desc);
+			var descEl = slide.querySelector(".about-desc");
+			if (descEl && item.desc != null) {
+				descEl.innerHTML = escapeHtml(item.desc).replace(/\n/g, "<br>");
+			}
 			setText(slide.querySelector(".about-visual-label"), item.label || item.title);
 			var cta = slide.querySelector(".about-cta");
 			if (cta && item.cta) {
@@ -123,6 +129,10 @@
 		global.__a360VenueCopy = venueSlides.map(function (item) {
 			return { title: item.title || "", lead: item.lead || "" };
 		});
+		if (global.__a360VenueCopy[0]) {
+			setText(document.getElementById("venueTitle"), global.__a360VenueCopy[0].title);
+			setText(document.getElementById("venueLead"), global.__a360VenueCopy[0].lead);
+		}
 
 		var reg = content.registration || {};
 		setText(document.querySelector(".registration-details-eyebrow"), reg.eyebrow);

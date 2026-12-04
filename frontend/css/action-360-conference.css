@@ -524,7 +524,7 @@ button, a { -webkit-tap-highlight-color: transparent; }
 }
 .about-desc {
 	margin: 0 0 28px;
-	max-width: 38ch;
+	max-width: 46ch;
 	color: #3d4a6b;
 	font-size: 15px;
 	line-height: 1.65;
@@ -1963,6 +1963,21 @@ button, a { -webkit-tap-highlight-color: transparent; }
 	object-fit: cover;
 	border-radius: 12px;
 	display: block;
+}
+
+html.a360-preview-frame body::before {
+	content: "Preview — edits are not live until you publish";
+	position: sticky;
+	top: 0;
+	z-index: 4000;
+	display: block;
+	padding: 0.4rem 0.8rem;
+	background: #0a1e49;
+	color: #e8d5a8;
+	font-size: 0.78rem;
+	font-weight: 700;
+	letter-spacing: 0.03em;
+	text-align: center;
 }
 
 @media (max-width: 900px) {

@@ -67,35 +67,35 @@ DEFAULT_CONTENT: Dict[str, Any] = {
         "slides": [
             {
                 "title": "Action 360 Conference",
-                "meta": "12 · 13 · 14 February",
-                "desc": "A three-day gathering of Rotary leaders and change-makers — keynotes, breakouts, and conversations that shape the year ahead.",
+                "meta": "6 & 7 March 2027",
+                "desc": "A two-day Rotary District Conference featuring inspiring leaders, business insights, skill workshops, panel discussions, and entertainment. A gathering of diverse perspectives and experiences, bringing people together for new connections and fresh ideas.",
                 "label": "Global Networking",
-                "cta": "Programme schedule",
-                "cta_href": "#schedule",
+                "cta": "Register now",
+                "cta_href": "action-360-register.html",
             },
             {
-                "title": "Leadership Learning",
-                "meta": "Insights · Ideas · Impact",
-                "desc": "Gain fresh perspectives from experienced leaders. Workshops and panels built to sharpen how you lead clubs, projects, and communities.",
-                "label": "Leadership Learning",
-                "cta": "View sessions",
-                "cta_href": "#schedule",
+                "title": "Youth Conference",
+                "meta": "6th March 2027 | 9:00 AM – 5:00 PM",
+                "desc": "A day for young minds to learn, share ideas, build connections, and gain new perspectives through engaging sessions and shared experiences.\n\nRegistration Fee: ₹1,999 (Lunch Included)",
+                "label": "Youth Conference",
+                "cta": "Register now",
+                "cta_href": "action-360-register.html",
             },
             {
-                "title": "Collaborative Action",
-                "meta": "Ideas into Motion",
-                "desc": "Turn shared ideas into lasting service. Connect with partners, plan projects, and leave with clear next steps for your district.",
-                "label": "Collaborative Action",
-                "cta": "Explore venue",
-                "cta_href": "#venue",
+                "title": "Pre-Conference Evening",
+                "meta": "6th March 2027 | Evening",
+                "desc": "An evening to connect, unwind, and kick off the Action 360 Conference with fellow Rotarians and participants.\n\nRegistration Fee: ₹1,499",
+                "label": "Pre-Conference Evening",
+                "cta": "Register now",
+                "cta_href": "action-360-register.html",
             },
             {
-                "title": "A Goa Experience",
-                "meta": "Goa, India",
-                "desc": "Sun, culture, and fellowship. Experience Goa's hospitality while celebrating Rotary's spirit of service by the coast.",
-                "label": "A Goa Experience",
-                "cta": "Plan your visit",
-                "cta_href": "#contact",
+                "title": "Action 360 Conference",
+                "meta": "7th March 2027 | Full Day",
+                "desc": "A day of inspiring sessions, fresh perspectives, and meaningful connections with Rotary members, business leaders, and professionals.\n\nRegistration Fee: ₹4,999",
+                "label": "Conference Day",
+                "cta": "Register now",
+                "cta_href": "action-360-register.html",
             },
         ]
     },
@@ -258,6 +258,17 @@ def _clean_str_list(value: Any, limit: int = MAX_LIST, item_limit: int = 200) ->
     return out
 
 
+def _is_legacy_about(slides: Any) -> bool:
+    if not isinstance(slides, list) or not slides:
+        return True
+    first = slides[0] if isinstance(slides[0], dict) else {}
+    meta = str(first.get("meta") or "")
+    if "February" in meta:
+        return True
+    titles = [str((row or {}).get("title") or "") for row in slides if isinstance(row, dict)]
+    return "Leadership Learning" in titles or "A Goa Experience" in titles
+
+
 def _sanitize_content(raw: Any) -> Dict[str, Any]:
     src = raw if isinstance(raw, dict) else {}
     base = copy.deepcopy(DEFAULT_CONTENT)
@@ -305,6 +316,8 @@ def _sanitize_content(raw: Any) -> Dict[str, Any]:
             )
         if slides:
             base["about"]["slides"] = slides
+    if _is_legacy_about(base["about"]["slides"]):
+        base["about"]["slides"] = copy.deepcopy(DEFAULT_CONTENT["about"]["slides"])
 
     venue = src.get("venue") if isinstance(src.get("venue"), dict) else {}
     if venue.get("eyebrow") is not None:
