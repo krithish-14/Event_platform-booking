@@ -2072,55 +2072,30 @@ async function initOrganizerDashboard() {
 		} catch (_) {}
 	}
 
-	/* Right-side host toolkit (admin embed only) */
+	/* Bottom host toolkit (admin embed only) — always visible, no right drawer */
 	(function initHostToolkit() {
 		if (!isAdminEmbed) return;
 		const toggle = document.getElementById("hostToolkitToggle");
 		const sidebar = document.getElementById("dashSidebar") || document.querySelector(".dash-sidebar");
-		const KEY = "jod_admin_host_toolkit_open";
 
-		/* Keep toolkit on document.body so transforms cannot trap position:fixed */
 		try {
 			if (sidebar && sidebar.parentElement !== document.body) {
 				document.body.appendChild(sidebar);
 			}
-			if (toggle && toggle.parentElement !== document.body) {
-				document.body.appendChild(toggle);
-			}
 		} catch (_) {}
 
-		if (toggle) toggle.hidden = false;
-		function setOpen(open) {
-			document.body.classList.toggle("host-toolkit-open", open);
-			document.documentElement.classList.toggle("host-toolkit-open", open);
-			if (sidebar) {
-				sidebar.classList.toggle("is-toolkit-open", open);
-				sidebar.setAttribute("aria-hidden", open ? "false" : "true");
-			}
-			if (toggle) {
-				toggle.setAttribute("aria-expanded", open ? "true" : "false");
-				toggle.setAttribute("aria-label", open ? "Close host toolkit" : "Open host toolkit");
-			}
-			try { sessionStorage.setItem(KEY, open ? "1" : "0"); } catch (_) {}
+		document.body.classList.remove("host-toolkit-open");
+		document.documentElement.classList.remove("host-toolkit-open");
+		if (sidebar) {
+			sidebar.classList.add("is-toolkit-open");
+			sidebar.setAttribute("aria-hidden", "false");
+			sidebar.setAttribute("aria-orientation", "horizontal");
 		}
-		/* Default closed so Overview / pricing never start crushed under the drawer */
-		let initial = false;
-		try {
-			const stored = sessionStorage.getItem(KEY);
-			if (stored === "1") initial = true;
-			else if (stored === "0") initial = false;
-		} catch (_) {}
-		setOpen(initial);
 		if (toggle) {
-			toggle.addEventListener("click", () => {
-				setOpen(!document.body.classList.contains("host-toolkit-open"));
-			});
+			toggle.hidden = true;
+			toggle.setAttribute("aria-hidden", "true");
 		}
-		document.querySelectorAll(".dash-sidebar .sidebar-item[data-tab]").forEach((item) => {
-			item.addEventListener("click", () => {
-				if (window.matchMedia("(max-width: 900px)").matches) setOpen(false);
-			});
-		});
+		try { sessionStorage.removeItem("jod_admin_host_toolkit_open"); } catch (_) {}
 	})();
 
 	// \u2500\u2500 Organizer Verification State Management \u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500

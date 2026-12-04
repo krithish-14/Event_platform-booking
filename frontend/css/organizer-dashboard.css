@@ -7962,7 +7962,7 @@ html[data-theme="dark"] .host-support-cat.is-on { background: #FF7508; border-co
 	height: 0;
 }
 
-/* ---- Admin embed: right-side host toolkit ---- */
+/* ---- Admin embed: bottom host toolkit ---- */
 html.admin-embed,
 html.admin-embed body.dashboard-body {
 	height: 100% !important;
@@ -8002,14 +8002,10 @@ html.admin-embed .dash-content {
 	height: 100% !important;
 	min-height: 0 !important;
 	overflow: auto !important;
-	padding: 1rem 2.5rem 1.5rem 1rem !important;
+	padding: 1rem 1.25rem 5.75rem 1rem !important;
 	box-sizing: border-box !important;
 	grid-column: 1 / -1 !important;
 	grid-row: 1 / -1 !important;
-	transition: padding-right 0.28s cubic-bezier(0.16, 1, 0.3, 1);
-}
-html.admin-embed body.host-toolkit-open .dash-content {
-	padding-right: 300px !important;
 }
 html.admin-embed .host-home,
 html.admin-embed .host-pricing,
@@ -8022,104 +8018,113 @@ html.admin-embed .host-pricing {
 	grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr) !important;
 }
 
-/* Host nav = fixed right drawer on body (never left rail over main content) */
+/* Host nav = fixed bottom bar (always visible, no right drawer) */
 html.admin-embed body > aside.dash-sidebar,
 html.admin-embed body > .dash-sidebar,
 html.admin-embed aside.dash-sidebar,
 html.admin-embed .dash-sidebar {
 	position: fixed !important;
-	top: 0 !important;
+	left: 0 !important;
 	right: 0 !important;
-	left: auto !important;
 	bottom: 0 !important;
-	width: 280px !important;
-	min-width: 280px !important;
-	max-width: 280px !important;
-	height: 100% !important;
+	top: auto !important;
+	width: 100% !important;
+	min-width: 0 !important;
+	max-width: none !important;
+	height: auto !important;
+	min-height: 64px !important;
+	max-height: none !important;
 	margin: 0 !important;
-	padding: 0.85rem 0.55rem 1rem !important;
+	padding: 0.35rem 0.55rem calc(0.35rem + env(safe-area-inset-bottom, 0px)) !important;
 	border: 0 !important;
-	border-left: 1px solid #e2e8f0 !important;
-	border-right: 0 !important;
+	border-top: 1px solid #e2e8f0 !important;
 	border-radius: 0 !important;
 	background: #ffffff !important;
-	box-shadow: -16px 0 36px rgba(15, 23, 42, 0.14) !important;
+	box-shadow: 0 -10px 28px rgba(15, 23, 42, 0.1) !important;
 	transform: none !important;
 	transition: none !important;
 	z-index: 2147483000 !important;
 	grid-column: unset !important;
 	grid-row: unset !important;
 	align-self: auto !important;
-	overflow-x: hidden !important;
-	overflow-y: auto !important;
-	flex-direction: column !important;
-	/* Fully removed when closed — avoids empty 78px track + ghost scrollbars */
-	display: none !important;
-	visibility: hidden !important;
-	opacity: 0 !important;
-	pointer-events: none !important;
-}
-html.admin-embed body.host-toolkit-open > aside.dash-sidebar,
-html.admin-embed body.host-toolkit-open > .dash-sidebar,
-html.admin-embed body.host-toolkit-open aside.dash-sidebar,
-html.admin-embed body.host-toolkit-open .dash-sidebar,
-html.admin-embed aside.dash-sidebar.is-toolkit-open,
-html.admin-embed .dash-sidebar.is-toolkit-open {
+	overflow: visible !important;
 	display: flex !important;
+	flex-direction: row !important;
+	align-items: stretch !important;
+	justify-content: flex-start !important;
+	gap: 0 !important;
 	visibility: visible !important;
 	opacity: 1 !important;
 	pointer-events: auto !important;
-	transform: none !important;
 }
 
 html.admin-embed .dash-sidebar .sidebar-menu-top,
 html.admin-embed .dash-sidebar .sidebar-menu-bottom {
 	display: flex !important;
-	flex-direction: column !important;
+	flex-direction: row !important;
 	align-items: stretch !important;
-	width: 100% !important;
-	gap: 0.2rem !important;
+	flex: 0 0 auto !important;
+	width: auto !important;
+	min-width: 0 !important;
+	margin: 0 !important;
+	padding: 0 !important;
+	gap: 0.15rem !important;
+	border: 0 !important;
+	overflow: visible !important;
+	background: transparent !important;
+}
+html.admin-embed .dash-sidebar .sidebar-menu-top {
+	flex: 1 1 auto !important;
+	overflow-x: auto !important;
+	overflow-y: hidden !important;
+	-webkit-overflow-scrolling: touch;
+	scrollbar-width: thin;
 }
 html.admin-embed .dash-sidebar .sidebar-menu-bottom {
-	margin-top: auto !important;
-	padding-top: 0.65rem !important;
-	border-top: 1px solid #e2e8f0 !important;
+	flex: 0 0 auto !important;
+	margin-left: 0.25rem !important;
+	padding-left: 0.35rem !important;
+	border-left: 1px solid #e2e8f0 !important;
 }
 
 html.admin-embed .dash-sidebar .sidebar-item,
 html.admin-embed aside.dash-sidebar .sidebar-item {
 	display: flex !important;
-	flex-direction: row !important;
+	flex-direction: column !important;
 	flex: 0 0 auto !important;
-	justify-content: flex-start !important;
+	justify-content: center !important;
 	align-items: center !important;
-	gap: 0.75rem !important;
-	width: 100% !important;
-	min-width: 0 !important;
-	min-height: 46px !important;
+	gap: 0.2rem !important;
+	position: relative !important;
+	width: auto !important;
+	min-width: 4.5rem !important;
+	max-width: 6.5rem !important;
+	min-height: 52px !important;
 	height: auto !important;
 	max-height: none !important;
-	padding: 0.65rem 0.9rem !important;
+	padding: 0.4rem 0.55rem !important;
 	margin: 0 !important;
 	box-sizing: border-box !important;
 	border: 0 !important;
-	border-left: 3px solid transparent !important;
+	border-left: 0 !important;
+	border-bottom: 3px solid transparent !important;
 	border-radius: 10px !important;
-	color: #334155 !important;
-	font-size: 0.9rem !important;
+	color: #475569 !important;
+	font-size: 0.68rem !important;
 	font-weight: 650 !important;
-	line-height: 1.2 !important;
-	text-align: left !important;
+	line-height: 1.15 !important;
+	text-align: center !important;
 	white-space: nowrap !important;
-	overflow: visible !important;
-	text-overflow: clip !important;
+	overflow: hidden !important;
+	text-overflow: ellipsis !important;
 }
 html.admin-embed .dash-sidebar .sidebar-item span {
-	display: inline !important;
-	overflow: visible !important;
+	display: block !important;
+	overflow: hidden !important;
 	white-space: nowrap !important;
-	width: auto !important;
-	max-width: none !important;
+	text-overflow: ellipsis !important;
+	width: 100% !important;
+	max-width: 100% !important;
 }
 html.admin-embed .dash-sidebar .sidebar-item svg {
 	width: 18px !important;
@@ -8132,60 +8137,21 @@ html.admin-embed .dash-sidebar .sidebar-item[aria-selected="true"],
 html.admin-embed .dash-sidebar .sidebar-item:hover {
 	background: #eff6ff !important;
 	color: #1d4ed8 !important;
-	border-left-color: #2563eb !important;
+	border-left-color: transparent !important;
+	border-bottom-color: #2563eb !important;
 }
 html.admin-embed .sidebar-checkin-badge {
-	margin-left: auto !important;
+	position: absolute !important;
+	top: 4px !important;
+	right: 8px !important;
+	margin-left: 0 !important;
 	flex: 0 0 auto !important;
 }
 
+/* Right-edge toggle removed — bottom bar is always available */
 html.admin-embed body > .host-toolkit-toggle,
 html.admin-embed .host-toolkit-toggle {
-	display: inline-flex !important;
-	position: fixed !important;
-	top: 50% !important;
-	right: 0 !important;
-	left: auto !important;
-	transform: translateY(-50%) !important;
-	z-index: 2147483001 !important;
-	width: 30px !important;
-	height: 84px !important;
-	padding: 0 !important;
-	border: 1px solid #dbe3f0 !important;
-	border-right: 0 !important;
-	border-radius: 12px 0 0 12px !important;
-	background: #0f172a !important;
-	color: #fff !important;
-	align-items: center !important;
-	justify-content: center !important;
-	cursor: pointer !important;
-	box-shadow: -4px 0 18px rgba(15, 23, 42, 0.2) !important;
-	transition: right 0.28s cubic-bezier(0.16, 1, 0.3, 1), background 0.2s ease !important;
-}
-html.admin-embed body.host-toolkit-open .host-toolkit-toggle {
-	right: 280px !important;
-	background: #1e293b !important;
-}
-html.admin-embed .host-toolkit-toggle:hover {
-	background: #2563eb !important;
-}
-html.admin-embed .host-toolkit-toggle-icon {
-	display: grid !important;
-	place-items: center !important;
-}
-html.admin-embed .host-toolkit-toggle-icon svg {
-	width: 16px !important;
-	height: 16px !important;
 	display: none !important;
-}
-html.admin-embed .host-toolkit-toggle .host-toolkit-chevron-open {
-	display: block !important;
-}
-html.admin-embed body.host-toolkit-open .host-toolkit-toggle .host-toolkit-chevron-open {
-	display: none !important;
-}
-html.admin-embed body.host-toolkit-open .host-toolkit-toggle .host-toolkit-chevron-close {
-	display: block !important;
 }
 
 @media (max-width: 900px) {
@@ -8197,20 +8163,13 @@ html.admin-embed body.host-toolkit-open .host-toolkit-toggle .host-toolkit-chevr
 	html.admin-embed .dash-content {
 		grid-column: 1 / -1 !important;
 		width: 100% !important;
+		padding: 0.85rem 0.85rem 5.5rem !important;
 	}
 	html.admin-embed .host-pricing {
 		grid-template-columns: 1fr !important;
 	}
-	html.admin-embed body.host-toolkit-open .dash-content {
-		padding-right: 1rem !important;
-	}
-	html.admin-embed aside.dash-sidebar,
-	html.admin-embed .dash-sidebar {
-		width: min(86vw, 300px) !important;
-		min-width: 0 !important;
-		max-width: min(86vw, 300px) !important;
-	}
-	html.admin-embed body.host-toolkit-open .host-toolkit-toggle {
-		right: min(86vw, 300px) !important;
+	html.admin-embed .dash-sidebar .sidebar-item {
+		min-width: 4.1rem !important;
+		font-size: 0.62rem !important;
 	}
 }
