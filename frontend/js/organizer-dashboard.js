@@ -2079,7 +2079,7 @@ async function initOrganizerDashboard() {
 		const sidebar = document.getElementById("dashSidebar") || document.querySelector(".dash-sidebar");
 		const KEY = "jod_admin_host_toolkit_open";
 
-		/* Re-parent outside dash-shell so ticket-studio transforms cannot trap position:fixed */
+		/* Keep toolkit on document.body so transforms cannot trap position:fixed */
 		try {
 			if (sidebar && sidebar.parentElement !== document.body) {
 				document.body.appendChild(sidebar);
@@ -2103,11 +2103,12 @@ async function initOrganizerDashboard() {
 			}
 			try { sessionStorage.setItem(KEY, open ? "1" : "0"); } catch (_) {}
 		}
-		let initial = true;
+		/* Default closed so Overview / pricing never start crushed under the drawer */
+		let initial = false;
 		try {
 			const stored = sessionStorage.getItem(KEY);
-			if (stored === "0") initial = false;
-			else if (stored === "1") initial = true;
+			if (stored === "1") initial = true;
+			else if (stored === "0") initial = false;
 		} catch (_) {}
 		setOpen(initial);
 		if (toggle) {

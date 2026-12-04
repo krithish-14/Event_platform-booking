@@ -7979,10 +7979,11 @@ html.admin-embed body.dashboard-body {
 html.admin-embed .dash-topbar {
 	display: none !important;
 }
+/* Single full-width track so content never collapses into the old 78px rail */
 html.admin-embed .dash-shell {
-	display: block !important;
-	grid-template-columns: none !important;
-	grid-template-rows: none !important;
+	display: grid !important;
+	grid-template-columns: minmax(0, 1fr) !important;
+	grid-template-rows: minmax(0, 1fr) !important;
 	width: 100% !important;
 	max-width: 100% !important;
 	height: 100vh !important;
@@ -7997,20 +7998,31 @@ html.admin-embed .dash-content {
 	display: block !important;
 	width: 100% !important;
 	max-width: 100% !important;
+	min-width: 0 !important;
 	height: 100% !important;
 	min-height: 0 !important;
 	overflow: auto !important;
 	padding: 1rem 2.5rem 1.5rem 1rem !important;
 	box-sizing: border-box !important;
-	grid-column: auto !important;
-	grid-row: auto !important;
+	grid-column: 1 / -1 !important;
+	grid-row: 1 / -1 !important;
 	transition: padding-right 0.28s cubic-bezier(0.16, 1, 0.3, 1);
 }
 html.admin-embed body.host-toolkit-open .dash-content {
 	padding-right: 300px !important;
 }
+html.admin-embed .host-home,
+html.admin-embed .host-pricing,
+html.admin-embed .host-plan {
+	max-width: 100% !important;
+	min-width: 0 !important;
+	box-sizing: border-box !important;
+}
+html.admin-embed .host-pricing {
+	grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr) !important;
+}
 
-/* Host nav = fixed right drawer on body (never left rail over ticket canvas) */
+/* Host nav = fixed right drawer on body (never left rail over main content) */
 html.admin-embed body > aside.dash-sidebar,
 html.admin-embed body > .dash-sidebar,
 html.admin-embed aside.dash-sidebar,
@@ -8028,19 +8040,21 @@ html.admin-embed .dash-sidebar {
 	padding: 0.85rem 0.55rem 1rem !important;
 	border: 0 !important;
 	border-left: 1px solid #e2e8f0 !important;
+	border-right: 0 !important;
 	border-radius: 0 !important;
 	background: #ffffff !important;
 	box-shadow: -16px 0 36px rgba(15, 23, 42, 0.14) !important;
-	transform: translateX(100%) !important;
-	transition: transform 0.28s cubic-bezier(0.16, 1, 0.3, 1) !important;
+	transform: none !important;
+	transition: none !important;
 	z-index: 2147483000 !important;
 	grid-column: unset !important;
 	grid-row: unset !important;
 	align-self: auto !important;
 	overflow-x: hidden !important;
 	overflow-y: auto !important;
-	display: flex !important;
 	flex-direction: column !important;
+	/* Fully removed when closed — avoids empty 78px track + ghost scrollbars */
+	display: none !important;
 	visibility: hidden !important;
 	opacity: 0 !important;
 	pointer-events: none !important;
@@ -8051,10 +8065,11 @@ html.admin-embed body.host-toolkit-open aside.dash-sidebar,
 html.admin-embed body.host-toolkit-open .dash-sidebar,
 html.admin-embed aside.dash-sidebar.is-toolkit-open,
 html.admin-embed .dash-sidebar.is-toolkit-open {
-	transform: translateX(0) !important;
+	display: flex !important;
 	visibility: visible !important;
 	opacity: 1 !important;
 	pointer-events: auto !important;
+	transform: none !important;
 }
 
 html.admin-embed .dash-sidebar .sidebar-menu-top,
@@ -8174,6 +8189,18 @@ html.admin-embed body.host-toolkit-open .host-toolkit-toggle .host-toolkit-chevr
 }
 
 @media (max-width: 900px) {
+	html.admin-embed .dash-shell {
+		display: grid !important;
+		grid-template-columns: minmax(0, 1fr) !important;
+		grid-template-rows: minmax(0, 1fr) !important;
+	}
+	html.admin-embed .dash-content {
+		grid-column: 1 / -1 !important;
+		width: 100% !important;
+	}
+	html.admin-embed .host-pricing {
+		grid-template-columns: 1fr !important;
+	}
 	html.admin-embed body.host-toolkit-open .dash-content {
 		padding-right: 1rem !important;
 	}
