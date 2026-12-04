@@ -8010,12 +8010,14 @@ html.admin-embed body.host-toolkit-open .dash-content {
 	padding-right: 300px !important;
 }
 
-/* Host nav = fixed right drawer only (never the 78px left rail) */
+/* Host nav = fixed right drawer on body (never left rail over ticket canvas) */
+html.admin-embed body > aside.dash-sidebar,
+html.admin-embed body > .dash-sidebar,
 html.admin-embed aside.dash-sidebar,
 html.admin-embed .dash-sidebar {
 	position: fixed !important;
 	top: 0 !important;
-	right: -300px !important;
+	right: 0 !important;
 	left: auto !important;
 	bottom: 0 !important;
 	width: 280px !important;
@@ -8029,9 +8031,9 @@ html.admin-embed .dash-sidebar {
 	border-radius: 0 !important;
 	background: #ffffff !important;
 	box-shadow: -16px 0 36px rgba(15, 23, 42, 0.14) !important;
-	transform: none !important;
-	transition: right 0.28s cubic-bezier(0.16, 1, 0.3, 1) !important;
-	z-index: 120 !important;
+	transform: translateX(100%) !important;
+	transition: transform 0.28s cubic-bezier(0.16, 1, 0.3, 1) !important;
+	z-index: 2147483000 !important;
 	grid-column: unset !important;
 	grid-row: unset !important;
 	align-self: auto !important;
@@ -8039,13 +8041,20 @@ html.admin-embed .dash-sidebar {
 	overflow-y: auto !important;
 	display: flex !important;
 	flex-direction: column !important;
+	visibility: hidden !important;
+	opacity: 0 !important;
+	pointer-events: none !important;
+}
+html.admin-embed body.host-toolkit-open > aside.dash-sidebar,
+html.admin-embed body.host-toolkit-open > .dash-sidebar,
+html.admin-embed body.host-toolkit-open aside.dash-sidebar,
+html.admin-embed body.host-toolkit-open .dash-sidebar,
+html.admin-embed aside.dash-sidebar.is-toolkit-open,
+html.admin-embed .dash-sidebar.is-toolkit-open {
+	transform: translateX(0) !important;
 	visibility: visible !important;
 	opacity: 1 !important;
 	pointer-events: auto !important;
-}
-html.admin-embed body.host-toolkit-open aside.dash-sidebar,
-html.admin-embed body.host-toolkit-open .dash-sidebar {
-	right: 0 !important;
 }
 
 html.admin-embed .dash-sidebar .sidebar-menu-top,
@@ -8115,6 +8124,7 @@ html.admin-embed .sidebar-checkin-badge {
 	flex: 0 0 auto !important;
 }
 
+html.admin-embed body > .host-toolkit-toggle,
 html.admin-embed .host-toolkit-toggle {
 	display: inline-flex !important;
 	position: fixed !important;
@@ -8122,7 +8132,7 @@ html.admin-embed .host-toolkit-toggle {
 	right: 0 !important;
 	left: auto !important;
 	transform: translateY(-50%) !important;
-	z-index: 130 !important;
+	z-index: 2147483001 !important;
 	width: 30px !important;
 	height: 84px !important;
 	padding: 0 !important;
