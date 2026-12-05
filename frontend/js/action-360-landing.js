@@ -40,6 +40,12 @@
 		return value;
 	}
 
+	function heroEyebrowCopy(value, fallback) {
+		var text = String(value == null ? "" : value).trim();
+		if (!text || mentionsGoa(text) || /action\s*360/i.test(text)) return fallback;
+		return text;
+	}
+
 	function hostedCopy(value) {
 		var fallback = "A gathering of Rotary leaders and change-makers at ITC Hotel — hosted with JOD Events.";
 		if (!value || mentionsGoa(value)) return fallback;
@@ -149,7 +155,7 @@
 		}
 
 		var hero = content.hero || {};
-		setText(document.querySelector(".hero-eyebrow"), locationCopy(hero.eyebrow, "ITC Hotel · 2026"));
+		setText(document.querySelector(".hero-eyebrow"), heroEyebrowCopy(hero.eyebrow, "Rotary"));
 		setText(document.querySelector(".hero-lead"), hero.lead);
 		var heroLogo = document.querySelector(".hero-logo img");
 		if (heroLogo && hero.logo_url) {

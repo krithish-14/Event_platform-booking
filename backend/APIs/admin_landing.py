@@ -66,7 +66,7 @@ DEFAULT_CONTENT: Dict[str, Any] = {
         ],
     },
     "hero": {
-        "eyebrow": "ITC Hotel · 2026",
+        "eyebrow": "Rotary",
         "lead": "Celebrate Leadership & Service",
         "cta_label": "Register Now",
         "logo_url": "images/action-360/logo-action-360-clear.png",
@@ -295,8 +295,10 @@ def _strip_goa_locations(content: Dict[str, Any]) -> Dict[str, Any]:
     if _mentions_goa(content.get("page_title")):
         content["page_title"] = defaults["page_title"]
     hero = content.get("hero")
-    if isinstance(hero, dict) and _mentions_goa(hero.get("eyebrow")):
-        hero["eyebrow"] = defaults["hero"]["eyebrow"]
+    if isinstance(hero, dict):
+        brow = str(hero.get("eyebrow") or "").strip()
+        if _mentions_goa(brow) or re.search(r"action\s*360", brow, re.I) or not brow:
+            hero["eyebrow"] = defaults["hero"]["eyebrow"]
     registration = content.get("registration")
     if isinstance(registration, dict):
         if _mentions_goa(registration.get("register_meta")):

@@ -275,13 +275,15 @@ button, a { -webkit-tap-highlight-color: transparent; }
 	will-change: transform;
 }
 .hero-eyebrow {
-	margin: 0 0 18px;
+	margin: 0 0 22px;
+	padding: 0 0 10px;
 	font-family: "Outfit", "DM Sans", sans-serif;
 	font-size: 11px;
 	font-weight: 500;
-	letter-spacing: .28em;
+	letter-spacing: .32em;
 	text-transform: uppercase;
-	color: rgba(232, 213, 168, .78);
+	color: rgba(232, 213, 168, .88);
+	border-bottom: 1px dashed rgba(232, 213, 168, .42);
 }
 .hero-logo {
 	position: relative;
@@ -291,24 +293,35 @@ button, a { -webkit-tap-highlight-color: transparent; }
 	place-items: center;
 	margin: 0 auto 8px;
 }
-.hero-logo::before {
+.hero-logo::before,
+.hero-logo::after {
 	content: "";
 	position: absolute;
 	z-index: 0;
 	left: 50%;
-	top: 48%;
-	width: 115%;
-	height: 130%;
+	top: 50%;
 	transform: translate(-50%, -50%);
+	pointer-events: none;
+}
+.hero-logo::before {
+	width: 145%;
+	height: 180%;
 	border-radius: 50%;
 	background: radial-gradient(
 		ellipse at center,
-		rgba(94, 200, 255, .2) 0%,
-		rgba(184, 166, 255, .1) 38%,
-		transparent 68%
+		rgba(255, 255, 255, .72) 0%,
+		rgba(255, 255, 255, .38) 28%,
+		rgba(255, 255, 255, .12) 52%,
+		transparent 72%
 	);
-	filter: blur(22px);
-	pointer-events: none;
+	filter: blur(20px);
+}
+.hero-logo::after {
+	width: 96%;
+	height: 62%;
+	border-radius: 999px;
+	background: rgba(255, 255, 255, .34);
+	filter: blur(16px);
 }
 .hero-logo img {
 	position: relative;
@@ -318,7 +331,10 @@ button, a { -webkit-tap-highlight-color: transparent; }
 	height: auto;
 	max-height: 200px;
 	object-fit: contain;
-	filter: drop-shadow(0 8px 32px rgba(6, 22, 51, .45));
+	filter:
+		drop-shadow(0 0 10px rgba(255, 255, 255, .85))
+		drop-shadow(0 0 28px rgba(255, 255, 255, .5))
+		drop-shadow(0 8px 32px rgba(6, 22, 51, .35));
 }
 .hero-lead {
 	margin: 6px 0 28px;
