@@ -160,8 +160,20 @@ def _lookup_host_event(db: Session, event_id):
         row = db.query(EventManagement).filter(cast(EventManagement.event_id, String) == eid).first()
         if row:
             return row
-        return db.query(EventManagement).filter(
+        row = db.query(EventManagement).filter(
             func.lower(func.replace(cast(EventManagement.event_id, String), "-", "")) == compact
+        ).first()
+        if row:
+            return row
+        # Public Event.id is often stored as linked_event_id on Hosting.
+        row = db.query(EventManagement).filter(
+            cast(EventManagement.linked_event_id, String) == eid
+        ).first()
+        if row:
+            return row
+        return db.query(EventManagement).filter(
+            func.lower(func.replace(cast(EventManagement.linked_event_id, String), "-", ""))
+            == compact
         ).first()
     except Exception:
         _safe_db_rollback(db)
@@ -179,9 +191,13 @@ def _related_event_id_keys(db: Session, event_id) -> set:
             keys |= _event_id_keys(host_match.event_id)
     if host_event is not None:
         keys |= _event_id_keys(host_event.event_id)
+        keys |= _event_id_keys(getattr(host_event, "linked_event_id", None))
         public_match = _lookup_public_event(db, host_event.event_id)
         if public_match is not None:
             keys |= _event_id_keys(public_match.id)
+        public_linked = _lookup_public_event(db, getattr(host_event, "linked_event_id", None))
+        if public_linked is not None:
+            keys |= _event_id_keys(public_linked.id)
     return keys
 
 
@@ -555,6 +571,7 @@ def _serialize_ticket_rows(tickets: list, active_token: str = "") -> list:
             "used_at": getattr(ticket, "used_at", None),
             "ticket_index": index,
             "guest_label": None,
+            "ticket_type": (getattr(ticket, "ticket_type", None) or "").strip() or None,
             "attendee_name": (getattr(ticket, "attendee_name", None) or "").strip() or None,
             "attendee_email": (getattr(ticket, "attendee_email", None) or "").strip() or None,
             "attendee_phone": (getattr(ticket, "attendee_phone", None) or "").strip() or None,
@@ -589,6 +606,9 @@ def _apply_active_ticket_fields(payload: dict, tickets: list, active_token: str 
     payload["attendee_name"] = (getattr(active_ticket, "attendee_name", None) or "").strip() or payload.get("receiver_name")
     payload["attendee_email"] = (getattr(active_ticket, "attendee_email", None) or "").strip() or payload.get("receiver_email")
     payload["attendee_phone"] = (getattr(active_ticket, "attendee_phone", None) or "").strip() or payload.get("receiver_phone")
+    active_type = (getattr(active_ticket, "ticket_type", None) or "").strip()
+    if active_type:
+        payload["ticket_type"] = active_type
     if payload.get("attendee_name"):
         payload["receiver_name"] = payload["attendee_name"]
         payload["user_name"] = payload["attendee_name"]
@@ -611,6 +631,7 @@ def _form_submission_row_for_booking(db, booking):
         from Utils.form_submission_query import (
             fetch_form_submissions,
             form_submission_booking_id,
+            form_submission_by_id,
             parse_answers_json,
         )
     except Exception:
@@ -623,6 +644,19 @@ def _form_submission_row_for_booking(db, booking):
     receiver_email = (getattr(booking, "receiver_email", None) or "").strip().lower()
     customer = getattr(booking, "customer", None)
     customer_email = (getattr(customer, "email", None) or "").strip().lower() if customer else ""
+
+    tickets = list(getattr(booking, "tickets", None) or [])
+    if form_submission_by_id is not None:
+        for ticket in tickets:
+            sid = getattr(ticket, "form_submission_id", None)
+            if sid is None:
+                continue
+            try:
+                found = form_submission_by_id(db, int(sid))
+            except Exception:
+                found = None
+            if found is not None:
+                return found
 
     def _row_from_mapping(mapping):
         if not mapping:
@@ -785,10 +819,19 @@ def _form_schema_questions_for_event(db, event_id) -> list:
         from Models.event import Event
         from Utils.action360_registration import TICKET_QUESTIONS, is_action360_title
 
+        titles = []
         ev = db.query(Event).filter(Event.id == event_key).first()
         if ev is None:
             ev = db.query(Event).filter(cast(Event.id, String) == event_key).first()
-        if ev is not None and is_action360_title(getattr(ev, "title", "")):
+        if ev is not None:
+            titles.append(getattr(ev, "title", ""))
+        try:
+            host = _lookup_host_event(db, event_id)
+            if host is not None:
+                titles.append(getattr(host, "event_title", ""))
+        except Exception:
+            pass
+        if any(is_action360_title(title) for title in titles):
             seen = {str(q.get("id") or "") for q in questions if isinstance(q, dict)}
             for item in TICKET_QUESTIONS:
                 qid = str(item.get("id") or "")
@@ -886,7 +929,7 @@ def _merged_answers_for_ticket_index(db, booking, ticket_index: int = 0) -> dict
                     break
         except Exception:
             attendee_answers = {}
-    if not attendee_answers and isinstance(buyer_answers.get("_attendee_answers"), dict) and int(ticket_index or 0) == 0:
+    if not attendee_answers and isinstance(buyer_answers.get("_attendee_answers"), dict):
         attendee_answers = buyer_answers["_attendee_answers"]
     merged = dict(shared or {})
     if attendee_answers:
@@ -1011,6 +1054,26 @@ def _form_answers_for_booking(db, booking, ticket_index: int = 0) -> dict:
         for alias in aliases:
             if alias and not _coerce_answer_value(flat.get(alias)):
                 flat[alias] = value
+    try:
+        from Utils.action360_registration import enrich_ticket_answers
+
+        ticket_name = ""
+        tickets = list(getattr(booking, "tickets", None) or [])
+        if tickets and 0 <= int(ticket_index or 0) < len(tickets):
+            ticket_name = (getattr(tickets[int(ticket_index or 0)], "attendee_name", None) or "").strip()
+        issued_type = ""
+        if tickets and 0 <= int(ticket_index or 0) < len(tickets):
+            issued_type = (getattr(tickets[int(ticket_index or 0)], "ticket_type", None) or "").strip()
+        issued_type = issued_type or (getattr(booking, "ticket_type", None) or "")
+        flat = enrich_ticket_answers(
+            flat,
+            name=ticket_name or (getattr(booking, "receiver_name", None) or ""),
+            email=getattr(booking, "receiver_email", None) or "",
+            phone=getattr(booking, "receiver_phone", None) or "",
+            ticket_type=issued_type,
+        )
+    except Exception:
+        pass
     return flat
 
 
@@ -1128,6 +1191,7 @@ def _serialize_booking(b: Booking, db: Optional[Session] = None, *, active_qr_to
         "payment_mode": pmode,
         "gst_amount": gst,
         "seat_number": seat,
+        "attendee_name": user_name,
         "receiver_name": user_name,
         "receiver_email": user_email,
         "receiver_phone": user_phone,

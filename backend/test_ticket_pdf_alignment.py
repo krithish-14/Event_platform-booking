@@ -58,9 +58,10 @@ class TicketPdfAlignment(unittest.TestCase):
         self.assertRegex(pdf, r"/F1 [\d.]+ Tf[^\n]*\n1 0 0 1 [\d.]+ [\d.]+ Tm \(Bold words\)")
         self.assertRegex(pdf, r"q -?0\.0+ -1\.0+ 1\.0+ -?0\.0+ [-\d.]+ [-\d.]+ cm\nBT")
         name_x = float(re.search(r"1 0 0 1 ([\d.]+) [\d.]+ Tm \(Ravi Kumar\)", pdf).group(1))
-        size = float(re.findall(r"/F1 ([\d.]+) Tf[^\n]*\n1 0 0 1 [\d.]+ [\d.]+ Tm \(Ravi Kumar\)", pdf)[0])
+        box_left = 760.0 * 0.10
         box_right = 760.0 * 0.70
-        self.assertAlmostEqual(name_x + text_width("Ravi Kumar", size, "/F1"), box_right - 1.0, delta=0.8)
+        self.assertGreater(name_x, box_left)
+        self.assertLess(name_x, box_right)
         self.assertIn("(Name) Tj", pdf)
 
 

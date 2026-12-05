@@ -425,6 +425,12 @@ def normalize_ticket_layout(
         version = 0
     if version > 0:
         base["layout_version"] = version
+    stored_eid = str(raw.get("event_id") or "").strip()
+    if stored_eid:
+        base["event_id"] = stored_eid[:64]
+    stored_linked = str(raw.get("linked_event_id") or "").strip()
+    if stored_linked:
+        base["linked_event_id"] = stored_linked[:64]
 
     if custom:
         base["show_jod_logo"] = True

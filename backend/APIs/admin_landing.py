@@ -838,13 +838,29 @@ def _ensure_guest_attendee(db: Session, *, email: str, phone: str, name: str) ->
 
 def _find_a360_host_event(db: Session):
     from Models.event_management import EventManagement
+    from Utils.action360_registration import is_action360_title
 
-    return (
+    row = (
         db.query(EventManagement)
         .filter(func.lower(EventManagement.event_title).like("%action%360%"))
         .order_by(EventManagement.created_at.desc())
         .first()
     )
+    if row is not None:
+        return row
+    try:
+        recent = (
+            db.query(EventManagement)
+            .order_by(EventManagement.created_at.desc())
+            .limit(80)
+            .all()
+        )
+    except Exception:
+        return None
+    for candidate in recent:
+        if is_action360_title(getattr(candidate, "event_title", "")):
+            return candidate
+    return None
 
 
 def _find_a360_event(db: Session):
@@ -864,9 +880,12 @@ def _find_a360_event(db: Session):
         return rows[0]
     host = _find_a360_host_event(db)
     if host is not None:
-        found = _lookup_event(db, host.event_id)
-        if found is not None:
-            return found
+        for cand in (getattr(host, "linked_event_id", None), getattr(host, "event_id", None)):
+            if not cand:
+                continue
+            found = _lookup_event(db, cand)
+            if found is not None:
+                return found
     return None
 
 
@@ -877,9 +896,12 @@ def _ensure_a360_public_event(db: Session):
 
     host = _find_a360_host_event(db)
     if host is not None:
-        found = _lookup_event(db, host.event_id)
-        if found is not None:
-            return found
+        for cand in (getattr(host, "linked_event_id", None), getattr(host, "event_id", None)):
+            if not cand:
+                continue
+            found = _lookup_event(db, cand)
+            if found is not None:
+                return found
     event = _find_a360_event(db)
     if event is not None:
         return event
@@ -945,9 +967,20 @@ def _record_a360_attendee(
             club=club,
             position=position,
             food=food,
+            ticket_type=ticket_type,
         )
         answers["_ticket_type"] = ticket_type
         answers["_ticket_price"] = ticket_price
+        answers["_attendee_answers"] = {
+            "Name": attendee_name,
+            "a360_name": attendee_name,
+            "Club": club,
+            "a360_club": club,
+            "Position": position,
+            "a360_position": position,
+            "Food preference": food,
+            "a360_food": food,
+        }
         answers["_shared_answers"] = {
             "Name": attendee_name,
             "Email": email,
@@ -1319,7 +1352,6 @@ async def a360_verify_payment(
     pre_price = float(reg.get("pre_price") or 0)
     tickets_out = []
     payment_id = payload.razorpay_payment_id.strip()
-    group_id = f"a360_{payment_id}"[:64]
     email_sent = False
     whatsapp_sent = False
     ticket_url = None
@@ -1351,7 +1383,9 @@ async def a360_verify_payment(
             club=line_club,
             position=line_position,
             food=line_food,
+            ticket_type=ticket_type,
         )
+        line_group_id = f"a360_{payment_id}_{index}"[:64]
         submission_id = _record_a360_attendee(
             db,
             guest=guest,
@@ -1365,7 +1399,7 @@ async def a360_verify_payment(
             food=line_food,
             ticket_type=ticket_type,
             ticket_price=line_amount,
-            group_id=group_id,
+            group_id=line_group_id,
             attendee_index=index,
             is_buyer=index == 0,
             payment_ref=payment_id,

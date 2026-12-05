@@ -2139,6 +2139,21 @@ def save_manage_event(
     }
 
 
+def _bind_ticket_layout_to_host_event(layout: dict, event) -> dict:
+    """Stamp Admin Hosting event ids onto a published/draft canvas.
+
+    Action 360 website tickets look up this canvas by host event_id or the
+    public linked_event_id. Other hosts get the same stamp for their own event.
+    """
+    if not isinstance(layout, dict) or event is None:
+        return layout
+    layout["event_id"] = str(event.event_id)
+    linked = str(getattr(event, "linked_event_id", None) or "").strip()
+    if linked:
+        layout["linked_event_id"] = linked
+    return layout
+
+
 @router.post("/design")
 def save_event_design(
     payload: SaveEventDesignRequest,
@@ -2249,7 +2264,7 @@ def save_event_design(
             template_id=tid,
             is_premium=premium,
         )
-        design.ticket_layout_draft_json = draft_layout
+        design.ticket_layout_draft_json = _bind_ticket_layout_to_host_event(draft_layout, event)
         design.ticket_template_id = draft_layout["template_id"]
 
     # Explicit publish (Update tickets) copies draft → published layout used by attendee PDFs.
@@ -2274,6 +2289,7 @@ def save_event_design(
         publish_error = ticket_layout_publish_error(published)
         if publish_error:
             raise HTTPException(status_code=400, detail=publish_error)
+        published = _bind_ticket_layout_to_host_event(published, event)
         design.ticket_template_id = published["template_id"]
         design.ticket_layout_json = published
         design.ticket_layout_draft_json = published
@@ -2294,6 +2310,7 @@ def save_event_design(
             template_id=tid,
             is_premium=premium,
         )
+        layout = _bind_ticket_layout_to_host_event(layout, event)
         design.ticket_template_id = layout["template_id"]
         design.ticket_layout_json = layout
         if design.ticket_layout_draft_json is None:

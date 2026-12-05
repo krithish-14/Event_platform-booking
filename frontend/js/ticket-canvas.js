@@ -734,6 +734,31 @@
 				if (softKeyMatch(keyNorm, labelNorms[j])) return hit;
 			}
 		}
+		return semanticAnswerForField(answers, el);
+	}
+
+	function semanticAnswerForField(answers, el) {
+		if (!answers || typeof answers !== "object" || !el) return "";
+		const blob = normalizeAnswerKey([
+			formQuestionIdFromElement(el),
+			el.form_label || el.formLabel || "",
+			el.id || "",
+			el.text || ""
+		].join(" "));
+		const groups = [
+			{ token: "club", keys: ["a360_club", "Club", "Club Name", "club", "Rotary Club", "District and Club"] },
+			{ token: "position", keys: ["a360_position", "Position", "Designation"] },
+			{ token: "food", keys: ["a360_food", "Food preference", "Food", "Meal"] },
+			{ token: "name", keys: ["a360_name", "Name", "Attendee Name", "Full Name"] },
+			{ token: "tickettype", keys: ["_ticket_type", "Ticket Type", "ticket_type"] }
+		];
+		for (let i = 0; i < groups.length; i++) {
+			if (blob.indexOf(groups[i].token) < 0) continue;
+			for (let j = 0; j < groups[i].keys.length; j++) {
+				const hit = coerceAnswerValue(answers[groups[i].keys[j]]);
+				if (hit && !isPlaceholderAnswer(hit)) return hit;
+			}
+		}
 		return "";
 	}
 
@@ -927,7 +952,7 @@
 
 	TicketCanvasController.prototype.applyFlagsToElements = function () {
 		const L = this.layout;
-		if (L.canvas_mode === "custom") {
+		if (this.readOnly || L.canvas_mode === "custom") {
 			const seen = {};
 			const keep = [];
 			(L.canvas_elements || []).forEach(function (el) {
@@ -2679,7 +2704,8 @@
 						'" alt="Ticket QR code" />'
 					: "";
 				const qrBox = '<div class="tc-el-qr' + (qrImg ? " is-live" : "") + '" aria-hidden="' + (qrImg ? "false" : "true") + '">' + qrImg + "</div>";
-				return portraitCard
+				const artwork = custom && String(L.background_image || "").trim();
+				return portraitCard && !artwork
 					? '<div class="tc-scan"><span>SCAN</span>' + qrBox + "<span>ME!</span></div>"
 					: qrBox;
 			}
@@ -2869,8 +2895,9 @@
 		card.style.setProperty("--ticket-muted", isMidnight ? "#ddd6fe" : (isSunset ? "#78716c" : (isVip ? "#d4a017" : (p.muted || "#6b7280"))));
 		card.style.setProperty("--ticket-stage", stageTone);
 
+		const artwork = custom && String(L.background_image || "").trim();
 		const face = custom
-			? (eticket
+			? (eticket || artwork
 				? ""
 				: (L.orientation === "portrait"
 					? '<div class="tc-stripe"></div>'
@@ -2885,7 +2912,7 @@
 		const bits = [
 			/* Face clips accents to rounded corners; nodes stay above so handles can overflow. */
 			'<div class="tlc-face" aria-hidden="true">' + face + "</div>",
-			custom
+			custom && !artwork
 				? (eticket
 					? '<div class="tc-notch is-left is-upper"></div><div class="tc-notch is-right is-upper"></div><div class="tc-notch is-left is-lower"></div><div class="tc-notch is-right is-lower"></div>'
 					: '<div class="tc-notch is-left"></div><div class="tc-notch is-right"></div>')

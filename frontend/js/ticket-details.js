@@ -491,7 +491,58 @@
 				if (softKeyMatch(keyNorm, labelNorms[j])) return hit;
 			}
 		}
+		return semanticAnswerForField(answers, el);
+	}
+
+	function semanticAnswerForField(answers, el) {
+		if (!answers || typeof answers !== "object" || !el) return "";
+		const blob = normalizeAnswerKey([
+			formQuestionIdFromElement(el),
+			el.form_label || el.formLabel || "",
+			el.id || "",
+			el.text || ""
+		].join(" "));
+		const groups = [
+			{ token: "club", keys: ["a360_club", "Club", "Club Name", "club", "Rotary Club", "District and Club"] },
+			{ token: "position", keys: ["a360_position", "Position", "Designation"] },
+			{ token: "food", keys: ["a360_food", "Food preference", "Food", "Meal"] },
+			{ token: "name", keys: ["a360_name", "Name", "Attendee Name", "Full Name"] },
+			{ token: "tickettype", keys: ["_ticket_type", "Ticket Type", "ticket_type"] }
+		];
+		for (let i = 0; i < groups.length; i++) {
+			if (blob.indexOf(groups[i].token) < 0) continue;
+			for (let j = 0; j < groups[i].keys.length; j++) {
+				const hit = coerceAnswerValue(answers[groups[i].keys[j]]);
+				if (hit && !isPlaceholderAnswer(hit)) return hit;
+			}
+		}
 		return "";
+	}
+
+	function enrichLiveTicketAnswers(data) {
+		const answers = Object.assign(
+			{},
+			(data && data.form_answers && typeof data.form_answers === "object") ? data.form_answers : {}
+		);
+		const name = String(
+			(data && (data.attendee_name || data.receiver_name || data.user_name)) || ""
+		).trim();
+		const club = String(answers.a360_club || answers.Club || answers.club || answers["Club Name"] || "").trim();
+		const ticketType = String((data && data.ticket_type) || answers._ticket_type || "").trim();
+		const email = String((data && (data.attendee_email || data.receiver_email)) || "").trim();
+		const phone = String((data && (data.attendee_phone || data.receiver_phone)) || "").trim();
+		function put(keys, value) {
+			if (!value) return;
+			keys.forEach(function (key) {
+				if (key && !String(answers[key] || "").trim()) answers[key] = value;
+			});
+		}
+		put(["a360_name", "Name", "name", "Attendee Name"], name);
+		put(["a360_club", "Club", "club", "Club Name"], club);
+		put(["_ticket_type", "Ticket Type", "ticket_type"], ticketType);
+		put(["a360_email", "Email"], email);
+		put(["a360_phone", "Phone"], phone);
+		return answers;
 	}
 
 	function hydrateTicketLayout(layout, data) {
@@ -502,18 +553,26 @@
 		} catch (_) {
 			out = layout;
 		}
-		const answers = (data && data.form_answers && typeof data.form_answers === "object")
-			? data.form_answers
-			: {};
+		const answers = enrichLiveTicketAnswers(data);
 		(out.canvas_elements || []).forEach(function (el) {
 			if (!el || el.type !== "text") return;
 			const qid = formQuestionIdFromElement(el);
 			if (qid) el.form_question_id = qid;
-			if (!(el.form_question_id || el.formQuestionId || el.form_label || el.formLabel)) return;
 			const answered = answerForFormField(answers, el);
 			if (answered) el.text = answered;
 		});
 		return out;
+	}
+
+	function activeTicketRow(data) {
+		const rows = (data && Array.isArray(data.tickets)) ? data.tickets : [];
+		const token = String((data && data.qr_token) || "").trim();
+		if (token) {
+			for (let i = 0; i < rows.length; i++) {
+				if (rows[i] && String(rows[i].qr_token || "").trim() === token) return rows[i];
+			}
+		}
+		return rows[0] || null;
 	}
 
 	function renderDesignedTicket(data) {
@@ -537,24 +596,23 @@
 		wrap.hidden = false;
 		wrap.dataset.orient = (layout.orientation === "portrait") ? "portrait" : "landscape";
 		const shortCode = formatBookingCode(data.booking_id);
-		const formAnswers = (data && data.form_answers && typeof data.form_answers === "object")
-			? data.form_answers
-			: {};
+		const formAnswers = enrichLiveTicketAnswers(data);
+		const seat = activeTicketRow(data) || {};
 		const sample = {
 			title: data.event_title || "Event",
 			date: formatEventWhen(data, "start") || "Date TBA",
 			time: data.event_start_time || "",
 			venue: data.event_venue || "Venue TBA",
-			ticketType: data.ticket_type || "General Admission",
+			ticketType: seat.ticket_type || data.ticket_type || "General Admission",
 			seat: data.seat_number || "General Admission",
 			qty: ticketCountLabel(data),
 			price: formatRupees(Number(data.total_price || 0)),
 			bookingId: shortCode,
 			ticketId: shortCode,
 			organizer: "JOD Events",
-			attendeeName: data.receiver_name || data.user_name || "Guest",
-			attendeeEmail: data.receiver_email || data.receiver_email_masked || "",
-			attendeePhone: data.receiver_phone || data.receiver_phone_masked || "",
+			attendeeName: seat.attendee_name || data.attendee_name || data.receiver_name || data.user_name || "Guest",
+			attendeeEmail: seat.attendee_email || data.receiver_email || data.receiver_email_masked || "",
+			attendeePhone: seat.attendee_phone || data.receiver_phone || data.receiver_phone_masked || "",
 			qrToken: data.qr_token || "",
 		};
 		try {

@@ -231,10 +231,26 @@ height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
  var bits = [];
  if (ticket.email_sent) bits.push("email");
  if (ticket.whatsapp_sent) bits.push("WhatsApp");
+ var issuedCount = 0;
+ if (Array.isArray(ticket.tickets)) {
+  issuedCount = ticket.tickets.filter(function (row) { return row && (row.qr_token || row.ticket_url); }).length;
+ }
  if (leadEl) {
- leadEl.textContent = bits.length
- ? ("Your QR ticket is ready and was sent via " + bits.join(" and ") + ".")
- : "Your QR ticket is ready. We also sent it to your email.";
+  if (issuedCount > 1) {
+   leadEl.textContent = issuedCount + " tickets are ready" + (bits.length ? " and were sent via " + bits.join(" and ") : "") + ".";
+  } else {
+   leadEl.textContent = bits.length
+    ? ("Your QR ticket is ready and was sent via " + bits.join(" and ") + ".")
+    : "Your QR ticket is ready. We also sent it to your email.";
+  }
+ }
+ if (issuedCount > 1) {
+  if (detailEl) detailEl.textContent = "Main, Youth, and Pre-conference each have their own ticket. Open Your Orders to view every ticket.";
+  if (ticketBtn) {
+   ticketBtn.href = ordersHref;
+   ticketBtn.textContent = "View all tickets";
+   ticketBtn.classList.add("is-visible");
+  }
  }
  }
  function startExitTimer() {

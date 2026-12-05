@@ -705,10 +705,56 @@ def _event_id_lookup_candidates(event_id) -> list:
     return candidates
 
 
+def _design_lookup_candidates(db, event_id) -> list:
+    """Public Event.id, Hosting event_id, and linked ids for the same conference."""
+    seen = set()
+    out = []
+
+    def _add(value) -> None:
+        for cand in _event_id_lookup_candidates(value):
+            key = _compact_event_id(cand)
+            if not key or key in seen:
+                continue
+            seen.add(key)
+            out.append(cand)
+
+    _add(event_id)
+    if db is None:
+        return out
+    try:
+        from APIs.bookings import _related_event_id_keys
+
+        for key in _related_event_id_keys(db, event_id) or []:
+            _add(key)
+    except Exception:
+        pass
+    try:
+        from APIs.bookings import _lookup_host_event, _lookup_public_event
+        from Utils.action360_registration import is_action360_title
+
+        public = _lookup_public_event(db, event_id)
+        host = _lookup_host_event(db, event_id)
+        titles = [
+            getattr(public, "title", "") if public is not None else "",
+            getattr(host, "event_title", "") if host is not None else "",
+        ]
+        if any(is_action360_title(title) for title in titles):
+            from APIs.admin_landing import _find_a360_host_event
+
+            a360_host = _find_a360_host_event(db)
+            if a360_host is not None:
+                _add(getattr(a360_host, "event_id", None))
+                _add(getattr(a360_host, "linked_event_id", None))
+    except Exception:
+        pass
+    return out
+
+
 def _published_ticket_layout_for_event(db, event_id) -> Optional[dict]:
     """Load the published ticket canvas for this event only.
 
-    Never falls back to another host or another event's design.
+    Never falls back to another host or another event's design. Public Event.id
+    and Hosting event_id for the same conference are treated as the same event.
     """
     if db is None or event_id is None:
         return None
@@ -722,7 +768,9 @@ def _published_ticket_layout_for_event(db, event_id) -> Optional[dict]:
 
     design = None
     host_event = None
-    for cand in _event_id_lookup_candidates(event_id):
+    candidates = _design_lookup_candidates(db, event_id)
+    compact_allowed = {_compact_event_id(c) for c in candidates if _compact_event_id(c)}
+    for cand in candidates:
         try:
             design = db.query(EventDesign).filter(EventDesign.event_id == cand).first()
         except Exception:
@@ -741,12 +789,15 @@ def _published_ticket_layout_for_event(db, event_id) -> Optional[dict]:
             if design:
                 break
 
-    # A design row is usable only when it belongs to this event.
+    # A design row is usable only when it belongs to this event (or its public/host twin).
     # An empty published canvas stays on the generic template, never another event.
     if not design or not isinstance(design.ticket_layout_json, dict) or not design.ticket_layout_json:
-        if not design or not (design.ticket_template_id and _compact_event_id(getattr(design, "event_id", None)) == _compact_event_id(event_id)):
+        if not design or not (
+            design.ticket_template_id
+            and _compact_event_id(getattr(design, "event_id", None)) in compact_allowed
+        ):
             return None
-    if _compact_event_id(getattr(design, "event_id", None)) != _compact_event_id(event_id):
+    if _compact_event_id(getattr(design, "event_id", None)) not in compact_allowed:
         return None
 
     premium = False
@@ -773,7 +824,8 @@ def _published_ticket_layout_for_event(db, event_id) -> Optional[dict]:
         template_id=design.ticket_template_id,
         is_premium=premium,
     )
-    layout["event_id"] = str(getattr(design, "event_id", None) or event_id)
+    # Stamp the booking event id so issued tickets accept this same-conference canvas.
+    layout["event_id"] = str(event_id)
     if not layout_belongs_to_event(layout, event_id):
         return None
     return layout
@@ -1156,6 +1208,37 @@ def _form_question_id_from_element(el: dict) -> str:
     return ""
 
 
+def _semantic_form_answer(answers: Optional[dict], el: dict) -> str:
+    """Match Club / Position / Food canvas fields even when question ids differ."""
+    if not isinstance(answers, dict) or not isinstance(el, dict):
+        return ""
+    blob = _normalize_answer_key(
+        " ".join(
+            [
+                _form_question_id_from_element(el),
+                str(el.get("form_label") or el.get("formLabel") or ""),
+                str(el.get("id") or ""),
+                str(el.get("text") or ""),
+            ]
+        )
+    )
+    groups = (
+        ("club", ("a360_club", "Club", "Club Name", "club", "Rotary Club", "District and Club")),
+        ("position", ("a360_position", "Position", "Designation")),
+        ("food", ("a360_food", "Food preference", "Food", "Meal")),
+        ("name", ("a360_name", "Name", "Attendee Name", "Full Name")),
+        ("tickettype", ("_ticket_type", "Ticket Type", "ticket_type")),
+    )
+    for token, keys in groups:
+        if token not in blob:
+            continue
+        for key in keys:
+            text = _coerce_pdf_answer(answers.get(key))
+            if text and not _is_placeholder_answer(text):
+                return text
+    return ""
+
+
 def _answer_for_form_field(answers: Optional[dict], el: dict) -> str:
     """Resolve a registration answer for a canvas form field element."""
     if not isinstance(answers, dict) or not isinstance(el, dict):
@@ -1190,7 +1273,7 @@ def _answer_for_form_field(answers: Optional[dict], el: dict) -> str:
         for label_norm in label_norms:
             if _soft_key_match(key_norm, label_norm):
                 return text
-    return ""
+    return _semantic_form_answer(answers, el)
 
 
 def _render_canvas_ticket(
@@ -1283,7 +1366,8 @@ def _render_canvas_ticket(
             filt, payload, iw, ih = bg[0], bg[1], bg[2], bg[3]
             xobjects["ImB"] = (payload, iw, ih, filt)
             ops.append(_cover_image("ImB", card_x, card_y, card_w, card_h, iw, ih, radius))
-    if custom:
+    artwork = bool(custom and str(layout.get("background_image") or "").strip())
+    if custom and not artwork:
         accent = hex_to_rgb01_safe(
             layout.get("accent_color") or ("#5b9dff" if custom_orient == "portrait" else "#e48aa8")
         )
@@ -1427,7 +1511,9 @@ def _render_canvas_ticket(
         if not etype or etype in hidden:
             continue
         flag = _CANVAS_FLAGS.get(etype)
-        if flag and not bool(layout.get(flag, True)):
+        # Custom canvases already chose which fields to place. Flag defaults from
+        # e-ticket/reference layouts must not hide those placed fields.
+        if flag and not custom and not bool(layout.get(flag, True)):
             continue
         x, y, w, h = canvas_element_box(el, card_x, card_y, card_w, card_h)
         try:
@@ -1521,7 +1607,7 @@ def _render_canvas_ticket(
             if form_qid or form_label:
                 label = form_label
                 answered = _answer_for_form_field(form_answers, el)
-                value = answered or raw_text
+                value = answered or ""
                 if label and value.lower().startswith(label.lower() + ":"):
                     value = value[len(label) + 1 :].strip()
                 elif not label and ":" in value:
@@ -1533,6 +1619,8 @@ def _render_canvas_ticket(
                     value = answered or ""
                 value = _ascii_text(value, "")
                 label = _ascii_text(label, "")
+                if not value:
+                    continue
                 # Without a real form_label, keep value-only (avoid printing "Field").
                 show_form_label = bool(label) and _show_label_enabled(el, True)
                 if show_form_label:
@@ -1702,16 +1790,21 @@ def build_mticket_pdf_bytes(
         muted_rgb = pdf_theme.get("muted_rgb", (0.42, 0.45, 0.50))
         style = str(pdf_theme.get("style") or "classic")
 
-        show_venue = bool(layout.get("show_venue", True))
-        show_date = bool(layout.get("show_date", True))
-        show_price = bool(layout.get("show_price", True))
-        show_seat = bool(layout.get("show_seat", True))
-        show_ticket_type = bool(layout.get("show_ticket_type", True))
+        custom_layout = str(layout.get("canvas_mode") or "") == "custom"
+        show_venue = bool(layout.get("show_venue", True)) or custom_layout
+        show_date = bool(layout.get("show_date", True)) or custom_layout
+        show_price = bool(layout.get("show_price", True)) or custom_layout
+        show_seat = bool(layout.get("show_seat", True)) or custom_layout
+        show_ticket_type = bool(layout.get("show_ticket_type", True)) or custom_layout
         show_jod_logo = bool(layout.get("show_jod_logo", True))
-        allow_attendee_name = bool(layout.get("show_attendee_name", True))
+        allow_attendee_name = bool(layout.get("show_attendee_name", True)) or custom_layout
         show_attendee_name = allow_attendee_name and bool(str(attendee_name or "").strip())
-        show_attendee_email = bool(layout.get("show_attendee_email", True)) and bool(str(attendee_email or "").strip())
-        show_attendee_phone = bool(layout.get("show_attendee_phone", True)) and bool(str(attendee_phone or "").strip())
+        show_attendee_email = (
+            bool(layout.get("show_attendee_email", True)) or custom_layout
+        ) and bool(str(attendee_email or "").strip())
+        show_attendee_phone = (
+            bool(layout.get("show_attendee_phone", True)) or custom_layout
+        ) and bool(str(attendee_phone or "").strip())
         custom_footer = _ascii_text(layout.get("custom_footer") or "", "")
         headline_override = _ascii_text(layout.get("headline_override") or "", "")
         ticket_type_override = _ascii_text(layout.get("ticket_type_override") or "", "")
@@ -2100,6 +2193,23 @@ def build_mticket_pdf_from_booking(
             form_answers = _form_answers_for_booking(db, booking, ticket_index=idx) or {}
         except Exception:
             form_answers = {}
+    issued_ticket_type = (
+        getattr(active_ticket, "ticket_type", None)
+        or getattr(booking, "ticket_type", None)
+        or "General Admission"
+    )
+    try:
+        from Utils.action360_registration import enrich_ticket_answers
+
+        form_answers = enrich_ticket_answers(
+            form_answers,
+            name=attendee_name,
+            email=attendee_email,
+            phone=attendee_phone,
+            ticket_type=issued_ticket_type,
+        )
+    except Exception:
+        pass
 
     return build_mticket_pdf_bytes(
         booking_id=getattr(booking, "booking_id", ""),
@@ -2108,7 +2218,7 @@ def build_mticket_pdf_from_booking(
         venue=(getattr(event, "venue", None) or getattr(event, "location", None) or "") if event is not None else "",
         language=getattr(event, "language", None) if event is not None else "English",
         event_format=getattr(event, "event_format", None) if event is not None else "Live Event",
-        ticket_type=getattr(booking, "ticket_type", None) or "General Admission",
+        ticket_type=issued_ticket_type,
         quantity=qty,
         total_price=total,
         gst_amount=gst,
@@ -2626,27 +2736,10 @@ def build_admin_mticket_pdf_from_booking(
 
     # ── Use host-designed M-ticket renderer when a design is available ─────────
     if has_host_design:
-        return build_mticket_pdf_bytes(
-            booking_id=getattr(booking, "booking_id", ""),
-            event_name=getattr(event, "title", None) if event is not None else "JOD Events",
-            event_date=event_date,
-            venue=(getattr(event, "venue", None) or getattr(event, "location", None) or "") if event is not None else "",
-            language=getattr(event, "language", None) if event is not None else "English",
-            event_format=getattr(event, "event_format", None) if event is not None else "Live Event",
-            ticket_type=getattr(booking, "ticket_type", None) or "General Admission",
-            quantity=qty,
-            total_price=total,
-            gst_amount=gst,
-            qr_token=token,
-            poster_url=poster,
-            seat_number=getattr(booking, "seat_number", None) or "General Admission",
-            payment_mode=getattr(booking, "payment_mode", None) or "",
-            include_qr=bool(token),
-            ticket_layout=ticket_layout,
-            attendee_name=guest,
-            attendee_email=guest_email,
-            attendee_phone=guest_phone,
+        designed = build_mticket_pdf_from_booking(
+            booking, qr_token=token, db=db, include_qr=bool(token)
         )
+        return designed if isinstance(designed, bytes) else None
 
     # ── Fallback: legacy 85x130mm admin card (no host design configured) ──────
     return build_admin_mticket_pdf_bytes(

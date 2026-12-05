@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 from typing import Any, Dict, List
 
 TICKET_QUESTIONS: List[Dict[str, str]] = [
@@ -9,6 +10,21 @@ TICKET_QUESTIONS: List[Dict[str, str]] = [
     {"id": "a360_position", "title": "Position", "type": "text"},
     {"id": "a360_food", "title": "Food preference", "type": "text"},
 ]
+
+# Canvas fields look up by question id, label, and a few human aliases.
+_NAME_ALIASES = ("a360_name", "Name", "name", "Attendee Name", "Full Name")
+_CLUB_ALIASES = (
+    "a360_club",
+    "Club",
+    "club",
+    "Club Name",
+    "club_name",
+    "Rotary Club",
+    "District and Club",
+)
+_POSITION_ALIASES = ("a360_position", "Position", "position", "Designation")
+_FOOD_ALIASES = ("a360_food", "Food preference", "Food", "food", "Meal")
+_TICKET_TYPE_ALIASES = ("_ticket_type", "Ticket Type", "ticket_type", "Ticket")
 
 
 def field_answers(
@@ -19,6 +35,7 @@ def field_answers(
     club: str = "",
     position: str = "",
     food: str = "",
+    ticket_type: str = "",
 ) -> Dict[str, Any]:
     """Keys ticket canvas / PDF lookup by question id and human label."""
     out: Dict[str, Any] = {}
@@ -31,8 +48,17 @@ def field_answers(
         out[label] = text
         out[label.lower()] = text
 
+    def _alias(keys: tuple, value: str) -> None:
+        text = str(value or "").strip()
+        if not text:
+            return
+        for key in keys:
+            if key and not out.get(key):
+                out[key] = text
+
     if name:
         _put("a360_name", "Name", name)
+        _alias(_NAME_ALIASES, name)
     if email:
         _put("a360_email", "Email", email)
         out["Email Address"] = str(email).strip()
@@ -42,12 +68,46 @@ def field_answers(
         out["Mobile"] = str(phone).strip()
     if club:
         _put("a360_club", "Club", club)
+        _alias(_CLUB_ALIASES, club)
     if position:
         _put("a360_position", "Position", position)
+        _alias(_POSITION_ALIASES, position)
     if food:
         _put("a360_food", "Food preference", food)
+        _alias(_FOOD_ALIASES, food)
+    if ticket_type:
+        _alias(_TICKET_TYPE_ALIASES, ticket_type)
     return out
 
 
+def enrich_ticket_answers(
+    answers: Any,
+    *,
+    name: str = "",
+    email: str = "",
+    phone: str = "",
+    club: str = "",
+    position: str = "",
+    food: str = "",
+    ticket_type: str = "",
+) -> Dict[str, Any]:
+    """Fill canvas aliases without overwriting a real registration answer."""
+    merged: Dict[str, Any] = dict(answers) if isinstance(answers, dict) else {}
+    extra = field_answers(
+        name=name or str(merged.get("Name") or merged.get("a360_name") or ""),
+        email=email or str(merged.get("Email") or merged.get("a360_email") or ""),
+        phone=phone or str(merged.get("Phone") or merged.get("a360_phone") or ""),
+        club=club or str(merged.get("Club") or merged.get("a360_club") or ""),
+        position=position or str(merged.get("Position") or merged.get("a360_position") or ""),
+        food=food or str(merged.get("Food preference") or merged.get("a360_food") or ""),
+        ticket_type=ticket_type or str(merged.get("_ticket_type") or merged.get("Ticket Type") or ""),
+    )
+    for key, value in extra.items():
+        if value and not str(merged.get(key) or "").strip():
+            merged[key] = value
+    return merged
+
+
 def is_action360_title(title: str) -> bool:
-    return "action 360" in str(title or "").strip().lower()
+    compact = re.sub(r"[^a-z0-9]+", "", str(title or "").lower())
+    return "action360" in compact

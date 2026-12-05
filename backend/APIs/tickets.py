@@ -457,6 +457,7 @@ def get_public_ticket_by_token(qr_token: str, db: Session = Depends(get_db)):
         "used_at",
         "user_name",
         "receiver_name",
+        "attendee_name",
         "event_id",
         "event_title",
         "event_venue",
