@@ -69,7 +69,22 @@
 		};
 	}
 
+	function isHostedFrontend() {
+		const host = String((window.location && window.location.hostname) || "").toLowerCase();
+		return (
+			host === "jodevents.com" ||
+			host === "www.jodevents.com" ||
+			host === "jodevents-frontend.pages.dev" ||
+			host.endsWith(".jodevents-frontend.pages.dev")
+		);
+	}
+
 	function apiBase() {
+		// On the live site, call same-origin /api/* (Cloudflare Pages proxy → EC2).
+		// This avoids cross-origin "Failed to fetch" when api.jodevents.com is blocked.
+		if (isHostedFrontend() && window.location && window.location.origin) {
+			return String(window.location.origin).replace(/\/$/, "");
+		}
 		const fromConfig =
 			(window.JodConfig && window.JodConfig.getApiOrigin && window.JodConfig.getApiOrigin()) ||
 			(window.JodHealth && window.JodHealth.getApiBaseUrl && window.JodHealth.getApiBaseUrl()) ||
