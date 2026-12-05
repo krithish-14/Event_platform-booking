@@ -12,7 +12,7 @@ import json
 import logging
 import re
 import secrets
-from datetime import datetime
+from datetime import date, datetime
 from typing import Any, Dict, List, Optional
 from urllib.parse import urlparse
 
@@ -42,6 +42,36 @@ from Utils.datetimes import utc_now
 logger = logging.getLogger(__name__)
 
 ALLOWED_SLUGS = {"action-360"}
+A360_TICKET_MAIN = "Main Conference"
+A360_TICKET_YOUTH = "Youth Conference"
+A360_TICKET_PRE = "Pre-conference"
+A360_SOURCE = "web"
+A360_SESSIONS = (
+    {
+        "session_name": "Youth Conference",
+        "session_description": "6th March 2027, 9:00 AM to 5:00 PM",
+        "session_date": date(2027, 3, 6),
+        "start_time": "09:00",
+        "end_time": "17:00",
+        "eligible_ticket_types": [A360_TICKET_YOUTH, "Youth conference", "Youth conference — 6th March 2027"],
+    },
+    {
+        "session_name": "Pre-conference",
+        "session_description": "6th March 2027, 6:00 PM to 10:30 PM",
+        "session_date": date(2027, 3, 6),
+        "start_time": "18:00",
+        "end_time": "22:30",
+        "eligible_ticket_types": [A360_TICKET_PRE, "Pre conference", "Pre-conference", "Pre conference — 6th March 2027"],
+    },
+    {
+        "session_name": "Main Conference",
+        "session_description": "7th March 2027, 8:30 AM to 8:30 PM",
+        "session_date": date(2027, 3, 7),
+        "start_time": "08:30",
+        "end_time": "20:30",
+        "eligible_ticket_types": [A360_TICKET_MAIN, "Conference"],
+    },
+)
 MAX_STR = 4000
 MAX_LIST = 80
 MAX_MEMBERS = 400
@@ -155,7 +185,7 @@ DEFAULT_CONTENT: Dict[str, Any] = {
         "ticket_title": "Main Conference",
         "points": [
             "Youth Conference — 6th March 2027 morning · 9:00 AM – 5:00 PM",
-            "Pre-conference — 6th March 2027 evening · 6:00 PM – 10:00 PM",
+            "Pre-conference — 6th March 2027 evening · 6:00 PM – 10:30 PM",
             "Main Conference — 7th March 2027",
         ],
         "category": "Delegate",
@@ -553,6 +583,8 @@ def _row_or_none(db: Session, slug: str) -> Optional[AdminLandingPage]:
 @public_router.get("/api/landing/{slug}")
 def get_public_landing(slug: str, db: Session = Depends(get_db)):
     slug = _require_slug(slug)
+    if slug == "action-360":
+        _ensure_a360_sessions(db, _find_a360_host_event(db))
     row = _row_or_none(db, slug)
     if row and row.published_json:
         content = _sanitize_content(row.published_json)
@@ -836,31 +868,143 @@ def _ensure_guest_attendee(db: Session, *, email: str, phone: str, name: str) ->
     return user
 
 
+def _a360_host_score(row) -> int:
+    from Utils.action360_registration import is_action360_title
+
+    title = str(getattr(row, "event_title", "") or "")
+    status = str(getattr(row, "event_status", "") or "").lower()
+    score = 0
+    if is_action360_title(title):
+        score += 50
+    if status == "published":
+        score += 40
+    if getattr(row, "published_at", None):
+        score += 10
+    compact = re.sub(r"[^a-z0-9]+", "", title.lower())
+    if compact.startswith("action360"):
+        score += 20
+    if "conference" in compact:
+        score += 15
+    return score
+
+
 def _find_a360_host_event(db: Session):
     from Models.event_management import EventManagement
     from Utils.action360_registration import is_action360_title
 
-    row = (
+    rows = (
         db.query(EventManagement)
         .filter(func.lower(EventManagement.event_title).like("%action%360%"))
         .order_by(EventManagement.created_at.desc())
-        .first()
+        .all()
     )
-    if row is not None:
-        return row
+    if not rows:
+        try:
+            recent = (
+                db.query(EventManagement)
+                .order_by(EventManagement.created_at.desc())
+                .limit(80)
+                .all()
+            )
+        except Exception:
+            recent = []
+        rows = [row for row in recent if is_action360_title(getattr(row, "event_title", ""))]
+    if not rows:
+        return None
+    rows.sort(key=lambda row: (_a360_host_score(row), str(getattr(row, "created_at", "") or "")), reverse=True)
+    return rows[0]
+
+
+def _ensure_a360_form_id(db: Session, event_id: Optional[str], organizer_email: str = "") -> Optional[int]:
+    from APIs.forms import _integer_form_id_for_event
+    from Models.form_definitions import FormDefinition
+
+    form_id = _integer_form_id_for_event(db, event_id)
+    if form_id:
+        return form_id
+    email = (organizer_email or "contact@jodevents.com").strip().lower() or "contact@jodevents.com"
     try:
-        recent = (
-            db.query(EventManagement)
-            .order_by(EventManagement.created_at.desc())
-            .limit(80)
+        form = FormDefinition(
+            organizer_email=email,
+            event_id=str(event_id or ""),
+            form_title="Action 360 Conference (web)",
+            form_description="Website registrations tagged (web).",
+            version=1,
+            is_published=True,
+            schema_json={"source": A360_SOURCE, "fields": []},
+        )
+        db.add(form)
+        db.commit()
+        db.refresh(form)
+        return form.id
+    except Exception:
+        logger.exception("Could not create Action 360 web form definition")
+        try:
+            db.rollback()
+        except Exception:
+            pass
+        return _integer_form_id_for_event(db, event_id)
+
+
+def _ensure_a360_sessions(db: Session, host_event) -> None:
+    if host_event is None:
+        return
+    from Models.event_session import EventSession
+
+    venue = _clean_str(getattr(host_event, "venue", None), 300) or "ITC Hotel"
+    address = _clean_str(getattr(host_event, "address", None), 400) or venue
+    try:
+        existing = (
+            db.query(EventSession)
+            .filter(EventSession.event_id == host_event.event_id)
+            .filter(EventSession.deleted_at.is_(None))
+            .order_by(EventSession.position.asc())
             .all()
         )
     except Exception:
-        return None
-    for candidate in recent:
-        if is_action360_title(getattr(candidate, "event_title", "")):
-            return candidate
-    return None
+        logger.exception("Could not load Action 360 sessions")
+        try:
+            db.rollback()
+        except Exception:
+            pass
+        return
+    by_name = {str(row.session_name or "").strip().lower(): row for row in existing}
+    changed = False
+    position = len(existing)
+    for spec in A360_SESSIONS:
+        key = spec["session_name"].strip().lower()
+        row = by_name.get(key)
+        if row is None:
+            position += 1
+            row = EventSession(
+                event_id=host_event.event_id,
+                position=position,
+                created_by="action-360-web",
+            )
+            db.add(row)
+            by_name[key] = row
+            changed = True
+        row.session_name = spec["session_name"]
+        row.session_description = spec["session_description"]
+        row.session_date = spec["session_date"]
+        row.start_time = spec["start_time"]
+        row.end_time = spec["end_time"]
+        row.ends_next_day = False
+        row.venue_name = venue
+        row.venue_address = address
+        row.eligibility_mode = "ticket_types"
+        row.eligible_ticket_types = list(spec["eligible_ticket_types"])
+        row.status = "active"
+        changed = True
+    if changed:
+        try:
+            db.commit()
+        except Exception:
+            logger.exception("Could not save Action 360 sessions")
+            try:
+                db.rollback()
+            except Exception:
+                pass
 
 
 def _find_a360_event(db: Session):
@@ -960,7 +1104,7 @@ def _record_a360_attendee(
     """Store Admin attendees (FormSubmission) and Hosting attendees (EventRegistration)."""
     submission_id = None
     try:
-        from APIs.forms import _insert_form_submission, _integer_form_id_for_event
+        from APIs.forms import _insert_form_submission
 
         answers = a360_field_answers(
             name=attendee_name,
@@ -972,9 +1116,12 @@ def _record_a360_attendee(
             ticket_type=ticket_type,
             gstin=gstin,
             company=company,
+            source=A360_SOURCE,
         )
         answers["_ticket_type"] = ticket_type
         answers["_ticket_price"] = ticket_price
+        answers["_source"] = A360_SOURCE
+        answers["Source"] = "Web"
         answers["_attendee_answers"] = {
             "Name": attendee_name,
             "a360_name": attendee_name,
@@ -991,12 +1138,19 @@ def _record_a360_attendee(
             "Phone": phone,
             "Number": phone,
         }
-        form_id = _integer_form_id_for_event(db, event_id) or 1
+        form_event_id = str(getattr(host_event, "event_id", None) or event_id or "")
+        form_id = _ensure_a360_form_id(
+            db,
+            form_event_id or event_id,
+            organizer_email=str(getattr(host_event, "organizer_email", None) or ""),
+        )
+        if not form_id:
+            raise RuntimeError("Action 360 web form is missing.")
         row = _insert_form_submission(
             db,
             {
                 "form_id": form_id,
-                "event_id": event_id,
+                "event_id": form_event_id or event_id,
                 "customer_id": guest.customer_id,
                 "user_email": email,
                 "ticket_type": ticket_type,
@@ -1022,7 +1176,7 @@ def _record_a360_attendee(
             import uuid
             from Models.event_registrations import EventRegistration
 
-            note_bits = [ticket_type]
+            note_bits = ["web", ticket_type]
             if club:
                 note_bits.append("Club: " + club)
             if position:
@@ -1118,10 +1272,9 @@ def _a360_ticket_lines(
     gstin: str = "",
     company: str = "",
 ) -> List[Dict[str, Any]]:
-    reg = content.get("registration") if isinstance(content.get("registration"), dict) else {}
-    conference_name = _clean_str(reg.get("ticket_title"), 80) or "Conference"
-    youth_name = _clean_str(reg.get("youth_label"), 80) or "Youth conference"
-    pre_name = _clean_str(reg.get("pre_label"), 80) or "Pre conference"
+    conference_name = A360_TICKET_MAIN
+    youth_name = A360_TICKET_YOUTH
+    pre_name = A360_TICKET_PRE
     primary = _clean_str(primary_name, 200) or "Guest"
     primary_club = _clean_str(club, 200)
     primary_position = _clean_str(position, 80)
@@ -1393,6 +1546,7 @@ async def a360_verify_payment(
 
     event = _ensure_a360_public_event(db)
     host_event = _find_a360_host_event(db)
+    _ensure_a360_sessions(db, host_event)
     event_id = str(event.id) if event is not None else (str(host_event.event_id) if host_event is not None else None)
     if event is None:
         logger.warning("Action 360 payment stored without a published Event — tickets will not mint until Hosting is published.")
@@ -1412,7 +1566,7 @@ async def a360_verify_payment(
 
     orders_url = public_orders_url()
     for index, line in enumerate(lines):
-        ticket_type = _clean_str(line.get("ticket_type"), 100) or "Conference"
+        ticket_type = _clean_str(line.get("ticket_type"), 100) or A360_TICKET_MAIN
         quantity = max(1, min(int(line.get("quantity") or 1), 40))
         attendee_name = _clean_str(line.get("attendee_name"), 120) or _clean_str(payload.name, 120) or "Guest"
         line_club = _clean_str(line.get("club"), 200)
@@ -1441,7 +1595,10 @@ async def a360_verify_payment(
             ticket_type=ticket_type,
             gstin=line_gstin,
             company=line_company,
+            source=A360_SOURCE,
         )
+        answers["_source"] = A360_SOURCE
+        answers["Source"] = "Web"
         line_group_id = f"a360_{payment_id}_{index}"[:64]
         submission_id = _record_a360_attendee(
             db,

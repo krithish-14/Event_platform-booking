@@ -16,7 +16,10 @@ class Action360TicketFields(unittest.TestCase):
             name="Priya Shah",
             club="Rotary Club of Panaji",
             ticket_type="Youth conference",
+            source="web",
         )
+        self.assertEqual(answers["_source"], "web")
+        self.assertEqual(answers["Source"], "web")
         self.assertEqual(answers["a360_club"], "Rotary Club of Panaji")
         self.assertEqual(answers["Club Name"], "Rotary Club of Panaji")
         self.assertEqual(answers["Name"], "Priya Shah")
@@ -47,6 +50,9 @@ class Action360TicketFields(unittest.TestCase):
         )
         types = [row["ticket_type"] for row in lines]
         self.assertEqual(len(lines), 5)
+        self.assertIn("Main Conference", types)
+        self.assertIn("Youth Conference", types)
+        self.assertIn("Pre-conference", types)
         self.assertTrue(any("youth" in t.lower() for t in types))
         self.assertTrue(any("pre" in t.lower() for t in types))
         priya = [row for row in lines if row["attendee_name"] == "Priya Shah"]
@@ -93,6 +99,13 @@ class Action360TicketFields(unittest.TestCase):
         self.assertEqual(arun["phone"], "9123456789")
         self.assertEqual(arun["position"], "Guest")
         self.assertFalse(arun.get("gstin"))
+
+    def test_payment_family_key_groups_razorpay_indexes(self):
+        from APIs.bookings import _payment_family_key
+
+        self.assertEqual(_payment_family_key("pay_ABC"), "pay_ABC")
+        self.assertEqual(_payment_family_key("pay_ABC-1"), "pay_ABC")
+        self.assertEqual(_payment_family_key("pay_ABC-12"), "pay_ABC")
 
     def test_canvas_club_field_uses_registration_answer(self):
         el = {

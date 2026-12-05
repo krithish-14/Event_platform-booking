@@ -302,11 +302,14 @@
 	}
 
  function pdfFilenameForTicket(data, kind, options) {
- const short = String((data && data.booking_id) || "ticket").replace(/-/g, "").slice(0, 8).toUpperCase() || "TICKET";
+ const short = String((options && options.bookingId) || (data && data.booking_id) || "ticket").replace(/-/g, "").slice(0, 8).toUpperCase() || "TICKET";
  if (kind === "invoice") return `JOD-Invoice-${short}.pdf`;
- if (options && options.combined) return `JOD-Ticket-${short}-All.pdf`;
- const guest = String((data && data.guest_label) || "").replace(/\s+/g, "");
- return guest ? `JOD-Ticket-${short}-${guest}.pdf` : `JOD-Ticket-${short}.pdf`;
+ const type = String((options && options.ticketType) || "").replace(/[^A-Za-z0-9]+/g, "-").replace(/^-|-$/g, "");
+ const guest = String((options && options.attendeeName) || (data && data.guest_label) || "").replace(/[^A-Za-z0-9]+/g, "-").replace(/^-|-$/g, "");
+ const bits = ["JOD-Ticket", short];
+ if (type) bits.push(type);
+ if (guest) bits.push(guest);
+ return bits.join("-") + ".pdf";
  }
 
  function ensureTicketAttendeeBlock() {
@@ -327,7 +330,7 @@
 	function renderTicketMultiNav(data, onSelect) {
  let nav = document.getElementById("ticketMultiNav");
  const tickets = Array.isArray(data.tickets) ? data.tickets.filter((t) => t && t.qr_token) : [];
- const bookingQty = max(1, data.booking_quantity || data.quantity || 1);
+ const bookingQty = Math.max(tickets.length, max(1, data.booking_quantity || data.quantity || 1));
  if (tickets.length <= 1 && bookingQty <= 1) {
  if (nav) nav.hidden = true;
  return;
@@ -343,7 +346,8 @@
  nav.innerHTML = `<p class="ticket-multi-nav-title">${tickets.length} tickets in this order — select one to view or download</p><div class="ticket-multi-nav-buttons"></div>`;
  const buttons = nav.querySelector(".ticket-multi-nav-buttons");
  tickets.forEach((ticket, index) => {
- const label = ticket.attendee_name || data.attendee_name || (index === 0 ? (data.receiver_name || "Ticket 1") : `Ticket ${index + 1}`);
+ const who = ticket.attendee_name || data.attendee_name || (index === 0 ? (data.receiver_name || "Ticket 1") : `Ticket ${index + 1}`);
+ const label = ticket.ticket_type ? `${ticket.ticket_type} · ${who}` : who;
  const btn = document.createElement("button");
  btn.type = "button";
  btn.className = "ticket-multi-nav-btn" + (String(data.qr_token || "") === String(ticket.qr_token || "") ? " is-active" : "");
@@ -1078,17 +1082,15 @@
 
  async function downloadTicketPdfForToken(bookingData, token, kind, options) {
  const apiBase = getApiBase();
- const id = (bookingData && bookingData.booking_id) || getQueryParam("id") || getQueryParam("booking_id");
- const combined = Boolean(options && options.combined);
+ const id = (options && options.bookingId) || (bookingData && bookingData.booking_id) || getQueryParam("id") || getQueryParam("booking_id");
  const qsParts = [];
  if (kind === "invoice") qsParts.push("kind=invoice");
- if (combined) qsParts.push("combined=1");
- if (token && !combined) qsParts.push(`token=${encodeURIComponent(token)}`);
+ if (token) qsParts.push(`token=${encodeURIComponent(token)}`);
  const qs = qsParts.length ? `?${qsParts.join("&")}` : "";
- const url = (token && !combined)
+ const url = token
  ? `${apiBase}/api/tickets/public/${encodeURIComponent(token)}/pdf${kind === "invoice" ? "?kind=invoice" : ""}`
  : `${apiBase}/api/bookings/${encodeURIComponent(id)}/pdf${qs}`;
- const res = (token && !combined)
+ const res = token
  ? await fetch(url, { cache: "no-store", credentials: "include" })
  : await authFetch(url, { allowGuest: true });
  if (!res.ok) throw new Error("pdf");
@@ -1113,26 +1115,43 @@
  const token = (bookingData && bookingData.qr_token) || getQueryParam("token") || getQueryParam("qr");
  const id = (bookingData && bookingData.booking_id) || getQueryParam("id") || getQueryParam("booking_id");
  const tickets = Array.isArray(bookingData && bookingData.tickets) ? bookingData.tickets.filter((t) => t && t.qr_token) : [];
- const purchased = Math.max(tickets.length, Number(bookingData && bookingData.quantity) || 0);
- const btn = document.getElementById("btnDownloadTicket");
+ const btn = options && options.downloadAll
+ ? document.getElementById("btnDownloadAllTickets")
+ : document.getElementById("btnDownloadTicket");
  const previousLabel = btn ? btn.textContent : "";
  if (btn) {
  btn.disabled = true;
  btn.textContent = "Downloading\u2026";
  }
  try {
- if (kind === "ticket" && !token && !id) throw new Error("missing");
- if (kind === "ticket" && (purchased > 1 || (options && options.downloadAll))) {
- await downloadTicketPdfForToken(bookingData, token, kind, { combined: true });
+ if (kind === "ticket" && !token && !id && !tickets.length) throw new Error("missing");
+ if (kind === "ticket" && options && options.downloadAll) {
+ const list = tickets.length ? tickets : (token ? [{ qr_token: token, booking_id: id }] : []);
+ if (!list.length) throw new Error("missing");
+ for (let i = 0; i < list.length; i += 1) {
+ const item = list[i];
+ await downloadTicketPdfForToken(bookingData, item.qr_token, kind, {
+ bookingId: item.booking_id || id,
+ ticketType: item.ticket_type || "",
+ attendeeName: item.attendee_name || "",
+ });
+ if (i < list.length - 1) {
+ await new Promise((resolve) => window.setTimeout(resolve, 350));
+ }
+ }
  return;
  }
- await downloadTicketPdfForToken(bookingData, token, kind);
+ await downloadTicketPdfForToken(bookingData, token, kind, {
+ bookingId: id,
+ ticketType: bookingData && bookingData.ticket_type,
+ attendeeName: bookingData && bookingData.attendee_name,
+ });
  } catch (_) {
  printTicketCardOnly(bookingData, { includeAgenda: false, mode: kind });
  } finally {
  if (btn) {
  btn.disabled = false;
- btn.textContent = previousLabel || "Download Ticket";
+ btn.textContent = previousLabel || (options && options.downloadAll ? "Download All Tickets" : "Download Ticket");
  }
  }
 	}
@@ -1142,7 +1161,7 @@
 
 	async function switchActiveTicket(bookingData, ticket) {
  if (!ticket || !ticket.qr_token) return;
- const bookingId = bookingData.booking_id || getQueryParam("id") || getQueryParam("booking_id");
+ const bookingId = ticket.booking_id || bookingData.booking_id || getQueryParam("id") || getQueryParam("booking_id");
  if (typeof ticketReloadFn === "function") {
  const fresh = await ticketReloadFn(bookingId, ticket.qr_token);
  if (fresh && !fresh._error) {

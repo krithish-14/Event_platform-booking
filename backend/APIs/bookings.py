@@ -557,6 +557,74 @@ def _guest_label_for_index(index: int) -> str:
     return guest_label_for_index(index)
 
 
+def _payment_family_key(txn: str) -> str:
+    text = str(txn or "").strip()
+    if not text:
+        return ""
+    parts = text.rsplit("-", 1)
+    if len(parts) == 2 and parts[1].isdigit():
+        return parts[0]
+    return text
+
+
+def _related_order_tickets(db: Optional[Session], booking: Booking) -> list:
+    """Include youth/pre tickets issued on sibling bookings of the same Razorpay payment."""
+    tickets = list(_booking_tickets(booking, db=db) or [])
+    if db is None or booking is None:
+        return tickets
+    try:
+        from Models.payment_proof import PaymentProof
+    except Exception:
+        return tickets
+    try:
+        proof = (
+            db.query(PaymentProof)
+            .filter(PaymentProof.booking_id == booking.booking_id)
+            .order_by(PaymentProof.id.asc())
+            .first()
+        )
+        if proof is None and getattr(booking, "payment_id", None):
+            proof = (
+                db.query(PaymentProof)
+                .filter(PaymentProof.transaction_id == str(booking.payment_id))
+                .order_by(PaymentProof.id.asc())
+                .first()
+            )
+        family = _payment_family_key(getattr(proof, "transaction_id", None) or "")
+        if not family:
+            return tickets
+        related = (
+            db.query(PaymentProof)
+            .filter(
+                or_(
+                    PaymentProof.transaction_id == family,
+                    PaymentProof.transaction_id.like(family + "-%"),
+                )
+            )
+            .order_by(PaymentProof.id.asc())
+            .all()
+        )
+    except Exception:
+        return tickets
+    seen = {str(getattr(item, "qr_token", "") or "") for item in tickets}
+    for row in related:
+        bid = getattr(row, "booking_id", None)
+        if not bid:
+            continue
+        try:
+            sib = booking if str(bid) == str(booking.booking_id) else _lookup_booking_row(db, bid)
+        except Exception:
+            sib = None
+        if sib is None:
+            continue
+        for item in _booking_tickets(sib, db=db) or []:
+            token = str(getattr(item, "qr_token", "") or "")
+            if token and token not in seen:
+                tickets.append(item)
+                seen.add(token)
+    return tickets
+
+
 def _serialize_ticket_rows(tickets: list, active_token: str = "") -> list:
     rows = []
     active = (active_token or "").strip()
@@ -567,6 +635,7 @@ def _serialize_ticket_rows(tickets: list, active_token: str = "") -> list:
         rows.append({
             "ticket_id": str(getattr(ticket, "ticket_id", "")),
             "qr_token": token,
+            "booking_id": str(getattr(ticket, "booking_id", "") or ""),
             "ticket_status": getattr(ticket, "ticket_status", None),
             "used_at": getattr(ticket, "used_at", None),
             "ticket_index": index,
@@ -1100,7 +1169,7 @@ def _serialize_booking(b: Booking, db: Optional[Session] = None, *, active_qr_to
     event_title = b.event.title if b.event else "Event"
     event_venue = (b.event.venue or b.event.location) if b.event else None
     event_start = b.event.start_date if b.event else None
-    tickets = _booking_tickets(b, db=db)
+    tickets = _related_order_tickets(db, b) if db is not None else _booking_tickets(b, db=db)
     active_token = (active_qr_token or "").strip()
     active_ticket = None
     active_index = 0
@@ -1657,8 +1726,7 @@ def _ticket_pdf_http_response(
         item for item in _booking_tickets(booking, db=db)
         if (getattr(item, "qr_token", None) or "").strip()
     ]
-    # A group package download is one PDF with a page for every person, named buyer then guests.
-    use_combined = kind_key == "ticket" and len(issued) > 1
+    use_combined = bool(combined) and kind_key == "ticket" and len(issued) > 1
     if use_combined:
         pdf = build_combined_mticket_pdf_from_booking(booking, db=db, include_qr=include_qr)
         ticket_index = -1

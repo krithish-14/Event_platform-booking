@@ -957,6 +957,13 @@ button.admin-event-title:focus-visible {
 	font-weight: 700;
 }
 
+.admin-badge.web {
+	background: #e0f2fe;
+	color: #075985;
+	text-transform: lowercase;
+	font-weight: 700;
+	margin-left: 0.35rem;
+}
 .admin-badge.ready {
 	background: #ecfdf3;
 	color: #166534;

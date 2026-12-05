@@ -180,11 +180,11 @@
 			return `<tr data-id="${escapeHtml(recordId)}" data-kind="cancel">
 				<td>${attendeeCellHtml(row)}</td>
 				<td>
-					<button type="button" class="admin-event-title" data-event-key="${escapeHtml(eventKey(row))}" title="Show only this event">${escapeHtml(row.event_title)}</button>
+					<button type="button" class="admin-event-title" data-event-key="${escapeHtml(eventKey(row))}" title="Show only this event">${escapeHtml(row.event_title)}${eventSource(row) === "web" ? " (web)" : ""}</button>
 					<div class="admin-muted">${escapeHtml(row.event_venue || "")}</div>
 				</td>
 				<td>
-					<div class="admin-ticket-title">${escapeHtml(row.ticket_type || "Ticket")}</div>
+					<div class="admin-ticket-title">${escapeHtml(row.ticket_type || "Ticket")}${eventSource(row) === "web" ? ' <span class="admin-badge web">web</span>' : ""}</div>
 					<div class="admin-muted">\u20b9${Number(row.ticket_price || 0).toLocaleString("en-IN")}</div>
 				</td>
 				<td class="admin-submitted">${escapeHtml(formatWhen(row.submitted_at))}</td>
@@ -205,11 +205,11 @@
 		return `<tr data-id="${recordId}" data-kind="${escapeHtml(kind)}">
 			<td>${attendeeCellHtml(row)}</td>
 			<td>
-				<button type="button" class="admin-event-title" data-event-key="${escapeHtml(eventKey(row))}" title="Show only this event">${escapeHtml(row.event_title)}</button>
+				<button type="button" class="admin-event-title" data-event-key="${escapeHtml(eventKey(row))}" title="Show only this event">${escapeHtml(row.event_title)}${eventSource(row) === "web" ? " (web)" : ""}</button>
 				<div class="admin-muted">${escapeHtml(row.event_venue || "")}</div>
 			</td>
 			<td>
-				<div class="admin-ticket-title">${escapeHtml(row.ticket_type || "Ticket")}</div>
+				<div class="admin-ticket-title">${escapeHtml(row.ticket_type || "Ticket")}${eventSource(row) === "web" ? ' <span class="admin-badge web">web</span>' : ""}</div>
 				<div class="admin-muted">\u20b9${Number(row.ticket_price || 0).toLocaleString("en-IN")}</div>
 				${row.transaction_id ? `<div class="admin-muted">Txn ${escapeHtml(row.transaction_id)}</div>` : ""}
 			</td>
@@ -611,11 +611,16 @@
 		}
 		window.__adminData = payload;
 	}
+	function eventSource(row) {
+		return String((row && row.source) || "").trim().toLowerCase();
+	}
+
 	function eventKey(row) {
 		const compact = compactEventId(row && row.event_id);
-		if (compact) return `id:${compact}`;
+		const suffix = eventSource(row) === "web" ? ":web" : "";
+		if (compact) return `id:${compact}${suffix}`;
 		const title = String((row && row.event_title) || "Event").trim() || "Event";
-		return `title:${title.toLowerCase()}`;
+		return `title:${title.toLowerCase()}${suffix}`;
 	}
 
 	function currentEventFilter() {
@@ -645,7 +650,7 @@
 		(rows || []).forEach((row) => {
 			const key = eventKey(row);
 			if (seen.has(key)) return;
-			const title = String(row.event_title || "Event").trim() || "Event";
+			const title = (String(row.event_title || "Event").trim() || "Event") + (eventSource(row) === "web" ? " (web)" : "");
 			seen.set(key, title);
 		});
 		const options = Array.from(seen.entries()).sort((a, b) => a[1].localeCompare(b[1], undefined, { sensitivity: "base" }));

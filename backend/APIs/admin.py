@@ -881,6 +881,26 @@ def _booking_status_value(booking) -> str:
     return str(getattr(booking, "status", None) or "").strip().upper()
 
 
+def _record_source(answers: Any, extra: Any = None) -> str:
+    blob = answers if isinstance(answers, dict) else {}
+    extra_blob = extra if isinstance(extra, dict) else {}
+    text = str(
+        blob.get("_source")
+        or blob.get("Source")
+        or extra_blob.get("_source")
+        or extra_blob.get("Source")
+        or ""
+    ).strip().lower()
+    if text in {"web", "website"}:
+        return "web"
+    group_id = str(blob.get("_group_id") or extra_blob.get("group_id") or extra_blob.get("_group_id") or "")
+    if group_id.lower().startswith("a360_"):
+        return "web"
+    if blob.get("a360_name") or extra_blob.get("a360_name"):
+        return "web"
+    return ""
+
+
 def _hide_from_admin_lists(item: dict) -> bool:
     """Keep pending cancels in the Cancellation request tab only.
 
@@ -1063,6 +1083,9 @@ def _serialize_submission(db: Session, row: FormSubmission, booking_id_text: Opt
     if price is None:
         price = row.ticket_price
     event = _lookup_event(db, row.event_id)
+    source = _record_source(answers, {"group_id": getattr(row, "group_id", "")})
+    event_title = getattr(event, "title", None) or ("Action 360 Conference" if source == "web" else "Event")
+    event_id_out = str(getattr(event, "id", None) or row.event_id or "")
     if booking_id_text is None:
         booking_id_text = form_submission_booking_id(db, getattr(row, "id", None))
     booking = _reload_booking(db, booking_id_text)
@@ -1097,8 +1120,9 @@ def _serialize_submission(db: Session, row: FormSubmission, booking_id_text: Opt
         "kind": "form",
         "id": row.id,
         "submission_id": row.id,
-        "event_id": str(row.event_id or ""),
-        "event_title": getattr(event, "title", None) or "Event",
+        "event_id": event_id_out,
+        "event_title": event_title,
+        "source": source or None,
         "event_venue": getattr(event, "venue", None) or getattr(event, "location", None),
         "user_email": email or form_email or row.user_email,
         "attendee_name": name or form_name,
@@ -1174,18 +1198,24 @@ def _serialize_payment_proof(db: Session, row: PaymentProof, booking_id_text: Op
     }
     proof_answers = getattr(row, "answers_json", None)
     if isinstance(proof_answers, dict):
-        for key in ("Club", "Position", "Food preference", "Name"):
+        for key in ("Club", "Position", "Food preference", "Name", "Source"):
             extra_val = str(proof_answers.get(key) or "").strip()
             if extra_val and not str(answers.get(key) or "").strip():
                 answers[key] = extra_val
+    source = _record_source(proof_answers, answers)
+    if source == "web" and not answers.get("Source"):
+        answers["Source"] = "Web"
+    event_title = getattr(event, "title", None) or ("Action 360 Conference" if source == "web" else "Event")
+    event_id_out = str(getattr(event, "id", None) or row.event_id or "")
     if shot:
         answers["Screenshot"] = shot
     return {
         "kind": "payment",
         "id": row.id,
         "submission_id": row.id,
-        "event_id": str(row.event_id or ""),
-        "event_title": getattr(event, "title", None) or "Event",
+        "event_id": event_id_out,
+        "event_title": event_title,
+        "source": source or None,
         "event_venue": getattr(event, "venue", None) or getattr(event, "location", None),
         "user_email": email or row.attendee_email,
         "attendee_name": name,

@@ -25,9 +25,23 @@
 		return trimmed;
 	}
 
+	function revealTarget(el) {
+		if (!el) return el;
+		return el.querySelector(".about-reveal-inner") || el;
+	}
+
+	function wrapReveal(el) {
+		if (!el || el.querySelector(".about-reveal-inner")) return;
+		var inner = document.createElement("span");
+		inner.className = "about-reveal-inner";
+		while (el.firstChild) inner.appendChild(el.firstChild);
+		el.appendChild(inner);
+		el.classList.add("about-reveal");
+	}
+
 	function setText(el, value) {
 		if (!el || value == null) return;
-		el.textContent = String(value);
+		revealTarget(el).textContent = String(value);
 	}
 
 	function mentionsGoa(value) {
@@ -199,7 +213,7 @@
 			var descEl = slide.querySelector(".about-desc");
 			if (descEl && item.desc != null) {
 				var desc = String(item.desc).replace(/₹4,999/g, "₹1").replace(/4,999/g, "1").replace(/4999/g, "1");
-				descEl.innerHTML = escapeHtml(desc).replace(/\n/g, "<br>");
+				revealTarget(descEl).innerHTML = escapeHtml(desc).replace(/\n/g, "<br>");
 			}
 			setText(slide.querySelector(".about-visual-label"), item.label || item.title);
 			var art = slide.querySelector(".about-visual-art");
@@ -211,9 +225,14 @@
 			}
 			var cta = slide.querySelector(".about-cta");
 			if (cta && item.cta) {
-				cta.innerHTML = escapeHtml(item.cta) + ' <span aria-hidden="true">→</span>';
+				revealTarget(cta).textContent = String(item.cta).replace(/\s*→\s*$/u, "").trim() || "Register now";
 				if (item.cta_href) cta.setAttribute("href", item.cta_href);
 			}
+			wrapReveal(slide.querySelector(".about-num"));
+			wrapReveal(slide.querySelector(".about-copy-main h2"));
+			wrapReveal(slide.querySelector(".about-meta"));
+			wrapReveal(slide.querySelector(".about-desc"));
+			wrapReveal(slide.querySelector(".about-cta"));
 		});
 
 		var venue = content.venue || {};
@@ -251,7 +270,7 @@
 		}
 		var defaultPoints = [
 			"Youth Conference — 6th March 2027 morning · 9:00 AM – 5:00 PM",
-			"Pre-conference — 6th March 2027 evening · 6:00 PM – 10:00 PM",
+			"Pre-conference — 6th March 2027 evening · 6:00 PM – 10:30 PM",
 			"Main Conference — 7th March 2027"
 		];
 		var points = Array.isArray(reg.points) ? reg.points : [];

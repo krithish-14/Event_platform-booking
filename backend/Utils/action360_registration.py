@@ -46,6 +46,7 @@ def field_answers(
     ticket_type: str = "",
     gstin: str = "",
     company: str = "",
+    source: str = "",
 ) -> Dict[str, Any]:
     """Keys ticket canvas / PDF lookup by question id and human label."""
     out: Dict[str, Any] = {}
@@ -92,6 +93,10 @@ def field_answers(
     if company:
         _put("a360_company", "Company Name", company)
         out["Company"] = str(company).strip()
+    if source:
+        label = str(source).strip()
+        out["_source"] = label.lower()
+        out["Source"] = label
     return out
 
 
