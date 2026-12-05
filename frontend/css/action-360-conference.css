@@ -304,24 +304,23 @@ button, a { -webkit-tap-highlight-color: transparent; }
 	pointer-events: none;
 }
 .hero-logo::before {
-	width: 145%;
-	height: 180%;
+	width: 118%;
+	height: 140%;
 	border-radius: 50%;
 	background: radial-gradient(
 		ellipse at center,
-		rgba(255, 255, 255, .72) 0%,
-		rgba(255, 255, 255, .38) 28%,
-		rgba(255, 255, 255, .12) 52%,
-		transparent 72%
+		rgba(255, 255, 255, .18) 0%,
+		rgba(255, 255, 255, .08) 36%,
+		transparent 68%
 	);
-	filter: blur(20px);
+	filter: blur(18px);
 }
 .hero-logo::after {
-	width: 96%;
-	height: 62%;
+	width: 88%;
+	height: 48%;
 	border-radius: 999px;
-	background: rgba(255, 255, 255, .34);
-	filter: blur(16px);
+	background: rgba(255, 255, 255, .08);
+	filter: blur(14px);
 }
 .hero-logo img {
 	position: relative;
@@ -332,9 +331,8 @@ button, a { -webkit-tap-highlight-color: transparent; }
 	max-height: 200px;
 	object-fit: contain;
 	filter:
-		drop-shadow(0 0 10px rgba(255, 255, 255, .85))
-		drop-shadow(0 0 28px rgba(255, 255, 255, .5))
-		drop-shadow(0 8px 32px rgba(6, 22, 51, .35));
+		drop-shadow(0 0 8px rgba(255, 255, 255, .22))
+		drop-shadow(0 6px 22px rgba(6, 22, 51, .4));
 }
 .hero-lead {
 	margin: 6px 0 28px;
