@@ -954,6 +954,8 @@ def _record_a360_attendee(
     attendee_index: int,
     is_buyer: bool,
     payment_ref: str,
+    gstin: str = "",
+    company: str = "",
 ) -> Optional[int]:
     """Store Admin attendees (FormSubmission) and Hosting attendees (EventRegistration)."""
     submission_id = None
@@ -968,6 +970,8 @@ def _record_a360_attendee(
             position=position,
             food=food,
             ticket_type=ticket_type,
+            gstin=gstin,
+            company=company,
         )
         answers["_ticket_type"] = ticket_type
         answers["_ticket_price"] = ticket_price
@@ -1074,6 +1078,8 @@ def _extra_attendees(extras: Any) -> List[Dict[str, Any]]:
             club = _clean_str(row.get("club") or row.get("c"), 200)
             position = _clean_str(row.get("position") or row.get("o"), 80)
             food = _clean_str(row.get("food") or row.get("f"), 80)
+            extra_email = _clean_str(row.get("email") or row.get("e"), 255)
+            extra_phone = _clean_str(row.get("phone") or row.get("m"), 20)
         else:
             name = _clean_str(getattr(row, "name", ""), 200)
             youth = _truthy_flag(getattr(row, "youth", False))
@@ -1081,6 +1087,8 @@ def _extra_attendees(extras: Any) -> List[Dict[str, Any]]:
             club = _clean_str(getattr(row, "club", ""), 200)
             position = _clean_str(getattr(row, "position", ""), 80)
             food = _clean_str(getattr(row, "food", ""), 80)
+            extra_email = _clean_str(getattr(row, "email", ""), 255)
+            extra_phone = _clean_str(getattr(row, "phone", ""), 20)
         people.append({
             "name": name,
             "youth": youth,
@@ -1088,6 +1096,8 @@ def _extra_attendees(extras: Any) -> List[Dict[str, Any]]:
             "club": club,
             "position": position,
             "food": food,
+            "email": extra_email,
+            "phone": extra_phone,
         })
     return people
 
@@ -1103,6 +1113,10 @@ def _a360_ticket_lines(
     club: str = "",
     position: str = "",
     food: str = "",
+    email: str = "",
+    phone: str = "",
+    gstin: str = "",
+    company: str = "",
 ) -> List[Dict[str, Any]]:
     reg = content.get("registration") if isinstance(content.get("registration"), dict) else {}
     conference_name = _clean_str(reg.get("ticket_title"), 80) or "Conference"
@@ -1119,6 +1133,10 @@ def _a360_ticket_lines(
         "club": primary_club,
         "position": primary_position,
         "food": primary_food,
+        "email": _clean_str(email, 255),
+        "phone": _clean_str(phone, 20),
+        "gstin": _clean_str(gstin, 20),
+        "company": _clean_str(company, 120),
     }] + _extra_attendees(extras)
     wanted = max(1, min(int(qty or 1), 40))
     while len(people) < wanted:
@@ -1129,6 +1147,8 @@ def _a360_ticket_lines(
             "club": primary_club,
             "position": primary_position,
             "food": primary_food,
+            "email": _clean_str(email, 255),
+            "phone": _clean_str(phone, 20),
         })
     people = people[:wanted]
     lines: List[Dict[str, Any]] = []
@@ -1141,6 +1161,10 @@ def _a360_ticket_lines(
             "club": _clean_str(person.get("club"), 200),
             "position": _clean_str(person.get("position"), 80),
             "food": _clean_str(person.get("food"), 80),
+            "email": _clean_str(person.get("email"), 255),
+            "phone": _clean_str(person.get("phone"), 20),
+            "gstin": _clean_str(person.get("gstin"), 20),
+            "company": _clean_str(person.get("company"), 120),
         }
         lines.append(line)
         if person.get("youth"):
@@ -1155,6 +1179,8 @@ class A360ExtraBody(BaseModel):
     club: str = Field(default="", max_length=200)
     position: str = Field(default="", max_length=80)
     food: str = Field(default="", max_length=80)
+    phone: str = Field(default="", max_length=20)
+    email: str = Field(default="", max_length=255)
     youth: bool = False
     pre: bool = False
 
@@ -1168,6 +1194,8 @@ class A360CheckoutBody(BaseModel):
     club: str = Field(default="", max_length=200)
     position: str = Field(default="", max_length=80)
     food: str = Field(default="", max_length=80)
+    gstin: str = Field(default="", max_length=20)
+    company: str = Field(default="", max_length=120)
     youth: bool = False
     pre: bool = False
     extras: List[A360ExtraBody] = Field(default_factory=list)
@@ -1185,6 +1213,8 @@ class A360VerifyBody(BaseModel):
     club: str = Field(default="", max_length=200)
     position: str = Field(default="", max_length=80)
     food: str = Field(default="", max_length=80)
+    gstin: str = Field(default="", max_length=20)
+    company: str = Field(default="", max_length=120)
     youth: bool = False
     pre: bool = False
     extras: List[A360ExtraBody] = Field(default_factory=list)
@@ -1227,6 +1257,10 @@ async def a360_create_order(
         club=payload.club,
         position=payload.position,
         food=payload.food,
+        email=email,
+        phone=phone,
+        gstin=_clean_str(payload.gstin, 20),
+        company=_clean_str(payload.company, 120),
     )
     from APIs.payments import _razorpay_client
 
@@ -1247,6 +1281,8 @@ async def a360_create_order(
                     "club": _clean_str(payload.club, 80),
                     "position": _clean_str(payload.position, 40),
                     "food": _clean_str(payload.food, 40),
+                    "gstin": _clean_str(payload.gstin, 20),
+                    "company": _clean_str(payload.company, 40),
                     "quantity": str(payload.quantity),
                     "youth": "1" if payload.youth else "0",
                     "pre": "1" if payload.pre else "0",
@@ -1337,6 +1373,8 @@ async def a360_verify_payment(
     club = _clean_str(payload.club, 200) or _clean_str(notes.get("club"), 200)
     position = _clean_str(payload.position, 80) or _clean_str(notes.get("position"), 80)
     food = _clean_str(payload.food, 80) or _clean_str(notes.get("food"), 80)
+    gstin = _clean_str(payload.gstin, 20) or _clean_str(notes.get("gstin"), 20)
+    company = _clean_str(payload.company, 120) or _clean_str(notes.get("company"), 120)
     lines = _a360_ticket_lines(
         content,
         qty=qty,
@@ -1347,6 +1385,10 @@ async def a360_verify_payment(
         club=club,
         position=position,
         food=food,
+        email=email,
+        phone=phone,
+        gstin=gstin,
+        company=company,
     )
 
     event = _ensure_a360_public_event(db)
@@ -1376,6 +1418,10 @@ async def a360_verify_payment(
         line_club = _clean_str(line.get("club"), 200)
         line_position = _clean_str(line.get("position"), 80)
         line_food = _clean_str(line.get("food"), 80)
+        line_email = _guest_email(line.get("email")) or email
+        line_phone = _in_phone(str(line.get("phone") or "")) or phone
+        line_gstin = _clean_str(line.get("gstin"), 20)
+        line_company = _clean_str(line.get("company"), 120)
         line_amount = conference_price * quantity
         lowered = ticket_type.lower()
         if "youth" in lowered:
@@ -1387,12 +1433,14 @@ async def a360_verify_payment(
         txn = payment_id if index == 0 else f"{payment_id}-{index}"
         answers = a360_field_answers(
             name=attendee_name,
-            email=email,
-            phone=phone,
+            email=line_email,
+            phone=line_phone,
             club=line_club,
             position=line_position,
             food=line_food,
             ticket_type=ticket_type,
+            gstin=line_gstin,
+            company=line_company,
         )
         line_group_id = f"a360_{payment_id}_{index}"[:64]
         submission_id = _record_a360_attendee(
@@ -1401,13 +1449,15 @@ async def a360_verify_payment(
             event_id=event_id,
             host_event=host_event,
             attendee_name=attendee_name,
-            email=email,
-            phone=phone,
+            email=line_email,
+            phone=line_phone,
             club=line_club,
             position=line_position,
             food=line_food,
             ticket_type=ticket_type,
             ticket_price=line_amount,
+            gstin=line_gstin,
+            company=line_company,
             group_id=line_group_id,
             attendee_index=index,
             is_buyer=index == 0,
@@ -1421,8 +1471,8 @@ async def a360_verify_payment(
             "quantity": quantity,
             "attendee_count": quantity,
             "attendee_name": attendee_name,
-            "attendee_email": email,
-            "attendee_phone": phone,
+            "attendee_email": line_email,
+            "attendee_phone": line_phone,
             "bank_name": "Razorpay",
             "transaction_id": txn[:120],
             "status": "payment_submitted",

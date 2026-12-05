@@ -22,7 +22,7 @@
 	<link rel="preconnect" href="https://fonts.googleapis.com" />
 	<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
 	<link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Playfair+Display:ital,wght@0,500;0,600;0,700;1,500;1,600;1,700&display=swap" rel="stylesheet" />
-	<link rel="stylesheet" href="css/action-360-conference.css?v=77" />
+	<link rel="stylesheet" href="css/action-360-conference.css?v=79" />
 </head>
 <body class="register-page">
 	<a class="register-home-link" href="action-360-conference.html">← Back to conference</a>
@@ -40,48 +40,14 @@
 				<div class="register-panel-head">
 					<h1 id="registerFlowTitle">Registration Form</h1>
 					<ol class="register-steps" id="registerSteps" aria-label="Registration steps">
-						<li class="is-active" data-step="1"><span>1</span> Select your club</li>
-						<li data-step="2"><span>2</span> Select ticket</li>
-						<li data-step="3"><span>3</span> Attendee details</li>
-						<li data-step="4"><span>4</span> Bill &amp; pay</li>
+						<li class="is-active" data-step="1"><span>1</span> Select ticket</li>
+						<li data-step="2"><span>2</span> Attendee details</li>
+						<li data-step="3"><span>3</span> Bill &amp; pay</li>
 					</ol>
 				</div>
 
-				<!-- Step 1 -->
 				<div class="register-step-view is-active" data-view="1" id="registerStep1">
-					<div class="register-fields">
-						<label class="register-field" id="clubFieldWrap">
-							<span>Club <em>*</em></span>
-							<select id="clubSelect" required>
-								<option value="" selected disabled>Select club</option>
-							</select>
-						</label>
-
-						<label class="register-field is-hidden" id="clubOtherWrap">
-							<span>Enter club name <em>*</em></span>
-							<input type="text" id="clubOtherInput" placeholder="Enter your District and Club name" autocomplete="organization" />
-							<small class="register-field-hint">Eg: (District) club name.</small>
-						</label>
-
-						<label class="register-field" id="nameSelectWrap">
-							<span>Name <em>*</em></span>
-							<select id="nameSelect" disabled>
-								<option value="" selected disabled>Select your club first</option>
-							</select>
-						</label>
-
-						<label class="register-field is-hidden" id="nameTextWrap">
-							<span>Name <em>*</em></span>
-							<input type="text" id="nameTextInput" placeholder="Enter your full name" autocomplete="name" />
-						</label>
-					</div>
-					<p class="register-help">Clubs are listed in District 3234 order. Pick your club, then your name. Cannot find your name? Choose <strong>Others</strong> under Club, or contact us at 9150904455.</p>
-					<button type="button" class="register-next-btn" id="registerToTickets" disabled>Continue to tickets</button>
-				</div>
-
-				<!-- Step 2: Conference ticket only -->
-				<div class="register-step-view" data-view="2" id="registerStep2" hidden>
-					<p class="register-selected" id="registerSelectedLabel"></p>
+					<p class="register-selected">Main Conference ticket includes GST.</p>
 					<div class="register-ticket-pick register-ticket-pick-single">
 						<article class="reg-ticket-card is-selected" id="conferenceTicket" data-price="1">
 							<span class="reg-ticket-check" aria-hidden="true"></span>
@@ -92,46 +58,95 @@
 							</span>
 						</article>
 					</div>
-
-					<div class="register-summary" id="registerSummaryStep2">
+					<div class="register-summary" id="registerSummaryStep1">
 						<div class="register-summary-row is-total"><span>Total payable</span><strong id="sumTotal2">₹1</strong></div>
 						<p class="register-gst-note">GST included</p>
 					</div>
-
 					<div class="register-actions">
-						<button type="button" class="register-back-btn" id="registerBack1">Back</button>
-						<button type="button" class="register-buy-btn" id="registerBuy">Buy Ticket</button>
+						<button type="button" class="register-buy-btn" id="registerBuy">Continue to registration</button>
 					</div>
 				</div>
 
-				<!-- Step 3: Primary details + add tickets + interest add-ons -->
-				<div class="register-step-view" data-view="3" id="registerStep3" hidden>
+				<div class="register-step-view" data-view="2" id="registerStep2" hidden>
 					<div class="attendee-layout">
 						<div class="attendee-main">
-							<p class="register-selected" id="registerSelectedLabel3"></p>
-
 							<div class="attendee-block" data-primary="true">
 								<p class="attendee-block-title">Primary attendee</p>
-								<div class="register-fields">
-									<label class="register-field">
-										<span>Phone number <em>*</em></span>
-										<input type="tel" id="primaryPhone" placeholder="10-digit mobile number" inputmode="numeric" autocomplete="tel" />
-									</label>
-									<label class="register-field">
-										<span>Email <em>*</em></span>
-										<input type="email" id="primaryEmail" placeholder="name@example.com" autocomplete="email" />
-									</label>
-									<label class="register-field">
-										<span>Position <em>*</em></span>
-										<select id="primaryPosition">
-											<option value="" selected disabled>Select position</option>
-											<option value="Rotarian">Rotarian</option>
-											<option value="ANN">ANN</option>
-											<option value="Annette">Annette</option>
-											<option value="Rotaractor">Rotaractor</option>
-											<option value="Interactor">Interactor</option>
-										</select>
-									</label>
+
+								<section class="form-group" aria-labelledby="primaryCategoryLegend">
+									<fieldset class="register-field register-field-span register-choice category-fieldset">
+										<legend id="primaryCategoryLegend">Select your category <em>*</em></legend>
+										<div class="category-pills" role="radiogroup" aria-label="Select your category">
+											<label class="category-pill"><input type="radio" name="primaryCategory" value="Rotarian" /><span>Rotarian</span></label>
+											<label class="category-pill"><input type="radio" name="primaryCategory" value="ANN" /><span>ANN</span></label>
+											<label class="category-pill"><input type="radio" name="primaryCategory" value="Annette" /><span>Annette</span></label>
+											<label class="category-pill"><input type="radio" name="primaryCategory" value="Rotaractor" /><span>Rotaractor</span></label>
+											<label class="category-pill"><input type="radio" name="primaryCategory" value="Guest" /><span>Guest</span></label>
+										</div>
+										<small class="field-error" data-error-for="primaryCategory" hidden></small>
+									</fieldset>
+								</section>
+
+								<section class="form-group" data-show="club-select" hidden>
+									<p class="form-group-label">Club information</p>
+									<div class="register-fields">
+										<label class="register-field" id="clubFieldWrap">
+											<span>Club name <em>*</em></span>
+											<select id="clubSelect">
+												<option value="" selected disabled>Select club</option>
+											</select>
+											<small class="field-error" data-error-for="clubSelect" hidden></small>
+										</label>
+										<label class="register-field is-hidden" id="clubOtherWrap">
+											<span>Enter club name <em>*</em></span>
+											<input type="text" id="clubOtherInput" placeholder="Enter your District and Club name" autocomplete="organization" />
+											<small class="register-field-hint">Eg: (District) club name.</small>
+											<small class="field-error" data-error-for="clubOtherInput" hidden></small>
+										</label>
+										<label class="register-field" id="nameSelectWrap">
+											<span>Name <em>*</em></span>
+											<select id="nameSelect" disabled>
+												<option value="" selected disabled>Select your club first</option>
+											</select>
+											<small class="field-error" data-error-for="nameSelect" hidden></small>
+										</label>
+									</div>
+								</section>
+
+								<section class="form-group" data-show="club-text" hidden>
+									<p class="form-group-label">Club information</p>
+									<div class="register-fields">
+										<label class="register-field">
+											<span>Club name <em>*</em></span>
+											<input type="text" id="clubTextInput" placeholder="Enter club name" autocomplete="organization" />
+											<small class="field-error" data-error-for="clubTextInput" hidden></small>
+										</label>
+									</div>
+								</section>
+
+								<section class="form-group" data-show="personal" hidden>
+									<p class="form-group-label">Personal information</p>
+									<div class="register-fields">
+										<label class="register-field is-hidden" id="nameTextWrap">
+											<span>Name <em>*</em></span>
+											<input type="text" id="nameTextInput" placeholder="Enter your full name" autocomplete="name" />
+											<small class="field-error" data-error-for="nameTextInput" hidden></small>
+										</label>
+										<label class="register-field">
+											<span>Phone number <em>*</em></span>
+											<input type="tel" id="primaryPhone" placeholder="10-digit mobile number" inputmode="numeric" autocomplete="tel" />
+											<small class="field-error" data-error-for="primaryPhone" hidden></small>
+										</label>
+										<label class="register-field">
+											<span>Email address <em>*</em></span>
+											<input type="email" id="primaryEmail" placeholder="name@example.com" autocomplete="email" />
+											<small class="field-error" data-error-for="primaryEmail" hidden></small>
+										</label>
+									</div>
+								</section>
+
+								<section class="form-group" data-show="food" hidden>
+									<p class="form-group-label">Food preference</p>
 									<fieldset class="register-field register-choice register-choice-stack">
 										<legend>What would you prefer? <em>*</em></legend>
 										<label class="choice-pill">
@@ -144,56 +159,76 @@
 											<span class="choice-radio" aria-hidden="true"></span>
 											<span class="choice-label">Non-vegetarian</span>
 										</label>
+										<small class="field-error" data-error-for="primaryFood" hidden></small>
 									</fieldset>
-								</div>
-								<div class="interest-section">
-									<p class="attendee-block-title">Additional interests</p>
-									<div class="interest-cards">
-										<div class="interest-card" data-addon="youth" data-price="1999">
-											<div class="interest-card-copy">
-												<p class="interest-card-title">Youth conference — 6th March 2027 <em>*</em></p>
-												<p class="interest-card-price">₹1,999.00</p>
+								</section>
+
+								<section class="form-group" data-show="addons" hidden>
+									<div class="interest-section">
+										<p class="attendee-block-title">Conference participation</p>
+										<div class="interest-cards">
+											<div class="interest-card" data-addon="youth" data-price="1999">
+												<div class="interest-card-copy">
+													<p class="interest-card-title">Youth conference — 6th March 2027 <em>*</em></p>
+													<p class="interest-card-price">₹1,999.00</p>
+												</div>
+												<div class="interest-toggle" role="group" aria-label="Youth conference interest">
+													<label class="interest-toggle-opt">
+														<input type="radio" name="interestYouth" value="yes" />
+														<span>Yes</span>
+													</label>
+													<label class="interest-toggle-opt">
+														<input type="radio" name="interestYouth" value="no" />
+														<span>No</span>
+													</label>
+												</div>
 											</div>
-											<div class="interest-toggle" role="group" aria-label="Youth conference interest">
-												<label class="interest-toggle-opt">
-													<input type="radio" name="interestYouth" value="yes" />
-													<span>Yes</span>
-												</label>
-												<label class="interest-toggle-opt">
-													<input type="radio" name="interestYouth" value="no" />
-													<span>No</span>
-												</label>
+											<div class="interest-card" data-addon="pre" data-price="1499">
+												<div class="interest-card-copy">
+													<p class="interest-card-title">Pre conference — 6th March 2027 <em>*</em></p>
+													<p class="interest-card-price">₹1,499.00</p>
+												</div>
+												<div class="interest-toggle" role="group" aria-label="Pre conference interest">
+													<label class="interest-toggle-opt">
+														<input type="radio" name="interestPre" value="yes" />
+														<span>Yes</span>
+													</label>
+													<label class="interest-toggle-opt">
+														<input type="radio" name="interestPre" value="no" />
+														<span>No</span>
+													</label>
+												</div>
 											</div>
 										</div>
-										<div class="interest-card" data-addon="pre" data-price="1499">
-											<div class="interest-card-copy">
-												<p class="interest-card-title">Pre conference — 6th March 2027 <em>*</em></p>
-												<p class="interest-card-price">₹1,499.00</p>
-											</div>
-											<div class="interest-toggle" role="group" aria-label="Pre conference interest">
-												<label class="interest-toggle-opt">
-													<input type="radio" name="interestPre" value="yes" />
-													<span>Yes</span>
-												</label>
-												<label class="interest-toggle-opt">
-													<input type="radio" name="interestPre" value="no" />
-													<span>No</span>
-												</label>
-											</div>
-										</div>
+										<small class="field-error" data-error-for="primaryAddons" hidden></small>
 									</div>
-								</div>
+								</section>
+
+								<section class="form-group" data-show="billing" hidden>
+									<p class="form-group-label">Optional billing information</p>
+									<div class="register-fields">
+										<label class="register-field">
+											<span>GSTIN</span>
+											<input type="text" id="primaryGstin" placeholder="Optional" maxlength="15" autocomplete="off" />
+											<small class="field-error" data-error-for="primaryGstin" hidden></small>
+										</label>
+										<label class="register-field">
+											<span>Company name</span>
+											<input type="text" id="primaryCompany" placeholder="Optional" maxlength="120" autocomplete="organization" />
+										</label>
+									</div>
+								</section>
 							</div>
 
 							<div class="extra-tickets-head">
 								<p class="attendee-block-title">Additional tickets</p>
-								<button type="button" class="register-add-btn" id="addTicketBtn">+ Add ticket</button>
+								<button type="button" class="register-add-btn" id="addTicketBtn">+ Add additional ticket</button>
 							</div>
 							<div id="extraTickets" class="extra-tickets"></div>
 
-							<div class="register-actions">
-								<button type="button" class="register-back-btn" id="registerBack2">Back</button>
-								<button type="button" class="register-buy-btn" id="registerSubmit" disabled>Continue</button>
+							<div class="register-actions register-actions-desktop">
+								<button type="button" class="register-back-btn" id="registerBack1">Back</button>
+								<button type="button" class="register-buy-btn" id="registerSubmit" disabled>Continue to payment</button>
 							</div>
 						</div>
 
@@ -217,15 +252,14 @@
 					</div>
 				</div>
 
-				<!-- Step 4: Bill then Razorpay -->
-				<div class="register-step-view" data-view="4" id="registerStep4" hidden>
+				<div class="register-step-view" data-view="3" id="registerStep3" hidden>
 					<div class="bill-layout">
 						<div class="bill-card-panel">
-							<p class="attendee-block-title">Ticket bill</p>
-							<p class="register-help" id="billIntro">Review your registration, then pay securely with Razorpay.</p>
+							<p class="attendee-block-title">Booking summary</p>
+							<p class="register-help" id="billIntro">Review every attendee, then pay securely with Razorpay.</p>
 							<div class="bill-rows" id="billDetailRows"></div>
 							<div class="register-actions">
-								<button type="button" class="register-back-btn" id="registerBack3">Back</button>
+								<button type="button" class="register-back-btn" id="registerBack2">Back</button>
 								<button type="button" class="register-buy-btn" id="registerPayNow">Pay now</button>
 							</div>
 							<p class="register-help bill-error" id="billError" hidden></p>
@@ -253,12 +287,133 @@
 		</div>
 	</main>
 
+	<div class="register-mobile-paybar" id="mobilePayBar" hidden>
+		<div class="register-mobile-paybar-copy">
+			<span>To pay</span>
+			<strong id="mobilePayTotal">₹0.00</strong>
+		</div>
+		<div class="register-mobile-paybar-actions">
+			<button type="button" class="register-back-btn" id="registerBackMobile">Back</button>
+			<button type="button" class="register-buy-btn" id="registerSubmitMobile" disabled>Continue</button>
+		</div>
+	</div>
+
+	<div class="extra-modal" id="extraTicketModal" hidden>
+		<div class="extra-modal-backdrop" data-modal-dismiss></div>
+		<div class="extra-modal-sheet" role="dialog" aria-modal="true" aria-labelledby="extraModalTitle">
+			<div class="extra-modal-head">
+				<h2 id="extraModalTitle">Additional ticket</h2>
+				<button type="button" class="extra-modal-close" data-modal-dismiss aria-label="Close">&times;</button>
+			</div>
+			<div class="extra-modal-body">
+				<fieldset class="register-field register-field-span register-choice category-fieldset">
+					<legend>Select your category <em>*</em></legend>
+					<div class="category-pills" role="radiogroup" aria-label="Additional ticket category">
+						<label class="category-pill"><input type="radio" name="extraCategory" value="Rotarian" /><span>Rotarian</span></label>
+						<label class="category-pill"><input type="radio" name="extraCategory" value="ANN" /><span>ANN</span></label>
+						<label class="category-pill"><input type="radio" name="extraCategory" value="Annette" /><span>Annette</span></label>
+						<label class="category-pill"><input type="radio" name="extraCategory" value="Rotaractor" /><span>Rotaractor</span></label>
+						<label class="category-pill"><input type="radio" name="extraCategory" value="Guest" /><span>Guest</span></label>
+					</div>
+					<small class="field-error" data-error-for="extraCategory" hidden></small>
+				</fieldset>
+
+				<div class="register-fields extra-modal-fields">
+					<label class="register-field is-hidden" data-extra-show="club-select">
+						<span>Club name <em>*</em></span>
+						<select id="extraClubSelect"></select>
+						<small class="field-error" data-error-for="extraClubSelect" hidden></small>
+					</label>
+					<label class="register-field is-hidden" data-extra-show="club-other">
+						<span>Enter club name <em>*</em></span>
+						<input type="text" id="extraClubOther" placeholder="Enter your District and Club name" />
+						<small class="register-field-hint">Eg: (District) club name.</small>
+						<small class="field-error" data-error-for="extraClubOther" hidden></small>
+					</label>
+					<label class="register-field is-hidden" data-extra-show="club-text">
+						<span>Club name <em>*</em></span>
+						<input type="text" id="extraClubText" placeholder="Enter club name" />
+						<small class="field-error" data-error-for="extraClubText" hidden></small>
+					</label>
+					<label class="register-field is-hidden" data-extra-show="name-select">
+						<span>Name <em>*</em></span>
+						<select id="extraNameSelect" disabled>
+							<option value="" selected disabled>Select club first</option>
+						</select>
+						<small class="field-error" data-error-for="extraNameSelect" hidden></small>
+					</label>
+					<label class="register-field is-hidden" data-extra-show="name-text">
+						<span>Name <em>*</em></span>
+						<input type="text" id="extraNameText" placeholder="Full name" maxlength="80" />
+						<small class="field-error" data-error-for="extraNameText" hidden></small>
+					</label>
+					<label class="register-field is-hidden" data-extra-show="contact">
+						<span>Phone number <em>*</em></span>
+						<input type="tel" id="extraPhone" placeholder="10-digit mobile number" inputmode="numeric" />
+						<small class="field-error" data-error-for="extraPhone" hidden></small>
+					</label>
+					<label class="register-field is-hidden" data-extra-show="contact">
+						<span>Email address <em>*</em></span>
+						<input type="email" id="extraEmail" placeholder="name@example.com" />
+						<small class="field-error" data-error-for="extraEmail" hidden></small>
+					</label>
+				</div>
+
+				<fieldset class="register-field register-choice register-choice-stack is-hidden" data-extra-show="food">
+					<legend>Food preference <em>*</em></legend>
+					<label class="choice-pill">
+						<input type="radio" name="extraFood" value="Vegetarian" />
+						<span class="choice-radio" aria-hidden="true"></span>
+						<span class="choice-label">Vegetarian</span>
+					</label>
+					<label class="choice-pill">
+						<input type="radio" name="extraFood" value="Non-vegetarian" />
+						<span class="choice-radio" aria-hidden="true"></span>
+						<span class="choice-label">Non-vegetarian</span>
+					</label>
+					<small class="field-error" data-error-for="extraFood" hidden></small>
+				</fieldset>
+
+				<div class="interest-section is-hidden" data-extra-show="addons">
+					<p class="attendee-block-title">Conference participation</p>
+					<div class="interest-cards">
+						<div class="interest-card" data-addon="youth" data-price="1999">
+							<div class="interest-card-copy">
+								<p class="interest-card-title extra-youth-title">Youth conference — 6th March 2027 <em>*</em></p>
+								<p class="interest-card-price extra-youth-price">₹1,999.00</p>
+							</div>
+							<div class="interest-toggle" role="group" aria-label="Youth conference">
+								<label class="interest-toggle-opt"><input type="radio" name="extraYouth" value="yes" /><span>Yes</span></label>
+								<label class="interest-toggle-opt"><input type="radio" name="extraYouth" value="no" /><span>No</span></label>
+							</div>
+						</div>
+						<div class="interest-card" data-addon="pre" data-price="1499">
+							<div class="interest-card-copy">
+								<p class="interest-card-title extra-pre-title">Pre conference — 6th March 2027 <em>*</em></p>
+								<p class="interest-card-price extra-pre-price">₹1,499.00</p>
+							</div>
+							<div class="interest-toggle" role="group" aria-label="Pre conference">
+								<label class="interest-toggle-opt"><input type="radio" name="extraPre" value="yes" /><span>Yes</span></label>
+								<label class="interest-toggle-opt"><input type="radio" name="extraPre" value="no" /><span>No</span></label>
+							</div>
+						</div>
+					</div>
+					<small class="field-error" data-error-for="extraAddons" hidden></small>
+				</div>
+			</div>
+			<div class="extra-modal-actions">
+				<button type="button" class="register-back-btn" data-modal-dismiss>Cancel</button>
+				<button type="button" class="register-buy-btn" id="extraModalSave">Add ticket</button>
+			</div>
+		</div>
+	</div>
+
 	<script src="https://checkout.razorpay.com/v1/checkout.js"></script>
 	<script src="js/api-config.js?v=4"></script>
 	<script src="js/health.js?v=3"></script>
 	<script src="js/auth.js?v=58"></script>
-	<script src="js/action-360-landing.js?v=12"></script>
+	<script src="js/action-360-landing.js?v=13"></script>
 	<script src="js/action-360-district-3234.js?v=1"></script>
-	<script src="js/action-360-register.js?v=23"></script>
+	<script src="js/action-360-register.js?v=25"></script>
 </body>
 </html>

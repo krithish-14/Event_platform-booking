@@ -1,15 +1,18 @@
 (function () {
 	"use strict";
 
+	const CATEGORIES = ["Rotarian", "ANN", "Annette", "Rotaractor", "Guest"];
 	let CLUB_MEMBERS = {};
 	let CLUB_OPTIONS = ["Others"];
-	let POSITIONS = ["Rotarian", "ANN", "Annette", "Rotaractor", "Interactor"];
 	let CONFERENCE_PRICE = 1;
 	let YOUTH_PRICE = 1999;
 	let PRE_PRICE = 1499;
 	let YOUTH_LABEL = "Youth conference — 6th March 2027";
 	let PRE_LABEL = "Pre conference — 6th March 2027";
 	const BILL_STORAGE_KEY = "jod_action360_pending_bill";
+	const GSTIN_RE = /^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z][1-9A-Z]Z[0-9A-Z]$/i;
+	const PHONE_RE = /^[6-9]\d{9}$/;
+	const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 	const clubSelect = document.getElementById("clubSelect");
 	const nameSelect = document.getElementById("nameSelect");
@@ -18,23 +21,36 @@
 	const nameSelectWrap = document.getElementById("nameSelectWrap");
 	const nameTextWrap = document.getElementById("nameTextWrap");
 	const nameTextInput = document.getElementById("nameTextInput");
-	const toTicketsBtn = document.getElementById("registerToTickets");
+	const clubTextInput = document.getElementById("clubTextInput");
 	const buyBtn = document.getElementById("registerBuy");
 	const submitBtn = document.getElementById("registerSubmit");
+	const submitMobileBtn = document.getElementById("registerSubmitMobile");
 	const payNowBtn = document.getElementById("registerPayNow");
 	const back1 = document.getElementById("registerBack1");
 	const back2 = document.getElementById("registerBack2");
-	const back3 = document.getElementById("registerBack3");
+	const backMobile = document.getElementById("registerBackMobile");
 	const addTicketBtn = document.getElementById("addTicketBtn");
 	const extraTickets = document.getElementById("extraTickets");
+	const extraModal = document.getElementById("extraTicketModal");
+	const extraModalSave = document.getElementById("extraModalSave");
+	const extraModalTitle = document.getElementById("extraModalTitle");
+	const extraClubSelect = document.getElementById("extraClubSelect");
+	const extraNameSelect = document.getElementById("extraNameSelect");
+	const extraClubOther = document.getElementById("extraClubOther");
+	const extraClubText = document.getElementById("extraClubText");
+	const extraNameText = document.getElementById("extraNameText");
+	const extraPhone = document.getElementById("extraPhone");
+	const extraEmail = document.getElementById("extraEmail");
 	const steps = Array.from(document.querySelectorAll("#registerSteps li"));
-	const selectedLabel = document.getElementById("registerSelectedLabel");
-	const selectedLabel3 = document.getElementById("registerSelectedLabel3");
 	const conferenceTicket = document.getElementById("conferenceTicket");
 	const billError = document.getElementById("billError");
+	const mobilePayBar = document.getElementById("mobilePayBar");
 
-	let extraCount = 0;
+	let extraSeq = 0;
+	let extraAttendees = [];
+	let editingExtraId = null;
 	let pendingBill = null;
+	let savingExtra = false;
 
 	function money(n) {
 		return "₹" + Math.round(n).toLocaleString("en-IN");
@@ -63,10 +79,7 @@
 
 	function itemPayable(base) {
 		const tickets = Math.round(Number(base) || 0);
-		return {
-			base: tickets,
-			total: tickets
-		};
+		return { base: tickets, total: tickets };
 	}
 
 	function apiBase() {
@@ -129,14 +142,7 @@
 		throw lastError || new Error("Could not reach the payment server.");
 	}
 
-	function authFetch(url, options) {
-		if (window.JodAuth && typeof window.JodAuth.fetchAuth === "function") {
-			return window.JodAuth.fetchAuth(url, options || {});
-		}
-		return fetch(url, Object.assign({}, options || {}, { credentials: "include" }));
-	}
-
-	function escapeOption(value) {
+	function escapeHtml(value) {
 		return String(value == null ? "" : value)
 			.replace(/&/g, "&amp;")
 			.replace(/"/g, "&quot;")
@@ -158,18 +164,40 @@
 		CLUB_OPTIONS = Object.keys(map).concat(["Others"]);
 	}
 
-	function isOthers() {
-		return clubSelect && clubSelect.value === "Others";
+	function currentCategory(scope) {
+		const name = scope === "extra" ? "extraCategory" : "primaryCategory";
+		const el = document.querySelector('input[name="' + name + '"]:checked');
+		return el ? el.value : "";
+	}
+
+	function needsClub(cat) {
+		return cat === "Rotarian" || cat === "Annette" || cat === "Rotaractor";
+	}
+
+	function usesClubDropdown(cat) {
+		return cat === "Rotarian";
+	}
+
+	function isRotarianOthers() {
+		return currentCategory() === "Rotarian" && clubSelect && clubSelect.value === "Others";
 	}
 
 	function getClubName() {
-		if (isOthers()) return (clubOtherInput && clubOtherInput.value.trim()) || "";
-		return (clubSelect && clubSelect.value) || "";
+		const cat = currentCategory();
+		if (!needsClub(cat)) return "";
+		if (usesClubDropdown(cat)) {
+			if (isRotarianOthers()) return (clubOtherInput && clubOtherInput.value.trim()) || "";
+			return (clubSelect && clubSelect.value) || "";
+		}
+		return (clubTextInput && clubTextInput.value.trim()) || "";
 	}
 
 	function getPersonName() {
-		if (isOthers()) return (nameTextInput && nameTextInput.value.trim()) || "";
-		return (nameSelect && nameSelect.value) || "";
+		const cat = currentCategory();
+		if (usesClubDropdown(cat) && clubSelect && clubSelect.value && clubSelect.value !== "Others") {
+			return (nameSelect && nameSelect.value) || "";
+		}
+		return (nameTextInput && nameTextInput.value.trim()) || "";
 	}
 
 	function conferenceUnitPrice() {
@@ -178,7 +206,7 @@
 	}
 
 	function attendeeCount() {
-		return 1 + (extraTickets ? extraTickets.querySelectorAll(".attendee-block").length : 0);
+		return 1 + extraAttendees.length;
 	}
 
 	function addonSelected(name) {
@@ -191,7 +219,7 @@
 	}
 
 	function addonPrice(addonKey) {
-		const field = document.querySelector('[data-addon="' + addonKey + '"]');
+		const field = document.querySelector('.attendee-block[data-primary="true"] [data-addon="' + addonKey + '"]');
 		if (field) {
 			const fromDom = Number(field.dataset.price || 0);
 			if (Number.isFinite(fromDom) && fromDom > 0) return fromDom;
@@ -200,14 +228,9 @@
 	}
 
 	function extraAddonYesCount(kind) {
-		if (!extraTickets) return 0;
-		return Array.from(extraTickets.querySelectorAll('input[data-field="' + kind + '"]:checked')).filter(
-			(el) => el.value === "yes"
-		).length;
-	}
-
-	function extraAddonAnswered(block, kind) {
-		return Boolean(block.querySelector('input[data-field="' + kind + '"]:checked'));
+		return extraAttendees.filter(function (row) {
+			return Boolean(row[kind]);
+		}).length;
 	}
 
 	function buildTotals(qty) {
@@ -221,7 +244,7 @@
 		return { conference, youth, pre, youthCount, preCount, qty, ...fees };
 	}
 
-	function paintStep2() {
+	function paintStep1() {
 		const fees = feeBreakdown(conferenceUnitPrice());
 		const priceLabel = document.getElementById("conferencePriceLabel");
 		const tot = document.getElementById("sumTotal2");
@@ -234,7 +257,7 @@
 		return `
 			<div class="summary-line">
 				<div class="summary-line-main">
-					<span>${label}</span>
+					<span>${escapeHtml(label)}</span>
 					<strong>${money2(payable.total)}</strong>
 				</div>
 			</div>
@@ -244,11 +267,10 @@
 	function paintSummaryLines(containerId, totals) {
 		const lines = document.getElementById(containerId);
 		if (!lines) return;
-		const confLabel = totals.qty > 1 ? `Main Conference — 7th March 2027 × ${totals.qty}` : "Main Conference — 7th March 2027";
+		const confLabel = totals.qty > 1 ? "Main Conference — 7th March 2027 × " + totals.qty : "Main Conference — 7th March 2027";
 		let html = summaryLineHtml(confLabel, itemPayable(totals.conference));
 		if (totals.youth > 0) {
-			const youthLabel =
-				(totals.youthCount || 1) > 1 ? YOUTH_LABEL + " × " + totals.youthCount : YOUTH_LABEL;
+			const youthLabel = (totals.youthCount || 1) > 1 ? YOUTH_LABEL + " × " + totals.youthCount : YOUTH_LABEL;
 			html += summaryLineHtml(youthLabel, itemPayable(totals.youth));
 		}
 		if (totals.pre > 0) {
@@ -258,42 +280,104 @@
 		lines.innerHTML = html;
 	}
 
-	function updateStep3Summary() {
+	function setContinueEnabled(ok) {
+		if (submitBtn) submitBtn.disabled = !ok;
+		if (submitMobileBtn) submitMobileBtn.disabled = !ok;
+	}
+
+	function updateStep2Summary() {
 		const totals = buildTotals(attendeeCount());
 		paintSummaryLines("summaryLines", totals);
-		const setText = (id, value) => {
+		const setText = function (id, value) {
 			const el = document.getElementById(id);
 			if (el) el.textContent = value;
 		};
 		setText("sumTotalLine", money2(totals.total));
 		setText("sumTotal3", money2(totals.total));
-		if (submitBtn) submitBtn.disabled = !validateStep3();
+		setText("mobilePayTotal", money2(totals.total));
+		setContinueEnabled(validatePrimary(false) && extrasValid());
 		return totals;
 	}
 
-	function extraClubName(block) {
-		const club = ((block.querySelector('[data-field="club"]') || {}).value || "").trim();
-		const clubOther = ((block.querySelector('[data-field="clubOther"]') || {}).value || "").trim();
-		return club === "Others" ? clubOther : club;
+	function setError(key, message) {
+		const el = document.querySelector('[data-error-for="' + key + '"]');
+		if (!el) return;
+		if (message) {
+			el.hidden = false;
+			el.textContent = message;
+		} else {
+			el.hidden = true;
+			el.textContent = "";
+		}
 	}
 
-	function extraPersonName(block) {
-		return ((block.querySelector('[data-field="name"]') || {}).value || "").trim();
+	function clearErrors(scope) {
+		const root = scope === "extra" ? extraModal : document.getElementById("registerStep2");
+		if (!root) return;
+		root.querySelectorAll(".field-error").forEach(function (el) {
+			el.hidden = true;
+			el.textContent = "";
+		});
+	}
+
+	function validatePrimary(show) {
+		clearErrors("primary");
+		const cat = currentCategory();
+		let ok = true;
+		function fail(key, msg) {
+			ok = false;
+			if (show) setError(key, msg);
+		}
+		if (!cat || CATEGORIES.indexOf(cat) < 0) fail("primaryCategory", "Select your category.");
+		if (needsClub(cat) && !getClubName()) {
+			if (usesClubDropdown(cat) && isRotarianOthers()) fail("clubOtherInput", "Enter your district and club name.");
+			else if (usesClubDropdown(cat)) fail("clubSelect", "Select your club.");
+			else fail("clubTextInput", "Enter club name.");
+		}
+		if (!getPersonName()) {
+			if (usesClubDropdown(cat) && clubSelect && clubSelect.value && clubSelect.value !== "Others") {
+				fail("nameSelect", "Select the attendee name.");
+			} else fail("nameTextInput", "Enter the attendee name.");
+		}
+		const phone = ((document.getElementById("primaryPhone") || {}).value || "").trim();
+		const email = ((document.getElementById("primaryEmail") || {}).value || "").trim();
+		if (!PHONE_RE.test(phone)) fail("primaryPhone", "Enter a valid 10-digit mobile number.");
+		if (!EMAIL_RE.test(email)) fail("primaryEmail", "Enter a valid email address.");
+		if (!document.querySelector('input[name="primaryFood"]:checked')) {
+			fail("primaryFood", "Select a food preference.");
+		}
+		if (!addonAnswered("interestYouth") || !addonAnswered("interestPre")) {
+			fail("primaryAddons", "Answer both conference participation questions.");
+		}
+		const gstin = ((document.getElementById("primaryGstin") || {}).value || "").trim();
+		if (gstin && !GSTIN_RE.test(gstin)) fail("primaryGstin", "Enter a valid 15-character GSTIN.");
+		return ok;
+	}
+
+	function extrasValid() {
+		return extraAttendees.every(function (row) {
+			if (!row.category || !row.name || !PHONE_RE.test(row.phone || "") || !EMAIL_RE.test(row.email || "") || !row.food) {
+				return false;
+			}
+			if (needsClub(row.category) && !row.club) return false;
+			if (row.youth !== true && row.youth !== false) return false;
+			if (row.pre !== true && row.pre !== false) return false;
+			return true;
+		});
 	}
 
 	function collectExtras() {
-		if (!extraTickets) return [];
-		return Array.from(extraTickets.querySelectorAll(".attendee-block")).map((block, index) => {
-			const youthEl = block.querySelector('input[data-field="youth"]:checked');
-			const preEl = block.querySelector('input[data-field="pre"]:checked');
+		return extraAttendees.map(function (row, index) {
 			return {
 				index: index + 1,
-				name: extraPersonName(block),
-				club: extraClubName(block),
-				position: (block.querySelector('[data-field="position"]') || {}).value || "",
-				food: (block.querySelector('input[data-field="food"]:checked') || {}).value || "",
-				youth: youthEl ? youthEl.value === "yes" : false,
-				pre: preEl ? preEl.value === "yes" : false
+				name: row.name,
+				club: row.club || "",
+				position: row.category,
+				food: row.food,
+				phone: row.phone || "",
+				email: row.email || "",
+				youth: Boolean(row.youth),
+				pre: Boolean(row.pre)
 			};
 		});
 	}
@@ -302,8 +386,9 @@
 		const totals = buildTotals(attendeeCount());
 		const phone = ((document.getElementById("primaryPhone") || {}).value || "").trim();
 		const email = ((document.getElementById("primaryEmail") || {}).value || "").trim();
-		const position = (document.getElementById("primaryPosition") || {}).value || "";
 		const food = (document.querySelector('input[name="primaryFood"]:checked') || {}).value || "";
+		const gstin = ((document.getElementById("primaryGstin") || {}).value || "").trim().toUpperCase();
+		const company = ((document.getElementById("primaryCompany") || {}).value || "").trim();
 		return {
 			eventTitle: "Action 360 Conference",
 			ticket: "Main Conference",
@@ -311,8 +396,10 @@
 			club: getClubName(),
 			phone,
 			email,
-			position,
+			position: currentCategory(),
 			food,
+			gstin,
+			company,
 			youth: addonSelected("interestYouth"),
 			pre: addonSelected("interestPre"),
 			extras: collectExtras(),
@@ -334,32 +421,41 @@
 		const detail = document.getElementById("billDetailRows");
 		if (detail) {
 			const rows = [
-				["Name", pendingBill.name],
-				["Club", pendingBill.club],
+				["Primary attendee", pendingBill.name],
+				["Category", pendingBill.position],
+				["Club", pendingBill.club || "—"],
 				["Phone", pendingBill.phone],
 				["Email", pendingBill.email],
-				["Position", pendingBill.position],
 				["Food preference", pendingBill.food],
-				["Attendees", String(pendingBill.qty)],
-				["Youth conference — 6th March 2027", pendingBill.youth ? "Yes" : "No"],
-				["Pre conference — 6th March 2027", pendingBill.pre ? "Yes" : "No"]
+				["Youth conference", pendingBill.youth ? "Yes" : "No"],
+				["Pre conference", pendingBill.pre ? "Yes" : "No"]
 			];
-			if (pendingBill.extras && pendingBill.extras.length) {
-				pendingBill.extras.forEach((extra) => {
-					rows.push([
-						`Additional ticket ${extra.index}`,
-						`${extra.name} · ${extra.club} · ${extra.position} · ${extra.food} · ${YOUTH_LABEL}: ${extra.youth ? "Yes" : "No"} · ${PRE_LABEL}: ${extra.pre ? "Yes" : "No"}`
-					]);
-				});
-			}
+			if (pendingBill.gstin) rows.push(["GSTIN", pendingBill.gstin]);
+			if (pendingBill.company) rows.push(["Company", pendingBill.company]);
+			rows.push(["Total tickets", String(pendingBill.qty)]);
+			(pendingBill.extras || []).forEach(function (extra) {
+				rows.push([
+					"Additional ticket " + String(extra.index).padStart(2, "0"),
+					[
+						extra.name,
+						extra.position,
+						extra.club || "",
+						extra.phone,
+						extra.email,
+						extra.food,
+						"Youth: " + (extra.youth ? "Yes" : "No"),
+						"Pre: " + (extra.pre ? "Yes" : "No")
+					]
+						.filter(Boolean)
+						.join(" · ")
+				]);
+			});
 			detail.innerHTML = rows
-				.map(
-					([label, value]) =>
-						`<div class="bill-row"><span>${label}</span><strong>${value || "—"}</strong></div>`
-				)
+				.map(function (pair) {
+					return '<div class="bill-row"><span>' + escapeHtml(pair[0]) + "</span><strong>" + escapeHtml(pair[1] || "—") + "</strong></div>";
+				})
 				.join("");
 		}
-
 		paintSummaryLines("billSummaryLines", {
 			qty: pendingBill.qty,
 			conference: pendingBill.conferenceBase,
@@ -368,7 +464,7 @@
 			youthCount: pendingBill.youthCount,
 			preCount: pendingBill.preCount
 		});
-		const setText = (id, value) => {
+		const setText = function (id, value) {
 			const el = document.getElementById(id);
 			if (el) el.textContent = value;
 		};
@@ -422,9 +518,11 @@
 
 	function storeTicketReady(response, verified) {
 		const first =
-			(verified && Array.isArray(verified.tickets) && verified.tickets.find(function (row) {
-				return row && (row.ticket_url || row.qr_token);
-			})) ||
+			(verified &&
+				Array.isArray(verified.tickets) &&
+				verified.tickets.find(function (row) {
+					return row && (row.ticket_url || row.qr_token);
+				})) ||
 			{};
 		try {
 			sessionStorage.setItem(
@@ -460,6 +558,8 @@
 			club: pendingBill.club || "",
 			position: pendingBill.position || "",
 			food: pendingBill.food || "",
+			gstin: pendingBill.gstin || "",
+			company: pendingBill.company || "",
 			youth: Boolean(pendingBill.youth),
 			pre: Boolean(pendingBill.pre),
 			extras: (pendingBill.extras || []).map(function (row) {
@@ -468,6 +568,8 @@
 					club: (row && row.club) || "",
 					position: (row && row.position) || "",
 					food: (row && row.food) || "",
+					phone: (row && row.phone) || "",
+					email: (row && row.email) || "",
 					youth: Boolean(row && row.youth),
 					pre: Boolean(row && row.pre)
 				};
@@ -488,13 +590,11 @@
 			showBillError("Razorpay checkout failed to load. Check your network and refresh.");
 			return;
 		}
-
 		const amountPaise = Math.round(Number(pendingBill.amount) * 100);
 		if (amountPaise < 100) {
 			showBillError("Amount must be at least ₹1.");
 			return;
 		}
-
 		if (payNowBtn) {
 			payNowBtn.disabled = true;
 			payNowBtn.textContent = "Opening Razorpay…";
@@ -503,21 +603,17 @@
 			billError.hidden = true;
 			billError.textContent = "";
 		}
-
 		try {
 			const created = await postJson(createOrderUrl(), guestCheckoutBody());
 			const createRes = created.res;
 			const order = created.data || {};
 			if (!createRes.ok) {
-				const detail =
-					(typeof order.detail === "string" && order.detail) ||
-					"Could not create Razorpay order.";
+				const detail = (typeof order.detail === "string" && order.detail) || "Could not create Razorpay order.";
 				throw new Error(detail);
 			}
 			if (!order.order_id || !order.key_id) {
 				throw new Error("Invalid order response from server.");
 			}
-
 			const options = {
 				key: order.key_id,
 				amount: order.amount,
@@ -566,13 +662,10 @@
 					}
 				}
 			};
-
 			const rzp = new window.Razorpay(options);
 			rzp.on("payment.failed", function (failResponse) {
 				const desc =
-					failResponse &&
-					failResponse.error &&
-					(failResponse.error.description || failResponse.error.reason);
+					failResponse && failResponse.error && (failResponse.error.description || failResponse.error.reason);
 				showBillError(desc || "Payment failed. Please try again.");
 				if (payNowBtn) {
 					payNowBtn.disabled = false;
@@ -611,7 +704,7 @@
 		}
 		placeholder.textContent = "Select name";
 		sel.appendChild(placeholder);
-		(CLUB_MEMBERS[club] || []).forEach((name) => {
+		(CLUB_MEMBERS[club] || []).forEach(function (name) {
 			const opt = document.createElement("option");
 			opt.value = name;
 			opt.textContent = name;
@@ -620,216 +713,318 @@
 		sel.disabled = false;
 	}
 
-	function syncNameMode() {
-		const others = isOthers();
-		if (clubOtherWrap) clubOtherWrap.classList.toggle("is-hidden", !others);
-		if (nameSelectWrap) nameSelectWrap.classList.toggle("is-hidden", others);
-		if (nameTextWrap) nameTextWrap.classList.toggle("is-hidden", !others);
-		if (others) {
-			if (nameSelect) {
-				nameSelect.value = "";
-				nameSelect.disabled = true;
-			}
-		} else {
-			if (clubOtherInput) clubOtherInput.value = "";
-			if (nameTextInput) nameTextInput.value = "";
-			populateNames(clubSelect.value);
-		}
-		validateStep1();
-	}
-
-	function syncExtraClub(block) {
-		if (!block) return;
-		const clubSel = block.querySelector('[data-field="club"]');
-		const others = clubSel && clubSel.value === "Others";
-		const otherWrap = block.querySelector("[data-club-other-wrap]");
-		if (otherWrap) otherWrap.classList.toggle("is-hidden", !others);
-		if (!others) {
-			const otherIn = block.querySelector('[data-field="clubOther"]');
-			if (otherIn) otherIn.value = "";
-		}
-	}
-
-	function validateStep1() {
-		const ok = Boolean(getClubName() && getPersonName());
-		if (toTicketsBtn) toTicketsBtn.disabled = !ok;
-		return ok;
-	}
-
-	function validateStep3() {
-		const phone = (document.getElementById("primaryPhone") || {}).value || "";
-		const email = (document.getElementById("primaryEmail") || {}).value || "";
-		const position = (document.getElementById("primaryPosition") || {}).value || "";
-		const food = document.querySelector('input[name="primaryFood"]:checked');
-		const phoneOk = /^[6-9]\d{9}$/.test(phone.trim());
-		const emailOk = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim());
-		if (!phoneOk || !emailOk || !position || !food) return false;
-		if (!addonAnswered("interestYouth") || !addonAnswered("interestPre")) return false;
-
-		const extras = extraTickets ? Array.from(extraTickets.querySelectorAll(".attendee-block")) : [];
-		for (const block of extras) {
-			const pos = (block.querySelector('[data-field="position"]') || {}).value || "";
-			const foodEl = block.querySelector('input[data-field="food"]:checked');
-			if (!extraPersonName(block) || !extraClubName(block) || !pos || !foodEl) return false;
-			if (!extraAddonAnswered(block, "youth") || !extraAddonAnswered(block, "pre")) return false;
-		}
-		return true;
-	}
-
-	function setStep(step) {
-		steps.forEach((li) => {
-			const n = Number(li.dataset.step);
-			li.classList.toggle("is-active", n === step);
-			li.classList.toggle("is-done", n < step);
-		});
-		[1, 2, 3, 4].forEach((n) => {
-			const view = document.getElementById("registerStep" + n);
-			if (!view) return;
-			const on = n === step;
-			view.hidden = !on;
-			view.classList.toggle("is-active", on);
-		});
-		window.scrollTo({ top: 0, behavior: "smooth" });
-	}
-
 	function clubOptionsHtml(selected) {
 		return (
-			`<option value="" disabled ${selected ? "" : "selected"}>Select club</option>` +
+			'<option value="" disabled ' +
+			(selected ? "" : "selected") +
+			">Select club</option>" +
 			CLUB_OPTIONS.map(function (c) {
 				return (
 					'<option value="' +
-					escapeOption(c) +
+					escapeHtml(c) +
 					'"' +
 					(c === selected ? " selected" : "") +
 					">" +
-					escapeOption(c) +
+					escapeHtml(c) +
 					"</option>"
 				);
 			}).join("")
 		);
 	}
 
-	function positionOptionsHtml() {
-		return (
-			`<option value="" selected disabled>Select position</option>` +
-			POSITIONS.map((p) => `<option value="${p}">${p}</option>`).join("")
-		);
+	function showGroup(selector, on) {
+		document.querySelectorAll(selector).forEach(function (el) {
+			el.hidden = !on;
+			el.classList.toggle("is-hidden", !on);
+		});
 	}
 
-	function interestCardsHtml(id) {
-		const youthName = "interestYouth-" + id;
-		const preName = "interestPre-" + id;
-		return `
-			<div class="interest-section">
-				<p class="attendee-block-title">Additional interests</p>
-				<div class="interest-cards">
-					<div class="interest-card" data-addon="youth" data-price="${YOUTH_PRICE}">
-						<div class="interest-card-copy">
-							<p class="interest-card-title">${YOUTH_LABEL} <em>*</em></p>
-							<p class="interest-card-price">${money2(YOUTH_PRICE)}</p>
-						</div>
-						<div class="interest-toggle" role="group" aria-label="${YOUTH_LABEL} interest">
-							<label class="interest-toggle-opt">
-								<input type="radio" data-field="youth" name="${youthName}" value="yes" />
-								<span>Yes</span>
-							</label>
-							<label class="interest-toggle-opt">
-								<input type="radio" data-field="youth" name="${youthName}" value="no" />
-								<span>No</span>
-							</label>
-						</div>
-					</div>
-					<div class="interest-card" data-addon="pre" data-price="${PRE_PRICE}">
-						<div class="interest-card-copy">
-							<p class="interest-card-title">${PRE_LABEL} <em>*</em></p>
-							<p class="interest-card-price">${money2(PRE_PRICE)}</p>
-						</div>
-						<div class="interest-toggle" role="group" aria-label="${PRE_LABEL} interest">
-							<label class="interest-toggle-opt">
-								<input type="radio" data-field="pre" name="${preName}" value="yes" />
-								<span>Yes</span>
-							</label>
-							<label class="interest-toggle-opt">
-								<input type="radio" data-field="pre" name="${preName}" value="no" />
-								<span>No</span>
-							</label>
-						</div>
-					</div>
-				</div>
-			</div>
-		`;
+	function syncCategoryFields() {
+		const cat = currentCategory();
+		const hasCat = Boolean(cat);
+		showGroup('[data-show="personal"], [data-show="food"], [data-show="addons"], [data-show="billing"]', hasCat);
+		showGroup('[data-show="club-select"]', cat === "Rotarian");
+		showGroup('[data-show="club-text"]', cat === "Annette" || cat === "Rotaractor");
+		const others = cat === "Rotarian" && clubSelect && clubSelect.value === "Others";
+		const rotarianListed = cat === "Rotarian" && clubSelect && clubSelect.value && clubSelect.value !== "Others";
+		if (clubOtherWrap) clubOtherWrap.classList.toggle("is-hidden", !others);
+		if (nameSelectWrap) {
+			nameSelectWrap.classList.toggle("is-hidden", cat !== "Rotarian" || others);
+			nameSelectWrap.hidden = cat !== "Rotarian" || others;
+		}
+		if (nameTextWrap) {
+			const showNameText = hasCat && (cat !== "Rotarian" || others);
+			nameTextWrap.classList.toggle("is-hidden", !showNameText);
+			nameTextWrap.hidden = !showNameText;
+		}
+		if (cat === "Rotarian" && clubSelect && clubSelect.value && clubSelect.value !== "Others") {
+			populateNames(clubSelect.value);
+		} else if (nameSelect) {
+			nameSelect.disabled = true;
+		}
+		updateStep2Summary();
 	}
 
-	function addExtraTicket() {
-		if (!extraTickets) return;
-		extraCount += 1;
-		const id = "extra-" + extraCount;
-		const block = document.createElement("div");
-		block.className = "attendee-block";
-		block.dataset.extraId = id;
-		block.innerHTML = `
-			<div class="attendee-block-bar">
-				<p class="attendee-block-title">Additional ticket ${extraCount}</p>
-				<button type="button" class="attendee-remove" data-remove="${id}">Remove</button>
-			</div>
-			<div class="register-fields">
-				<label class="register-field">
-					<span>Club name <em>*</em></span>
-					<select data-field="club">${clubOptionsHtml()}</select>
-				</label>
-				<label class="register-field">
-					<span>Name <em>*</em></span>
-					<input type="text" data-field="name" placeholder="Full name" autocomplete="name" maxlength="80" />
-				</label>
-				<label class="register-field is-hidden register-field-span" data-club-other-wrap>
-					<span>Enter club name <em>*</em></span>
-					<input type="text" data-field="clubOther" placeholder="Enter your District and Club name" maxlength="80" />
-					<small class="register-field-hint">Eg: (District) club name.</small>
-				</label>
-				<label class="register-field">
-					<span>Position <em>*</em></span>
-					<select data-field="position">${positionOptionsHtml()}</select>
-				</label>
-				<fieldset class="register-field register-choice register-choice-stack">
-					<legend>What would you prefer? <em>*</em></legend>
-					<label class="choice-pill">
-						<input type="radio" data-field="food" name="food-${id}" value="Vegetarian" />
-						<span class="choice-radio" aria-hidden="true"></span>
-						<span class="choice-label">Vegetarian</span>
-					</label>
-					<label class="choice-pill">
-						<input type="radio" data-field="food" name="food-${id}" value="Non-vegetarian" />
-						<span class="choice-radio" aria-hidden="true"></span>
-						<span class="choice-label">Non-vegetarian</span>
-					</label>
-				</fieldset>
-			</div>
-			${interestCardsHtml(id)}
-		`;
-		extraTickets.appendChild(block);
-		syncExtraClub(block);
-		updateStep3Summary();
+	function setStep(step) {
+		steps.forEach(function (li) {
+			const n = Number(li.dataset.step);
+			li.classList.toggle("is-active", n === step);
+			li.classList.toggle("is-done", n < step);
+		});
+		[1, 2, 3].forEach(function (n) {
+			const view = document.getElementById("registerStep" + n);
+			if (!view) return;
+			const on = n === step;
+			view.hidden = !on;
+			view.classList.toggle("is-active", on);
+		});
+		if (mobilePayBar) mobilePayBar.hidden = step !== 2;
+		document.body.classList.toggle("has-mobile-paybar", step === 2);
+		const homeLink = document.querySelector(".register-home-link");
+		if (homeLink) homeLink.classList.toggle("is-hidden", step > 1);
+		window.scrollTo({ top: 0, behavior: "smooth" });
+		if (step === 2) updateStep2Summary();
 	}
 
-	function bindPrimaryValidation() {
-		["primaryPhone", "primaryEmail", "primaryPosition"].forEach((id) => {
+	function extraCategory() {
+		return currentCategory("extra");
+	}
+
+	function setExtraShown(key, on) {
+		if (!extraModal) return;
+		extraModal.querySelectorAll('[data-extra-show="' + key + '"]').forEach(function (el) {
+			el.classList.toggle("is-hidden", !on);
+			el.hidden = !on;
+		});
+	}
+
+	function syncExtraModalFields() {
+		const cat = extraCategory();
+		const hasCat = Boolean(cat);
+		setExtraShown("contact", hasCat);
+		setExtraShown("food", hasCat);
+		setExtraShown("addons", hasCat);
+		setExtraShown("club-select", cat === "Rotarian");
+		setExtraShown("club-text", cat === "Annette" || cat === "Rotaractor");
+		const others = cat === "Rotarian" && extraClubSelect && extraClubSelect.value === "Others";
+		const listed = cat === "Rotarian" && extraClubSelect && extraClubSelect.value && extraClubSelect.value !== "Others";
+		setExtraShown("club-other", others);
+		setExtraShown("name-select", listed);
+		setExtraShown("name-text", hasCat && !listed);
+		if (listed) populateNames(extraClubSelect.value, extraNameSelect);
+		else if (extraNameSelect) extraNameSelect.disabled = true;
+	}
+
+	function resetExtraModal() {
+		clearErrors("extra");
+		editingExtraId = null;
+		if (extraModalTitle) extraModalTitle.textContent = "Additional ticket";
+		if (extraModalSave) extraModalSave.textContent = "Add ticket";
+		document.querySelectorAll('input[name="extraCategory"]').forEach(function (el) {
+			el.checked = false;
+		});
+		document.querySelectorAll('input[name="extraFood"], input[name="extraYouth"], input[name="extraPre"]').forEach(function (el) {
+			el.checked = false;
+		});
+		["extraClubOther", "extraClubText", "extraNameText", "extraPhone", "extraEmail"].forEach(function (id) {
 			const el = document.getElementById(id);
-			if (el) el.addEventListener("input", updateStep3Summary);
-			if (el) el.addEventListener("change", updateStep3Summary);
+			if (el) el.value = "";
 		});
-		document.querySelectorAll('input[name="primaryFood"]').forEach((el) => {
-			el.addEventListener("change", updateStep3Summary);
-		});
-		document.querySelectorAll('input[name="interestYouth"], input[name="interestPre"]').forEach((el) => {
-			el.addEventListener("change", updateStep3Summary);
-		});
+		if (extraClubSelect) extraClubSelect.innerHTML = clubOptionsHtml("");
+		if (extraNameSelect) populateNames("", extraNameSelect);
+		syncExtraModalFields();
+	}
+
+	function fillExtraModal(row) {
+		resetExtraModal();
+		editingExtraId = row.id;
+		if (extraModalTitle) extraModalTitle.textContent = "Edit additional ticket";
+		if (extraModalSave) extraModalSave.textContent = "Save changes";
+		const catEl = document.querySelector('input[name="extraCategory"][value="' + row.category + '"]');
+		if (catEl) catEl.checked = true;
+		syncExtraModalFields();
+		if (row.category === "Rotarian") {
+			if (CLUB_OPTIONS.indexOf(row.club) >= 0 && extraClubSelect) {
+				extraClubSelect.value = row.club;
+			} else if (extraClubSelect) {
+				extraClubSelect.value = "Others";
+				if (extraClubOther) extraClubOther.value = row.club || "";
+			}
+			syncExtraModalFields();
+			if (extraClubSelect && extraClubSelect.value !== "Others") {
+				populateNames(extraClubSelect.value, extraNameSelect);
+				if (extraNameSelect) extraNameSelect.value = row.name || "";
+			} else if (extraNameText) extraNameText.value = row.name || "";
+		} else {
+			if (extraClubText) extraClubText.value = row.club || "";
+			if (extraNameText) extraNameText.value = row.name || "";
+		}
+		if (extraPhone) extraPhone.value = row.phone || "";
+		if (extraEmail) extraEmail.value = row.email || "";
+		const foodEl = document.querySelector('input[name="extraFood"][value="' + row.food + '"]');
+		if (foodEl) foodEl.checked = true;
+		const youthEl = document.querySelector('input[name="extraYouth"][value="' + (row.youth ? "yes" : "no") + '"]');
+		if (youthEl) youthEl.checked = true;
+		const preEl = document.querySelector('input[name="extraPre"][value="' + (row.pre ? "yes" : "no") + '"]');
+		if (preEl) preEl.checked = true;
+	}
+
+	function extraModalClub() {
+		const cat = extraCategory();
+		if (!needsClub(cat)) return "";
+		if (cat === "Rotarian") {
+			if (extraClubSelect && extraClubSelect.value === "Others") return (extraClubOther && extraClubOther.value.trim()) || "";
+			return (extraClubSelect && extraClubSelect.value) || "";
+		}
+		return (extraClubText && extraClubText.value.trim()) || "";
+	}
+
+	function extraModalName() {
+		const cat = extraCategory();
+		if (cat === "Rotarian" && extraClubSelect && extraClubSelect.value && extraClubSelect.value !== "Others") {
+			return (extraNameSelect && extraNameSelect.value) || "";
+		}
+		return (extraNameText && extraNameText.value.trim()) || "";
+	}
+
+	function validateExtraModal() {
+		clearErrors("extra");
+		const cat = extraCategory();
+		let ok = true;
+		function fail(key, msg) {
+			ok = false;
+			setError(key, msg);
+		}
+		if (!cat) fail("extraCategory", "Select your category.");
+		if (needsClub(cat) && !extraModalClub()) {
+			if (cat === "Rotarian" && extraClubSelect && extraClubSelect.value === "Others") fail("extraClubOther", "Enter club name.");
+			else if (cat === "Rotarian") fail("extraClubSelect", "Select club.");
+			else fail("extraClubText", "Enter club name.");
+		}
+		if (!extraModalName()) {
+			if (cat === "Rotarian" && extraClubSelect && extraClubSelect.value && extraClubSelect.value !== "Others") {
+				fail("extraNameSelect", "Select name.");
+			} else fail("extraNameText", "Enter name.");
+		}
+		const phone = (extraPhone && extraPhone.value.trim()) || "";
+		const email = (extraEmail && extraEmail.value.trim()) || "";
+		if (!PHONE_RE.test(phone)) fail("extraPhone", "Enter a valid 10-digit mobile number.");
+		if (!EMAIL_RE.test(email)) fail("extraEmail", "Enter a valid email address.");
+		if (!document.querySelector('input[name="extraFood"]:checked')) fail("extraFood", "Select a food preference.");
+		if (!document.querySelector('input[name="extraYouth"]:checked') || !document.querySelector('input[name="extraPre"]:checked')) {
+			fail("extraAddons", "Answer both conference participation questions.");
+		}
+		return ok;
+	}
+
+	function readExtraModal() {
+		const youthEl = document.querySelector('input[name="extraYouth"]:checked');
+		const preEl = document.querySelector('input[name="extraPre"]:checked');
+		return {
+			category: extraCategory(),
+			club: extraModalClub(),
+			name: extraModalName(),
+			phone: (extraPhone && extraPhone.value.trim()) || "",
+			email: (extraEmail && extraEmail.value.trim()) || "",
+			food: (document.querySelector('input[name="extraFood"]:checked') || {}).value || "",
+			youth: youthEl ? youthEl.value === "yes" : false,
+			pre: preEl ? preEl.value === "yes" : false
+		};
+	}
+
+	function openExtraModal(row) {
+		if (row) fillExtraModal(row);
+		else resetExtraModal();
+		if (extraModal) extraModal.hidden = false;
+		document.body.classList.add("extra-modal-open");
+	}
+
+	function closeExtraModal() {
+		if (extraModal) extraModal.hidden = true;
+		document.body.classList.remove("extra-modal-open");
+		editingExtraId = null;
+		savingExtra = false;
+	}
+
+	function renderExtraCards() {
+		if (!extraTickets) return;
+		if (!extraAttendees.length) {
+			extraTickets.innerHTML = "";
+			updateStep2Summary();
+			return;
+		}
+		extraTickets.innerHTML = extraAttendees
+			.map(function (row, index) {
+				const num = String(index + 1).padStart(2, "0");
+				return (
+					'<article class="extra-card" data-extra-id="' +
+					row.id +
+					'">' +
+					'<div class="extra-card-top">' +
+					'<button type="button" class="extra-card-toggle" data-expand="' +
+					row.id +
+					'" aria-expanded="false">' +
+					'<span class="extra-card-kicker">Additional ticket ' +
+					num +
+					"</span>" +
+					'<strong class="extra-card-name">' +
+					escapeHtml(row.name) +
+					"</strong>" +
+					'<span class="extra-card-meta">' +
+					escapeHtml(row.category) +
+					(row.club ? " · " + escapeHtml(row.club) : "") +
+					"</span>" +
+					'<span class="extra-card-arrow" aria-hidden="true"></span>' +
+					"</button>" +
+					'<div class="extra-card-tools">' +
+					'<button type="button" class="extra-card-icon" data-edit="' +
+					row.id +
+					'" aria-label="Edit ticket">✎</button>' +
+					'<button type="button" class="extra-card-icon is-danger" data-remove="' +
+					row.id +
+					'" aria-label="Delete ticket">✕</button>' +
+					"</div></div>" +
+					'<div class="extra-card-body">' +
+					'<p><span>Phone</span><strong>' +
+					escapeHtml(row.phone) +
+					"</strong></p>" +
+					'<p><span>Email</span><strong>' +
+					escapeHtml(row.email) +
+					"</strong></p>" +
+					'<p><span>Food</span><strong>' +
+					escapeHtml(row.food) +
+					"</strong></p>" +
+					"<p><span>Pre-conference</span><strong>" +
+					(row.pre ? "Yes" : "No") +
+					"</strong></p>" +
+					"<p><span>Youth conference</span><strong>" +
+					(row.youth ? "Yes" : "No") +
+					"</strong></p>" +
+					"</div></article>"
+				);
+			})
+			.join("");
+		updateStep2Summary();
+	}
+
+	function goToPayment() {
+		if (!validatePrimary(true) || !extrasValid()) {
+			setContinueEnabled(false);
+			return;
+		}
+		if (attendeeCount() !== 1 + extraAttendees.length) return;
+		pendingBill = collectRegistration();
+		try {
+			sessionStorage.setItem(BILL_STORAGE_KEY, JSON.stringify(pendingBill));
+		} catch (_) {}
+		paintBill();
+		setStep(3);
 	}
 
 	function applyLanding(payload) {
 		if (!window.JodAction360Landing || typeof window.JodAction360Landing.applyRegister !== "function") return;
 		const applied = window.JodAction360Landing.applyRegister(payload);
 		if (!applied) return;
-		if (applied.positions && applied.positions.length) POSITIONS = applied.positions.slice();
 		if (applied.conferencePrice) {
 			const nextPrice = Number(applied.conferencePrice);
 			if (Number.isFinite(nextPrice) && nextPrice > 0 && nextPrice !== 4999) {
@@ -840,96 +1035,131 @@
 		if (applied.prePrice) PRE_PRICE = Number(applied.prePrice) || PRE_PRICE;
 		if (applied.youthLabel) YOUTH_LABEL = applied.youthLabel;
 		if (applied.preLabel) PRE_LABEL = applied.preLabel;
-		if (clubSelect) {
-			const prev = clubSelect.value;
-			clubSelect.innerHTML = clubOptionsHtml(prev);
-		}
-		const primaryPosition = document.getElementById("primaryPosition");
-		if (primaryPosition) {
-			const prevPos = primaryPosition.value;
-			primaryPosition.innerHTML = positionOptionsHtml();
-			if (prevPos) primaryPosition.value = prevPos;
-		}
-	}
-
-	function startRegister() {
-	loadDistrictRoster();
-	if (clubSelect) {
-		const prev = clubSelect.value;
-		clubSelect.innerHTML = clubOptionsHtml(prev);
-	}
-	if (clubSelect && nameSelect) {
-	clubSelect.addEventListener("change", syncNameMode);
-	nameSelect.addEventListener("change", validateStep1);
-	if (clubOtherInput) clubOtherInput.addEventListener("input", validateStep1);
-	if (nameTextInput) nameTextInput.addEventListener("input", validateStep1);
-
-	if (toTicketsBtn) {
-		toTicketsBtn.addEventListener("click", () => {
-			if (!validateStep1()) return;
-				const label = `${getPersonName()} · ${getClubName()}`;
-				if (selectedLabel) selectedLabel.textContent = label;
-				if (selectedLabel3) selectedLabel3.textContent = label;
-			setStep(2);
-				paintStep2();
-			});
-		}
-
-		if (back1) back1.addEventListener("click", () => setStep(1));
-		if (back2) back2.addEventListener("click", () => setStep(2));
-		if (back3) back3.addEventListener("click", () => setStep(3));
-
-	if (buyBtn) {
-		buyBtn.addEventListener("click", () => {
-			setStep(3);
-				updateStep3Summary();
+		if (clubSelect) clubSelect.innerHTML = clubOptionsHtml(clubSelect.value);
+		if (extraClubSelect) extraClubSelect.innerHTML = clubOptionsHtml(extraClubSelect.value);
+		document.querySelectorAll(".extra-youth-title").forEach(function (el) {
+			el.innerHTML = escapeHtml(YOUTH_LABEL) + " <em>*</em>";
+		});
+		document.querySelectorAll(".extra-pre-title").forEach(function (el) {
+			el.innerHTML = escapeHtml(PRE_LABEL) + " <em>*</em>";
+		});
+		document.querySelectorAll(".extra-youth-price").forEach(function (el) {
+			el.textContent = money2(YOUTH_PRICE);
+		});
+		document.querySelectorAll(".extra-pre-price").forEach(function (el) {
+			el.textContent = money2(PRE_PRICE);
 		});
 	}
 
+	function startRegister() {
+		loadDistrictRoster();
+		if (clubSelect) clubSelect.innerHTML = clubOptionsHtml(clubSelect.value);
+		if (extraClubSelect) extraClubSelect.innerHTML = clubOptionsHtml("");
+
+		document.querySelectorAll('input[name="primaryCategory"]').forEach(function (el) {
+			el.addEventListener("change", syncCategoryFields);
+		});
+		if (clubSelect) {
+			clubSelect.addEventListener("change", function () {
+				if (clubSelect.value !== "Others" && clubOtherInput) clubOtherInput.value = "";
+				syncCategoryFields();
+			});
+		}
+		["clubOtherInput", "clubTextInput", "nameTextInput", "primaryPhone", "primaryEmail", "primaryGstin", "primaryCompany"].forEach(
+			function (id) {
+				const el = document.getElementById(id);
+				if (!el) return;
+				el.addEventListener("input", updateStep2Summary);
+				el.addEventListener("change", updateStep2Summary);
+			}
+		);
+		if (nameSelect) nameSelect.addEventListener("change", updateStep2Summary);
+		document.querySelectorAll('input[name="primaryFood"], input[name="interestYouth"], input[name="interestPre"]').forEach(
+			function (el) {
+				el.addEventListener("change", updateStep2Summary);
+			}
+		);
+
+		if (buyBtn) {
+			buyBtn.addEventListener("click", function () {
+				setStep(2);
+			});
+		}
+		if (back1) back1.addEventListener("click", function () { setStep(1); });
+		if (backMobile) backMobile.addEventListener("click", function () { setStep(1); });
+		if (back2) back2.addEventListener("click", function () { setStep(2); });
+		if (submitBtn) submitBtn.addEventListener("click", goToPayment);
+		if (submitMobileBtn) submitMobileBtn.addEventListener("click", goToPayment);
+		if (payNowBtn) payNowBtn.addEventListener("click", startRazorpayCheckout);
+
 		if (addTicketBtn) {
-			addTicketBtn.addEventListener("click", addExtraTicket);
-		}
-
-		if (extraTickets) {
-			extraTickets.addEventListener("click", (event) => {
-			const btn = event.target.closest("[data-remove]");
-			if (!btn) return;
-				const block = btn.closest(".attendee-block");
-				if (block) block.remove();
-				updateStep3Summary();
+			addTicketBtn.addEventListener("click", function () {
+				openExtraModal(null);
 			});
-			extraTickets.addEventListener("change", (event) => {
-				const select = event.target.closest('select[data-field="club"]');
-				if (select) {
-					const block = select.closest(".attendee-block");
-					if (block) syncExtraClub(block);
+		}
+		if (extraModal) {
+			extraModal.addEventListener("click", function (event) {
+				if (event.target.closest("[data-modal-dismiss]")) closeExtraModal();
+			});
+			extraModal.querySelectorAll('input[name="extraCategory"]').forEach(function (el) {
+				el.addEventListener("change", syncExtraModalFields);
+			});
+			if (extraClubSelect) extraClubSelect.addEventListener("change", syncExtraModalFields);
+		}
+		if (extraModalSave) {
+			extraModalSave.addEventListener("click", function () {
+				if (savingExtra) return;
+				if (!validateExtraModal()) return;
+				savingExtra = true;
+				const data = readExtraModal();
+				if (editingExtraId != null) {
+					extraAttendees = extraAttendees.map(function (row) {
+						return row.id === editingExtraId ? Object.assign({}, row, data) : row;
+					});
+				} else {
+					extraSeq += 1;
+					extraAttendees.push(Object.assign({ id: extraSeq }, data));
 				}
-				updateStep3Summary();
-			});
-			extraTickets.addEventListener("input", updateStep3Summary);
-		}
-
-	if (submitBtn) {
-		submitBtn.addEventListener("click", () => {
-			if (!validateStep3()) return;
-				pendingBill = collectRegistration();
-				try {
-					sessionStorage.setItem(BILL_STORAGE_KEY, JSON.stringify(pendingBill));
-				} catch (_) {}
-				paintBill();
-				setStep(4);
+				closeExtraModal();
+				renderExtraCards();
 			});
 		}
-
-		if (payNowBtn) {
-			payNowBtn.addEventListener("click", () => {
-				startRazorpayCheckout();
+		if (extraTickets) {
+			extraTickets.addEventListener("click", function (event) {
+				const expandBtn = event.target.closest("[data-expand]");
+				if (expandBtn) {
+					const card = expandBtn.closest(".extra-card");
+					if (!card) return;
+					const open = card.classList.toggle("is-open");
+					expandBtn.setAttribute("aria-expanded", open ? "true" : "false");
+					if (open) card.scrollIntoView({ block: "nearest", behavior: "smooth" });
+					return;
+				}
+				const editBtn = event.target.closest("[data-edit]");
+				if (editBtn) {
+					const id = Number(editBtn.getAttribute("data-edit"));
+					const row = extraAttendees.find(function (item) { return item.id === id; });
+					if (row) openExtraModal(row);
+					return;
+				}
+				const removeBtn = event.target.closest("[data-remove]");
+				if (removeBtn) {
+					const id = Number(removeBtn.getAttribute("data-remove"));
+					const row = extraAttendees.find(function (item) { return item.id === id; });
+					const label = row && row.name ? row.name : "this additional ticket";
+					if (!window.confirm("Remove additional ticket for " + label + "?")) return;
+					extraAttendees = extraAttendees.filter(function (item) { return item.id !== id; });
+					renderExtraCards();
+				}
 			});
 		}
+		document.addEventListener("keydown", function (event) {
+			if (event.key === "Escape" && extraModal && !extraModal.hidden) closeExtraModal();
+		});
 
-		bindPrimaryValidation();
-		syncNameMode();
-		paintStep2();
+		syncCategoryFields();
+		paintStep1();
+		setStep(1);
 
 		if (window.location.hash === "#bill") {
 			try {
@@ -939,10 +1169,9 @@
 			}
 			if (pendingBill && pendingBill.amount > 0) {
 				paintBill();
-				setStep(4);
+				setStep(3);
 			}
 		}
-	}
 	}
 
 	function isPreviewFrame() {
@@ -964,7 +1193,7 @@
 			if (!data || data.type !== "jod-a360-preview" || !data.content) return;
 			try {
 				applyLanding({ content: data.content });
-				paintStep2();
+				paintStep1();
 			} catch (_) {}
 		});
 		if (window.parent && window.parent !== window) {
@@ -980,9 +1209,6 @@
 			window.JodAction360Landing && typeof window.JodAction360Landing.fetchPublished === "function"
 				? window.JodAction360Landing.fetchPublished()
 				: Promise.resolve(null);
-		landingReady
-			.then(applyLanding)
-			.catch(function () {})
-			.then(startRegister);
+		landingReady.then(applyLanding).catch(function () {}).then(startRegister);
 	}
 })();

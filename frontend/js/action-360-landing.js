@@ -366,7 +366,7 @@
 			setText(pre.querySelector(".interest-card-price"), moneyInr2(reg.pre_price != null ? reg.pre_price : 1499));
 		});
 
-		var help = document.querySelector(".register-help");
+		var help = document.getElementById("registerClubHelp");
 		if (help && reg.help_phone) {
 			help.innerHTML =
 				"Cannot find your name? Choose <strong>Others</strong> under Club, or contact us at " +

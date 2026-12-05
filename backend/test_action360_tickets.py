@@ -56,6 +56,44 @@ class Action360TicketFields(unittest.TestCase):
         self.assertTrue(all(row["club"] == "Rotary Club of Panaji" for row in priya))
         self.assertTrue(all(row["club"] == "Rotary Club of Margao" for row in arun))
 
+    def test_extra_attendee_keeps_contact_and_category(self):
+        from APIs.admin_landing import DEFAULT_CONTENT, _a360_ticket_lines
+
+        lines = _a360_ticket_lines(
+            DEFAULT_CONTENT,
+            qty=2,
+            youth=False,
+            pre=False,
+            primary_name="Priya Shah",
+            club="Rotary Club of Panaji",
+            position="Rotarian",
+            email="priya@example.com",
+            phone="9876543210",
+            gstin="27AAAAA0000A1Z5",
+            company="Shah & Co",
+            extras=[
+                {
+                    "name": "Arun Mehta",
+                    "club": "",
+                    "position": "Guest",
+                    "food": "Vegetarian",
+                    "email": "arun@example.com",
+                    "phone": "9123456789",
+                    "youth": False,
+                    "pre": False,
+                }
+            ],
+        )
+        priya = [row for row in lines if row["attendee_name"] == "Priya Shah"][0]
+        arun = [row for row in lines if row["attendee_name"] == "Arun Mehta"][0]
+        self.assertEqual(priya["position"], "Rotarian")
+        self.assertEqual(priya["gstin"], "27AAAAA0000A1Z5")
+        self.assertEqual(priya["company"], "Shah & Co")
+        self.assertEqual(arun["email"], "arun@example.com")
+        self.assertEqual(arun["phone"], "9123456789")
+        self.assertEqual(arun["position"], "Guest")
+        self.assertFalse(arun.get("gstin"))
+
     def test_canvas_club_field_uses_registration_answer(self):
         el = {
             "type": "text",

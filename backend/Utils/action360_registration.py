@@ -44,6 +44,8 @@ def field_answers(
     position: str = "",
     food: str = "",
     ticket_type: str = "",
+    gstin: str = "",
+    company: str = "",
 ) -> Dict[str, Any]:
     """Keys ticket canvas / PDF lookup by question id and human label."""
     out: Dict[str, Any] = {}
@@ -85,6 +87,11 @@ def field_answers(
         _alias(_FOOD_ALIASES, food)
     if ticket_type:
         _alias(_TICKET_TYPE_ALIASES, ticket_type)
+    if gstin:
+        _put("a360_gstin", "GSTIN", gstin)
+    if company:
+        _put("a360_company", "Company Name", company)
+        out["Company"] = str(company).strip()
     return out
 
 
