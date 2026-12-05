@@ -277,9 +277,99 @@ async function handleEventDetails(request, env) {
 	}
 }
 
+async function proxyAction360Payment(request, apiPath) {
+	const target = API_ORIGIN + apiPath;
+	const method = String(request.method || "GET").toUpperCase();
+
+	if (method === "OPTIONS") {
+		const origin = request.headers.get("Origin") || "*";
+		return new Response(null, {
+			status: 204,
+			headers: {
+				"Access-Control-Allow-Origin": origin,
+				"Access-Control-Allow-Methods": "POST, OPTIONS",
+				"Access-Control-Allow-Headers":
+					"Accept, Authorization, Content-Type, X-CSRF-Token, X-Request-ID",
+				"Access-Control-Allow-Credentials": "true",
+				"Access-Control-Max-Age": "600",
+				Vary: "Origin",
+			},
+		});
+	}
+
+	if (method !== "POST") {
+		return new Response(JSON.stringify({ detail: "Method not allowed." }), {
+			status: 405,
+			headers: {
+				"Content-Type": "application/json; charset=utf-8",
+				Allow: "POST, OPTIONS",
+			},
+		});
+	}
+
+	const headers = new Headers(request.headers);
+	[
+		"host",
+		"content-length",
+		"cf-connecting-ip",
+		"cf-ipcountry",
+		"cf-ray",
+		"cf-visitor",
+		"x-forwarded-for",
+		"x-forwarded-proto",
+		"x-real-ip",
+	].forEach((name) => headers.delete(name));
+	headers.set("Accept", "application/json");
+
+	let upstream;
+	try {
+		upstream = await fetch(target, {
+			method: "POST",
+			headers,
+			body: await request.arrayBuffer(),
+			redirect: "manual",
+		});
+	} catch (err) {
+		return new Response(
+			JSON.stringify({
+				detail: "Payment server is unreachable. Please try again in a moment.",
+				error: String((err && err.message) || err || "fetch failed"),
+			}),
+			{ status: 502, headers: { "Content-Type": "application/json; charset=utf-8" } }
+		);
+	}
+
+	const outHeaders = new Headers(upstream.headers);
+	outHeaders.delete("content-encoding");
+	outHeaders.delete("transfer-encoding");
+	const reqOrigin = request.headers.get("Origin");
+	if (reqOrigin) {
+		outHeaders.set("Access-Control-Allow-Origin", reqOrigin);
+		outHeaders.set("Access-Control-Allow-Credentials", "true");
+		outHeaders.set("Vary", "Origin");
+	}
+	return new Response(upstream.body, {
+		status: upstream.status,
+		statusText: upstream.statusText,
+		headers: outHeaders,
+	});
+}
+
+function isAction360PayPath(pathname) {
+	const path = String(pathname || "").replace(/\/$/, "") || "/";
+	return path === "/a360-pay/create-order" || path === "/a360-pay/verify-payment";
+}
+
 export default {
 	async fetch(request, env) {
  const url = new URL(request.url);
+ if (isAction360PayPath(url.pathname)) {
+	const apiPath =
+		url.pathname.replace(/\/$/, "").endsWith("/verify-payment")
+			? "/api/landing/action-360/verify-payment"
+			: "/api/landing/action-360/create-order";
+	return proxyAction360Payment(request, apiPath);
+ }
  if (isCinemaPausedPath(url.pathname) && !cinemaPreviewAllowed(url)) {
  return cinemaPausedResponse(request);
  }
