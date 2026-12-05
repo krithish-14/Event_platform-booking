@@ -55,8 +55,13 @@
 				if (isRight) {
 					node.style.transform = `scaleX(-1) translate3d(0, ${y}px, 0)`;
 				} else if (isCenter) {
-					node.style.transform = `translate(-50%, calc(-50% + ${y * 0.35}px))`;
-					node.style.opacity = String(Math.max(fade, 0.15));
+					if (window.matchMedia("(max-width: 640px)").matches) {
+						node.style.transform = "";
+						node.style.opacity = String(Math.max(fade, 0.15));
+					} else {
+						node.style.transform = `translate(-50%, calc(-50% + ${y * 0.35}px))`;
+						node.style.opacity = String(Math.max(fade, 0.15));
+					}
 				} else {
 					node.style.transform = `translate3d(0, ${y}px, 0)`;
 				}

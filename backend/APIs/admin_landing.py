@@ -151,23 +151,23 @@ DEFAULT_CONTENT: Dict[str, Any] = {
     "registration": {
         "eyebrow": "Registration",
         "section_title": "Event Registration Details",
-        "date_line": "6 & 7 · December · 2026",
-        "ticket_title": "Conference",
+        "date_line": "6 & 7 · March · 2027",
+        "ticket_title": "Main Conference",
         "points": [
-            "Youth Conference — 6 December morning · 9:00 AM – 5:00 PM",
-            "Pre-conference — 6 December evening · 6:00 PM – 10:00 PM",
-            "Conference — 7 December morning",
+            "Youth Conference — 6th March 2027 morning · 9:00 AM – 5:00 PM",
+            "Pre-conference — 6th March 2027 evening · 6:00 PM – 10:00 PM",
+            "Main Conference — 7th March 2027",
         ],
         "category": "Delegate",
-        "price_note": "GST included. Conference ₹4,999/-. Youth conference ₹1,999/-. Pre-conference ₹1,499/-. Youth and Pre-conference can be added for each attendee during registration.",
+        "price_note": "GST included. Main conference ₹4,999/- (7th March 2027). Youth conference ₹1,999/- (6th March 2027). Pre-conference ₹1,499/- (6th March 2027). Youth and Pre-conference can be added for each attendee during registration.",
         "conference_price": 4999,
         "youth_price": 1999,
         "pre_price": 1499,
-        "youth_label": "Youth conference",
-        "pre_label": "Pre conference",
-        "ticket_date": "7 December 2026",
+        "youth_label": "Youth conference — 6th March 2027",
+        "pre_label": "Pre conference — 6th March 2027",
+        "ticket_date": "7th March 2027",
         "register_brand": "Action 360 Conference",
-        "register_meta": "ITC Hotel · 6th – 7th December, 2026",
+        "register_meta": "ITC Hotel · 6th – 7th March, 2027",
         "register_chip": "ITC Hotel",
         "help_phone": "9150904455",
         "positions": ["Rotarian", "ANN", "Annette", "Rotaractor", "Interactor"],
@@ -289,6 +289,14 @@ def _mentions_goa(value: Any) -> bool:
     return "goa" in str(value or "").lower()
 
 
+def _mentions_december(value: Any) -> bool:
+    return "december" in str(value or "").lower()
+
+
+def _is_generic_conference_title(value: Any) -> bool:
+    return re.fullmatch(r"conference", str(value or "").strip(), re.I) is not None
+
+
 def _strip_goa_locations(content: Dict[str, Any]) -> Dict[str, Any]:
     """Keep published copy, but never show Goa as the event location."""
     defaults = DEFAULT_CONTENT
@@ -301,10 +309,26 @@ def _strip_goa_locations(content: Dict[str, Any]) -> Dict[str, Any]:
             hero["eyebrow"] = defaults["hero"]["eyebrow"]
     registration = content.get("registration")
     if isinstance(registration, dict):
-        if _mentions_goa(registration.get("register_meta")):
-            registration["register_meta"] = defaults["registration"]["register_meta"]
+        dreg = defaults["registration"]
+        if _mentions_goa(registration.get("register_meta")) or _mentions_december(registration.get("register_meta")):
+            registration["register_meta"] = dreg["register_meta"]
         if _mentions_goa(registration.get("register_chip")):
-            registration["register_chip"] = defaults["registration"]["register_chip"]
+            registration["register_chip"] = dreg["register_chip"]
+        if _mentions_december(registration.get("date_line")):
+            registration["date_line"] = dreg["date_line"]
+        if _mentions_december(registration.get("ticket_date")):
+            registration["ticket_date"] = dreg["ticket_date"]
+        if _is_generic_conference_title(registration.get("ticket_title")):
+            registration["ticket_title"] = dreg["ticket_title"]
+        points = registration.get("points")
+        if isinstance(points, list) and any(_mentions_december(item) for item in points):
+            registration["points"] = list(dreg["points"])
+        if _mentions_december(registration.get("price_note")):
+            registration["price_note"] = dreg["price_note"]
+        if _mentions_december(registration.get("youth_label")) or str(registration.get("youth_label") or "").strip().lower() == "youth conference":
+            registration["youth_label"] = dreg["youth_label"]
+        if _mentions_december(registration.get("pre_label")) or str(registration.get("pre_label") or "").strip().lower() in {"pre conference", "pre-conference"}:
+            registration["pre_label"] = dreg["pre_label"]
     footer = content.get("footer")
     if isinstance(footer, dict):
         copy = str(footer.get("copy") or "")

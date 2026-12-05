@@ -37,7 +37,20 @@
 	function locationCopy(value, fallback) {
 		if (value == null || value === "") return fallback;
 		if (mentionsGoa(value)) return fallback;
+		if (/december/i.test(String(value))) return fallback;
 		return value;
+	}
+
+	function marchDateCopy(value, fallback) {
+		var text = String(value == null ? "" : value).trim();
+		if (!text || /december/i.test(text)) return fallback;
+		return text;
+	}
+
+	function conferenceTitleCopy(value, fallback) {
+		var text = String(value == null ? "" : value).trim();
+		if (!text || /^conference$/i.test(text) || /december/i.test(text)) return fallback;
+		return text;
 	}
 
 	function heroEyebrowCopy(value, fallback) {
@@ -224,12 +237,20 @@
 		var reg = content.registration || {};
 		setText(document.querySelector(".registration-details-eyebrow"), reg.eyebrow);
 		setText(document.getElementById("registrationTitle"), reg.section_title);
-		setText(document.querySelector(".ticket-card-date"), reg.date_line);
+		setText(document.querySelector(".ticket-card-date"), marchDateCopy(reg.date_line, "6 & 7 · March · 2027"));
 		var ticketTitle = document.querySelector(".ticket-card h3");
-		if (ticketTitle && reg.ticket_title) {
-			ticketTitle.innerHTML = "<strong>" + escapeHtml(reg.ticket_title) + "</strong>";
+		if (ticketTitle) {
+			ticketTitle.innerHTML = "<strong>" + escapeHtml(conferenceTitleCopy(reg.ticket_title, "Main Conference")) + "</strong>";
 		}
+		var defaultPoints = [
+			"Youth Conference — 6th March 2027 morning · 9:00 AM – 5:00 PM",
+			"Pre-conference — 6th March 2027 evening · 6:00 PM – 10:00 PM",
+			"Main Conference — 7th March 2027"
+		];
 		var points = Array.isArray(reg.points) ? reg.points : [];
+		if (!points.length || points.some(function (p) { return /december/i.test(String(p)); })) {
+			points = defaultPoints;
+		}
 		var pointsEl = document.querySelector(".ticket-card-points");
 		if (pointsEl && points.length) {
 			pointsEl.innerHTML = points.map(function (p) {
@@ -249,12 +270,12 @@
 			priceEl.textContent = moneyInr(reg.conference_price);
 		}
 		var note = reg.price_note || "";
-		if (!/1,?999/.test(note) || !/1,?499/.test(note)) {
+		if (!/1,?999/.test(note) || !/1,?499/.test(note) || /december/i.test(note)) {
 			note =
-				"GST included. Conference " + moneyInr(reg.conference_price || 4999) +
-				". Youth conference " + moneyInr(reg.youth_price || 1999) +
-				". Pre-conference " + moneyInr(reg.pre_price || 1499) +
-				". Youth and Pre-conference can be added for each attendee during registration.";
+				"GST included. Main conference " + moneyInr(reg.conference_price || 4999) +
+				" (7th March 2027). Youth conference " + moneyInr(reg.youth_price || 1999) +
+				" (6th March 2027). Pre-conference " + moneyInr(reg.pre_price || 1499) +
+				" (6th March 2027). Youth and Pre-conference can be added for each attendee during registration.";
 		} else if (!/gst included/i.test(note)) {
 			note = "GST included. " + note;
 		}
@@ -315,24 +336,24 @@
 		if (!content) return null;
 		var reg = content.registration || {};
 		setText(document.querySelector(".register-flow-brand"), reg.register_brand);
-		setText(document.querySelector(".register-flow-meta"), locationCopy(reg.register_meta, "ITC Hotel · 6th – 7th December, 2026"));
+		setText(document.querySelector(".register-flow-meta"), locationCopy(reg.register_meta, "ITC Hotel · 6th – 7th March, 2027"));
 		setText(document.querySelector(".register-flow-chip"), locationCopy(reg.register_chip, "ITC Hotel"));
 
 		var ticket = document.getElementById("conferenceTicket");
 		if (ticket && reg.conference_price != null) ticket.dataset.price = String(reg.conference_price);
-		setText(document.querySelector(".reg-ticket-date"), reg.ticket_date);
-		setText(document.querySelector(".reg-ticket-title"), reg.ticket_title);
+		setText(document.querySelector(".reg-ticket-date"), marchDateCopy(reg.ticket_date, "7th March 2027"));
+		setText(document.querySelector(".reg-ticket-title"), conferenceTitleCopy(reg.ticket_title, "Main Conference"));
 
 		document.querySelectorAll('[data-addon="youth"]').forEach(function (youth) {
 			if (reg.youth_price != null) youth.dataset.price = String(reg.youth_price);
 			var youthTitle = youth.querySelector(".interest-card-title");
-			if (youthTitle) youthTitle.innerHTML = escapeHtml(reg.youth_label || "Youth conference") + " <em>*</em>";
+			if (youthTitle) youthTitle.innerHTML = escapeHtml(reg.youth_label || "Youth conference — 6th March 2027") + " <em>*</em>";
 			setText(youth.querySelector(".interest-card-price"), moneyInr2(reg.youth_price != null ? reg.youth_price : 1999));
 		});
 		document.querySelectorAll('[data-addon="pre"]').forEach(function (pre) {
 			if (reg.pre_price != null) pre.dataset.price = String(reg.pre_price);
 			var preTitle = pre.querySelector(".interest-card-title");
-			if (preTitle) preTitle.innerHTML = escapeHtml(reg.pre_label || "Pre conference") + " <em>*</em>";
+			if (preTitle) preTitle.innerHTML = escapeHtml(reg.pre_label || "Pre conference — 6th March 2027") + " <em>*</em>";
 			setText(pre.querySelector(".interest-card-price"), moneyInr2(reg.pre_price != null ? reg.pre_price : 1499));
 		});
 

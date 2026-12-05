@@ -7,8 +7,8 @@
 	let CONFERENCE_PRICE = 4999;
 	let YOUTH_PRICE = 1999;
 	let PRE_PRICE = 1499;
-	let YOUTH_LABEL = "Youth conference";
-	let PRE_LABEL = "Pre conference";
+	let YOUTH_LABEL = "Youth conference — 6th March 2027";
+	let PRE_LABEL = "Pre conference — 6th March 2027";
 	const BILL_STORAGE_KEY = "jod_action360_pending_bill";
 
 	const clubSelect = document.getElementById("clubSelect");
@@ -194,7 +194,7 @@
 	function paintSummaryLines(containerId, totals) {
 		const lines = document.getElementById(containerId);
 		if (!lines) return;
-		const confLabel = totals.qty > 1 ? `Conference × ${totals.qty}` : "Conference";
+		const confLabel = totals.qty > 1 ? `Main Conference — 7th March 2027 × ${totals.qty}` : "Main Conference — 7th March 2027";
 		let html = summaryLineHtml(confLabel, itemPayable(totals.conference));
 		if (totals.youth > 0) {
 			const youthLabel =
@@ -260,7 +260,7 @@
 		const food = (document.querySelector('input[name="primaryFood"]:checked') || {}).value || "";
 		return {
 			eventTitle: "Action 360 Conference",
-			ticket: "Conference",
+			ticket: "Main Conference",
 			name: getPersonName(),
 			club: getClubName(),
 			phone,
@@ -295,8 +295,8 @@
 				["Position", pendingBill.position],
 				["Food preference", pendingBill.food],
 				["Attendees", String(pendingBill.qty)],
-				["Youth conference", pendingBill.youth ? "Yes" : "No"],
-				["Pre conference", pendingBill.pre ? "Yes" : "No"]
+				["Youth conference — 6th March 2027", pendingBill.youth ? "Yes" : "No"],
+				["Pre conference — 6th March 2027", pendingBill.pre ? "Yes" : "No"]
 			];
 			if (pendingBill.extras && pendingBill.extras.length) {
 				pendingBill.extras.forEach((extra) => {
