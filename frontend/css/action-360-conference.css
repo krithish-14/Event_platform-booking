@@ -1374,6 +1374,13 @@ button, a { -webkit-tap-highlight-color: transparent; }
 	font-size: 12px;
 	line-height: 1.45;
 }
+.register-field-hint {
+	margin: 2px 0 0;
+	color: #6b7390;
+	font-size: 12px;
+	font-weight: 500;
+	line-height: 1.35;
+}
 .register-next-btn,
 .register-buy-btn {
 	margin-top: 18px;

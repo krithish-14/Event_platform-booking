@@ -734,7 +734,8 @@
 				</label>
 				<label class="register-field is-hidden register-field-span" data-club-other-wrap>
 					<span>Enter club name <em>*</em></span>
-					<input type="text" data-field="clubOther" placeholder="Type club name" maxlength="80" />
+					<input type="text" data-field="clubOther" placeholder="Enter your District and Club name" maxlength="80" />
+					<small class="register-field-hint">Eg: (District) club name.</small>
 				</label>
 				<label class="register-field">
 					<span>Position <em>*</em></span>
