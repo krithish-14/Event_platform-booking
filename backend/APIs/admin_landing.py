@@ -1190,6 +1190,15 @@ class A360VerifyBody(BaseModel):
     extras: List[A360ExtraBody] = Field(default_factory=list)
 
 
+@public_router.get("/api/landing/action-360/ticket-layout")
+async def a360_ticket_layout(db: Session = Depends(get_db)):
+    """Published (or latest draft) Admin Hosting canvas for Action 360 tickets."""
+    from Services.ticket_pdf import a360_host_ticket_layout
+
+    layout = a360_host_ticket_layout(db)
+    return {"ticket_layout": layout}
+
+
 @public_router.post("/api/landing/action-360/create-order")
 async def a360_create_order(
     payload: A360CheckoutBody,

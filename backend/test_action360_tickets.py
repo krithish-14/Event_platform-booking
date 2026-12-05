@@ -109,6 +109,26 @@ class Action360TicketFields(unittest.TestCase):
         self.assertIn("(Rotary Club of Panaji)", text)
         self.assertNotIn("(Sample)", text)
 
+    def test_host_canvas_prefers_draft_when_published_is_empty(self):
+        from types import SimpleNamespace
+        from Services.ticket_pdf import _layout_has_placed_canvas, _pick_design_canvas
+
+        published = {"canvas_mode": "custom", "canvas_elements": [{"type": "jod_logo"}]}
+        draft = {
+            "canvas_mode": "custom",
+            "layout_version": 11,
+            "orientation": "portrait",
+            "canvas_elements": [
+                {"type": "ticket_type", "x": 8, "y": 72, "w": 40, "h": 6},
+                {"type": "name", "x": 8, "y": 80, "w": 40, "h": 6},
+                {"type": "qr", "x": 55, "y": 72, "w": 36, "h": 22},
+            ],
+        }
+        self.assertFalse(_layout_has_placed_canvas(published))
+        self.assertTrue(_layout_has_placed_canvas(draft))
+        picked = _pick_design_canvas(SimpleNamespace(ticket_layout_json=published, ticket_layout_draft_json=draft))
+        self.assertEqual(picked, draft)
+
     def test_host_canvas_stamp_survives_normalize(self):
         from types import SimpleNamespace
         from APIs.host_events_api import _bind_ticket_layout_to_host_event

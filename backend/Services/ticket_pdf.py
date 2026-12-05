@@ -750,14 +750,122 @@ def _design_lookup_candidates(db, event_id) -> list:
     return out
 
 
+def _layout_has_placed_canvas(layout) -> bool:
+    """True when the host actually placed canvas fields, not an empty template."""
+    if not isinstance(layout, dict):
+        return False
+    elements = [el for el in (layout.get("canvas_elements") or []) if isinstance(el, dict)]
+    if len(elements) < 2:
+        return False
+    placed = [
+        el for el in elements
+        if str(el.get("type") or "").strip().lower() not in {"", "jod_logo"}
+    ]
+    if not placed:
+        return False
+    mode = str(layout.get("canvas_mode") or "").strip().lower()
+    try:
+        version = int(layout.get("layout_version") or 0)
+    except (TypeError, ValueError):
+        version = 0
+    return mode == "custom" or version >= 11 or bool(placed)
+
+
+def _pick_design_canvas(design) -> Optional[dict]:
+    """Prefer published canvas; use Admin Hosting draft when publish is empty."""
+    if design is None:
+        return None
+    published = design.ticket_layout_json if isinstance(getattr(design, "ticket_layout_json", None), dict) else {}
+    draft = design.ticket_layout_draft_json if isinstance(getattr(design, "ticket_layout_draft_json", None), dict) else {}
+    if _layout_has_placed_canvas(published):
+        return published
+    if _layout_has_placed_canvas(draft):
+        return draft
+    return published or None
+
+
+def a360_host_ticket_layout(db, event_id=None) -> Optional[dict]:
+    """Admin Hosting canvas for Action 360 website tickets (published, else draft)."""
+    if db is None:
+        return None
+    try:
+        from APIs.admin_landing import _find_a360_host_event
+        from Models.event_design import EventDesign
+        from Services.ticket_templates import normalize_ticket_layout
+        from Utils.action360_registration import is_action360_title
+    except Exception:
+        return None
+
+    host = None
+    try:
+        host = _find_a360_host_event(db)
+    except Exception:
+        host = None
+    if host is None:
+        return None
+
+    related = {_compact_event_id(event_id)} if event_id is not None else set()
+    try:
+        from APIs.bookings import _lookup_host_event, _lookup_public_event
+
+        public = _lookup_public_event(db, event_id) if event_id is not None else None
+        booking_host = _lookup_host_event(db, event_id) if event_id is not None else None
+        titles = [
+            getattr(public, "title", "") if public is not None else "",
+            getattr(booking_host, "event_title", "") if booking_host is not None else "",
+            getattr(host, "event_title", "") if host is not None else "",
+        ]
+        if event_id is not None and not any(is_action360_title(title) for title in titles):
+            host_keys = {
+                _compact_event_id(getattr(host, "event_id", None)),
+                _compact_event_id(getattr(host, "linked_event_id", None)),
+            }
+            if related and not (related & {k for k in host_keys if k}):
+                for cand in _design_lookup_candidates(db, event_id):
+                    related.add(_compact_event_id(cand))
+            if related and not (related & {k for k in host_keys if k}):
+                return None
+    except Exception:
+        pass
+
+    design = None
+    for cand in _design_lookup_candidates(db, getattr(host, "event_id", None)):
+        try:
+            design = db.query(EventDesign).filter(EventDesign.event_id == cand).first()
+        except Exception:
+            design = None
+        if design:
+            break
+    raw = _pick_design_canvas(design)
+    if not _layout_has_placed_canvas(raw):
+        return None
+    layout = normalize_ticket_layout(
+        raw,
+        template_id=getattr(design, "ticket_template_id", None),
+        is_premium=True,
+    )
+    stamp = str(event_id or getattr(host, "linked_event_id", None) or getattr(host, "event_id", "") or "")
+    if stamp:
+        layout["event_id"] = stamp
+    linked = str(getattr(host, "linked_event_id", None) or "").strip()
+    if linked:
+        layout["linked_event_id"] = linked
+    return layout
+
+
 def _published_ticket_layout_for_event(db, event_id) -> Optional[dict]:
     """Load the published ticket canvas for this event only.
 
     Never falls back to another host or another event's design. Public Event.id
     and Hosting event_id for the same conference are treated as the same event.
+    Action 360 website tickets always use the Admin Hosting canvas.
     """
     if db is None or event_id is None:
         return None
+    a360_layout = a360_host_ticket_layout(db, event_id)
+    if _layout_has_placed_canvas(a360_layout):
+        a360_layout["event_id"] = str(event_id)
+        return a360_layout
     try:
         from Models.event_design import EventDesign
         from Models.event_management import EventManagement

@@ -203,7 +203,7 @@
  credentials: "include",
  });
  if (res.ok) {
- const data = await res.json();
+ const data = await attachAction360HostCanvas(await res.json());
  saveLocalBookingCache(data);
  return data;
  }
@@ -217,7 +217,7 @@
  headers: { Accept: "application/json" },
  });
  if (res.ok) {
- const data = await res.json();
+ const data = await attachAction360HostCanvas(await res.json());
  if (!data.qr_token) return { _error: "pending" };
  saveLocalBookingCache(data);
  return data;
@@ -230,14 +230,15 @@
  const fromMine = pickIssuedBooking(mine, bookingId, qrToken, eventId);
  if (fromMine) {
  if (!fromMine.qr_token) return { _error: "pending" };
- saveLocalBookingCache(fromMine);
- return fromMine;
+ const data = await attachAction360HostCanvas(fromMine);
+ saveLocalBookingCache(data);
+ return data;
  }
 
  const cached = getLocalBookingsCache();
  const fromCache = pickIssuedBooking(cached, bookingId, qrToken, eventId);
  if (fromCache && fromCache.qr_token) {
- return fromCache;
+ return attachAction360HostCanvas(fromCache);
  }
 
  if (qrToken && !bookingId) return { _error: "notfound" };
@@ -387,10 +388,35 @@
 	function hasHostCanvasLayout(layout) {
 		if (!layout || typeof layout !== "object") return false;
 		const elements = Array.isArray(layout.canvas_elements) ? layout.canvas_elements : [];
-		if (!elements.length) return false;
+		const placed = elements.filter(function (el) {
+			return el && String(el.type || "").toLowerCase() !== "jod_logo";
+		});
+		if (placed.length < 1) return false;
 		const mode = String(layout.canvas_mode || "").toLowerCase();
 		const version = Number(layout.layout_version) || 0;
-		return mode === "custom" || mode === "legacy" || version >= 11;
+		return mode === "custom" || mode === "legacy" || version >= 11 || placed.length >= 2;
+	}
+
+	function isAction360Event(data) {
+		const title = String((data && (data.event_title || data.title)) || "").toLowerCase().replace(/[^a-z0-9]+/g, "");
+		return title.indexOf("action360") >= 0;
+	}
+
+	async function attachAction360HostCanvas(data) {
+		if (!data || hasHostCanvasLayout(data.ticket_layout) || !isAction360Event(data)) return data;
+		try {
+			const res = await fetch(getApiBase() + "/api/landing/action-360/ticket-layout", {
+				cache: "no-store",
+				credentials: "include",
+				headers: { Accept: "application/json" }
+			});
+			if (!res.ok) return data;
+			const json = await res.json();
+			if (hasHostCanvasLayout(json && json.ticket_layout)) {
+				data.ticket_layout = json.ticket_layout;
+			}
+		} catch (_) {}
+		return data;
 	}
 
 	function coerceAnswerValue(value) {
@@ -424,7 +450,6 @@
 			|| text === "your text"
 			|| text === "field"
 			|| text === "attendee name"
-			|| text === "guest"
 			|| text === "n/a"
 			|| text === "-";
 	}
@@ -555,7 +580,7 @@
 		}
 		const answers = enrichLiveTicketAnswers(data);
 		(out.canvas_elements || []).forEach(function (el) {
-			if (!el || el.type !== "text") return;
+			if (!el || (el.type !== "text" && el.type !== "name" && el.type !== "ticket_type")) return;
 			const qid = formQuestionIdFromElement(el);
 			if (qid) el.form_question_id = qid;
 			const answered = answerForFormField(answers, el);
@@ -603,14 +628,14 @@
 			date: formatEventWhen(data, "start") || "Date TBA",
 			time: data.event_start_time || "",
 			venue: data.event_venue || "Venue TBA",
-			ticketType: seat.ticket_type || data.ticket_type || "General Admission",
+			ticketType: seat.ticket_type || data.ticket_type || formAnswers._ticket_type || formAnswers["Ticket Type"] || "General Admission",
 			seat: data.seat_number || "General Admission",
 			qty: ticketCountLabel(data),
 			price: formatRupees(Number(data.total_price || 0)),
 			bookingId: shortCode,
 			ticketId: shortCode,
 			organizer: "JOD Events",
-			attendeeName: seat.attendee_name || data.attendee_name || data.receiver_name || data.user_name || "Guest",
+			attendeeName: seat.attendee_name || data.attendee_name || data.receiver_name || data.user_name || formAnswers.Name || formAnswers.a360_name || "Guest",
 			attendeeEmail: seat.attendee_email || data.receiver_email || data.receiver_email_masked || "",
 			attendeePhone: seat.attendee_phone || data.receiver_phone || data.receiver_phone_masked || "",
 			qrToken: data.qr_token || "",

@@ -530,7 +530,7 @@
 				return src.card_style === "eticket" ? eticketLayout() : referenceLayout(orient);
 			}
 			if (onlyLogo || !savedElements) return blankCustomLayout();
-			const base = referenceLayout("landscape");
+			const base = referenceLayout(orient);
 			const out = Object.assign({}, base, src || {});
 			out.canvas_mode = "custom";
 			out.frame = "edited";
@@ -656,7 +656,6 @@
 			|| text === "your text"
 			|| text === "field"
 			|| text === "attendee name"
-			|| text === "guest"
 			|| text === "n/a"
 			|| text === "-";
 	}
