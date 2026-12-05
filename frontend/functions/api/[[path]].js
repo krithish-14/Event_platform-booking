@@ -56,15 +56,14 @@ export async function onRequest(context) {
 	}
 
 	const headers = filterHeaders(incoming.headers);
+	const method = incoming.method.toUpperCase();
 	const init = {
 		method: incoming.method,
 		headers,
 		redirect: "manual",
 	};
-	if (incoming.method.toUpperCase() !== "GET" && incoming.method.toUpperCase() !== "HEAD") {
-		init.body = incoming.body;
-		// @ts-ignore - Cloudflare Workers streaming body
-		init.duplex = "half";
+	if (method !== "GET" && method !== "HEAD") {
+		init.body = await incoming.arrayBuffer();
 	}
 
 	let upstream;
