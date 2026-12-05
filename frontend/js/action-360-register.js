@@ -69,21 +69,15 @@
 		};
 	}
 
-	function isHostedFrontend() {
-		const host = String((window.location && window.location.hostname) || "").toLowerCase();
-		return (
-			host === "jodevents.com" ||
-			host === "www.jodevents.com" ||
-			host === "jodevents-frontend.pages.dev" ||
-			host.endsWith(".jodevents-frontend.pages.dev")
-		);
-	}
-
 	function apiBase() {
-		// On the live site, call same-origin /api/* (Cloudflare Pages proxy → EC2).
-		// This avoids cross-origin "Failed to fetch" when api.jodevents.com is blocked.
-		if (isHostedFrontend() && window.location && window.location.origin) {
-			return String(window.location.origin).replace(/\/$/, "");
+		const host = String((window.location && window.location.hostname) || "").toLowerCase();
+		// Always use apex for live checkout. www → apex 301 would drop POST bodies.
+		// /api/* is reverse-proxied by functions/api/[[path]].js to api.jodevents.com.
+		if (host === "jodevents.com" || host === "www.jodevents.com") {
+			return "https://jodevents.com";
+		}
+		if (host === "jodevents-frontend.pages.dev" || host.endsWith(".jodevents-frontend.pages.dev")) {
+			return String(window.location.origin || "").replace(/\/$/, "");
 		}
 		const fromConfig =
 			(window.JodConfig && window.JodConfig.getApiOrigin && window.JodConfig.getApiOrigin()) ||
@@ -91,7 +85,6 @@
 			(window.JodAuth && window.JodAuth.API_BASE) ||
 			window.JOD_API_BASE_OVERRIDE ||
 			"";
-		const host = (window.location && window.location.hostname) || "";
 		const localHost = host === "localhost" || host === "127.0.0.1";
 		const fallback = localHost ? "http://127.0.0.1:8001" : "https://api.jodevents.com";
 		return String(fromConfig || fallback).replace(/\/$/, "");

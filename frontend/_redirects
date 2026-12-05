@@ -3,11 +3,6 @@
 # Static assets and pretty HTML paths (e.g. /about → about.html) are served first.
 # Missing paths fall through to the branded 404 page with a real 404 status.
 # Do NOT add a /* → /index.html SPA fallback here — that would hide 404s.
-
-# Same-origin API proxy so browser checkout does not depend on cross-origin
-# fetches to api.jodevents.com (avoids "Failed to fetch" / payment gateway blocks).
-/api/* https://api.jodevents.com/api/:splat 200
-/health https://api.jodevents.com/health 200
-/health/* https://api.jodevents.com/health/:splat 200
+# API reverse proxy lives in functions/api/[[path]].js (supports POST).
 
 /404 /404.html 404
