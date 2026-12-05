@@ -349,16 +349,24 @@
 		if (!addonAnswered("interestYouth") || !addonAnswered("interestPre")) {
 			fail("primaryAddons", "Answer both conference participation questions.");
 		}
-		const gstin = ((document.getElementById("primaryGstin") || {}).value || "").trim();
-		if (gstin && !GSTIN_RE.test(gstin)) fail("primaryGstin", "Enter a valid 15-character GSTIN.");
+		const gstin = sanitizeGstin(((document.getElementById("primaryGstin") || {}).value || ""));
+		if (gstin && gstin.length !== 15) fail("primaryGstin", "GSTIN must be exactly 15 characters.");
+		else if (gstin && !GSTIN_RE.test(gstin)) fail("primaryGstin", "Enter a valid 15-character GSTIN.");
 		return ok;
+	}
+
+	function sanitizeGstin(value) {
+		return String(value || "")
+			.toUpperCase()
+			.replace(/[^0-9A-Z]/g, "")
+			.slice(0, 15);
 	}
 
 	function extrasValid() {
 		return extraAttendees.every(function (row) {
-			if (!row.category || !row.name || !PHONE_RE.test(row.phone || "") || !EMAIL_RE.test(row.email || "") || !row.food) {
-				return false;
-			}
+			if (!row.category || !row.name || !row.food) return false;
+			if (row.phone && !PHONE_RE.test(row.phone)) return false;
+			if (row.email && !EMAIL_RE.test(row.email)) return false;
 			if (needsClub(row.category) && !row.club) return false;
 			if (row.youth !== true && row.youth !== false) return false;
 			if (row.pre !== true && row.pre !== false) return false;
@@ -387,7 +395,7 @@
 		const phone = ((document.getElementById("primaryPhone") || {}).value || "").trim();
 		const email = ((document.getElementById("primaryEmail") || {}).value || "").trim();
 		const food = (document.querySelector('input[name="primaryFood"]:checked') || {}).value || "";
-		const gstin = ((document.getElementById("primaryGstin") || {}).value || "").trim().toUpperCase();
+		const gstin = sanitizeGstin(((document.getElementById("primaryGstin") || {}).value || ""));
 		const company = ((document.getElementById("primaryCompany") || {}).value || "").trim();
 		return {
 			eventTitle: "Action 360 Conference",
@@ -908,8 +916,8 @@
 		}
 		const phone = (extraPhone && extraPhone.value.trim()) || "";
 		const email = (extraEmail && extraEmail.value.trim()) || "";
-		if (!PHONE_RE.test(phone)) fail("extraPhone", "Enter a valid 10-digit mobile number.");
-		if (!EMAIL_RE.test(email)) fail("extraEmail", "Enter a valid email address.");
+		if (phone && !PHONE_RE.test(phone)) fail("extraPhone", "Enter a valid 10-digit mobile number.");
+		if (email && !EMAIL_RE.test(email)) fail("extraEmail", "Enter a valid email address.");
 		if (!document.querySelector('input[name="extraFood"]:checked')) fail("extraFood", "Select a food preference.");
 		if (!document.querySelector('input[name="extraYouth"]:checked') || !document.querySelector('input[name="extraPre"]:checked')) {
 			fail("extraAddons", "Answer both conference participation questions.");
@@ -932,14 +940,59 @@
 		};
 	}
 
+	function viewportHeight() {
+		if (window.visualViewport && window.visualViewport.height) return window.visualViewport.height;
+		return window.innerHeight || document.documentElement.clientHeight || 0;
+	}
+
+	function fitExtraModal() {
+		if (!extraModal || extraModal.hidden) return;
+		const sheet = extraModal.querySelector(".extra-modal-sheet");
+		if (!sheet) return;
+		const vv = window.visualViewport;
+		const h = Math.max(280, Math.round(viewportHeight()));
+		const top = vv ? Math.round(vv.offsetTop || 0) : 0;
+		extraModal.style.top = top + "px";
+		extraModal.style.left = "0px";
+		extraModal.style.right = "0px";
+		extraModal.style.bottom = "auto";
+		extraModal.style.height = h + "px";
+		extraModal.style.maxHeight = h + "px";
+		sheet.style.maxHeight = h + "px";
+	}
+
+	function onViewportFit() {
+		fitExtraModal();
+	}
+
+	function bindExtraModalViewport() {
+		if (window.visualViewport) {
+			window.visualViewport.addEventListener("resize", onViewportFit);
+			window.visualViewport.addEventListener("scroll", onViewportFit);
+		}
+		window.addEventListener("resize", onViewportFit);
+	}
+
+	function unbindExtraModalViewport() {
+		if (window.visualViewport) {
+			window.visualViewport.removeEventListener("resize", onViewportFit);
+			window.visualViewport.removeEventListener("scroll", onViewportFit);
+		}
+		window.removeEventListener("resize", onViewportFit);
+	}
+
 	function openExtraModal(row) {
 		if (row) fillExtraModal(row);
 		else resetExtraModal();
 		if (extraModal) extraModal.hidden = false;
 		document.body.classList.add("extra-modal-open");
+		bindExtraModalViewport();
+		fitExtraModal();
+		window.requestAnimationFrame(fitExtraModal);
 	}
 
 	function closeExtraModal() {
+		unbindExtraModalViewport();
 		if (extraModal) extraModal.hidden = true;
 		document.body.classList.remove("extra-modal-open");
 		editingExtraId = null;
@@ -986,10 +1039,10 @@
 					"</div></div>" +
 					'<div class="extra-card-body">' +
 					'<p><span>Phone</span><strong>' +
-					escapeHtml(row.phone) +
+					escapeHtml(row.phone || "Shared with primary ticket holder") +
 					"</strong></p>" +
 					'<p><span>Email</span><strong>' +
-					escapeHtml(row.email) +
+					escapeHtml(row.email || "Shared with primary ticket holder") +
 					"</strong></p>" +
 					'<p><span>Food</span><strong>' +
 					escapeHtml(row.food) +
@@ -1065,7 +1118,7 @@
 				syncCategoryFields();
 			});
 		}
-		["clubOtherInput", "clubTextInput", "nameTextInput", "primaryPhone", "primaryEmail", "primaryGstin", "primaryCompany"].forEach(
+		["clubOtherInput", "clubTextInput", "nameTextInput", "primaryPhone", "primaryEmail", "primaryCompany"].forEach(
 			function (id) {
 				const el = document.getElementById(id);
 				if (!el) return;
@@ -1073,6 +1126,18 @@
 				el.addEventListener("change", updateStep2Summary);
 			}
 		);
+		const gstinInput = document.getElementById("primaryGstin");
+		if (gstinInput) {
+			gstinInput.addEventListener("input", function () {
+				const next = sanitizeGstin(gstinInput.value);
+				if (gstinInput.value !== next) gstinInput.value = next;
+				updateStep2Summary();
+			});
+			gstinInput.addEventListener("change", function () {
+				gstinInput.value = sanitizeGstin(gstinInput.value);
+				updateStep2Summary();
+			});
+		}
 		if (nameSelect) nameSelect.addEventListener("change", updateStep2Summary);
 		document.querySelectorAll('input[name="primaryFood"], input[name="interestYouth"], input[name="interestPre"]').forEach(
 			function (el) {
