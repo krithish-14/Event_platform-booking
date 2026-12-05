@@ -462,9 +462,10 @@ button, a { -webkit-tap-highlight-color: transparent; }
 /* ===================== ABOUT — scroll flip slideshow ===================== */
 .about {
 	--about-h: 100vh;
+	--about-slides: 4;
 	position: relative;
 	z-index: 4;
-	height: 400vh;
+	height: calc(var(--about-h) * (var(--about-slides) + 1));
 	background: #f7f1e4;
 	transition: background-color .55s ease;
 }

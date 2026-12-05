@@ -89,15 +89,46 @@
 		const dots = Array.from(dotsWrap.querySelectorAll(".about-dot"));
 		const total = slides.length;
 		const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+		const venue = document.getElementById("venue");
+		const home = document.getElementById("home");
+		const STEP_LOCK_MS = reduceMotion ? 80 : 620;
+		const scrollBehavior = reduceMotion ? "auto" : "smooth";
 
 		let active = 0;
 		let locked = false;
 
+		function extraScroll() {
+			return Math.max(about.offsetHeight - window.innerHeight, 1);
+		}
+
+		function unitScroll() {
+			return extraScroll() / total;
+		}
+
+		function docTop() {
+			return window.scrollY + about.getBoundingClientRect().top;
+		}
+
+		function scrolledThrough() {
+			return Math.min(Math.max(window.scrollY - docTop(), 0), extraScroll());
+		}
+
+		function isPinned() {
+			const rect = about.getBoundingClientRect();
+			const vh = window.innerHeight || 1;
+			return rect.top <= 12 && rect.bottom >= vh - 4;
+		}
+
+		function topForSlide(index) {
+			const target = Math.max(0, Math.min(total - 1, index));
+			return docTop() + unitScroll() * (target + 0.12);
+		}
+
 		function paint(next) {
-			if (next === active) return;
-			const prev = active;
-			const prevSlide = slides[prev];
-			const nextSlide = slides[next];
+			const target = Math.max(0, Math.min(total - 1, next));
+			if (target === active) return;
+			const prevSlide = slides[active];
+			const nextSlide = slides[target];
 
 			if (!reduceMotion && prevSlide) {
 				prevSlide.classList.remove("is-active");
@@ -108,7 +139,7 @@
 			}
 
 			nextSlide.classList.add("is-active");
-			active = next;
+			active = target;
 			about.dataset.active = String(active);
 
 			dots.forEach((dot, index) => {
@@ -121,37 +152,96 @@
 		function syncFromScroll() {
 			if (locked) return;
 			const rect = about.getBoundingClientRect();
-			const scrolled = Math.min(Math.max(-rect.top, 0), about.offsetHeight - window.innerHeight);
-			const progress = scrolled / Math.max(about.offsetHeight - window.innerHeight, 1);
-			const index = Math.min(total - 1, Math.floor(progress * total + 0.001));
-			if (index !== active) paint(index);
+			if (rect.bottom <= 0 || rect.top >= window.innerHeight) return;
+			const progress = scrolledThrough() / extraScroll();
+			const index = Math.min(total - 1, Math.max(0, Math.floor(progress * total + 0.001)));
+			paint(index);
 		}
 
-		function scrollToSlide(index) {
-			const target = Math.max(0, Math.min(total - 1, index));
-			const top = about.offsetTop + (about.offsetHeight - window.innerHeight) * ((target + 0.5) / total);
+		function lockFor(ms) {
 			locked = true;
-			paint(target);
-			window.scrollTo({ top, behavior: reduceMotion ? "auto" : "smooth" });
 			window.setTimeout(() => {
 				locked = false;
-			}, reduceMotion ? 50 : 650);
+				syncFromScroll();
+			}, ms);
+		}
+
+		function goToSlide(index) {
+			const target = Math.max(0, Math.min(total - 1, index));
+			paint(target);
+			lockFor(STEP_LOCK_MS);
+			window.scrollTo({ top: topForSlide(target), behavior: scrollBehavior });
+		}
+
+		function leaveDown() {
+			lockFor(STEP_LOCK_MS);
+			if (venue) venue.scrollIntoView({ behavior: scrollBehavior, block: "start" });
+			else window.scrollTo({ top: docTop() + about.offsetHeight, behavior: scrollBehavior });
+		}
+
+		function leaveUp() {
+			lockFor(STEP_LOCK_MS);
+			if (home) home.scrollIntoView({ behavior: scrollBehavior, block: "start" });
+			else window.scrollTo({ top: Math.max(docTop() - window.innerHeight, 0), behavior: scrollBehavior });
+		}
+
+		function step(direction) {
+			if (direction > 0) {
+				if (active >= total - 1) leaveDown();
+				else goToSlide(active + 1);
+				return;
+			}
+			if (active <= 0) leaveUp();
+			else goToSlide(active - 1);
+		}
+
+		function onWheel(event) {
+			if (event.ctrlKey || event.defaultPrevented) return;
+			if (!isPinned()) return;
+			if (Math.abs(event.deltaY) < 8) return;
+			event.preventDefault();
+			if (locked) return;
+			step(event.deltaY > 0 ? 1 : -1);
+		}
+
+		let touchStartY = 0;
+		function onTouchStart(event) {
+			if (!event.touches || !event.touches.length) return;
+			touchStartY = event.touches[0].clientY;
+		}
+		function onTouchMove(event) {
+			if (!isPinned() || !event.touches || !event.touches.length) return;
+			const dy = touchStartY - event.touches[0].clientY;
+			if (Math.abs(dy) < 36) return;
+			event.preventDefault();
+			if (locked) return;
+			touchStartY = event.touches[0].clientY;
+			step(dy > 0 ? 1 : -1);
+		}
+
+		function onKey(event) {
+			if (!isPinned()) return;
+			if (["ArrowDown", "PageDown", " ", "ArrowRight"].includes(event.key)) {
+				event.preventDefault();
+				if (!locked) step(1);
+			} else if (["ArrowUp", "PageUp", "ArrowLeft"].includes(event.key)) {
+				event.preventDefault();
+				if (!locked) step(-1);
+			}
 		}
 
 		dots.forEach((dot) => {
-			dot.addEventListener("click", () => scrollToSlide(Number(dot.dataset.index)));
+			dot.addEventListener("click", () => goToSlide(Number(dot.dataset.index)));
 		});
 
 		if (nextBtn) {
-			nextBtn.addEventListener("click", () => {
-				if (active >= total - 1) {
-					const after = about.offsetTop + about.offsetHeight;
-					window.scrollTo({ top: after, behavior: reduceMotion ? "auto" : "smooth" });
-				} else {
-					scrollToSlide(active + 1);
-				}
-			});
+			nextBtn.addEventListener("click", () => step(1));
 		}
+
+		window.addEventListener("wheel", onWheel, { passive: false });
+		about.addEventListener("touchstart", onTouchStart, { passive: true });
+		about.addEventListener("touchmove", onTouchMove, { passive: false });
+		window.addEventListener("keydown", onKey);
 
 		let ticking = false;
 		window.addEventListener(

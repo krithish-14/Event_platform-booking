@@ -207,6 +207,9 @@ height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
  if (window.JodUrls && typeof window.JodUrls.prettyHref === "function") {
  ordersHref = window.JodUrls.prettyHref("orders.html") || ordersHref;
  }
+ if (ticket && ticket.orders_url) {
+ ordersHref = ticket.orders_url;
+ }
  if (ticket && ticket.ticket_url) {
  if (ticketBtn) {
  ticketBtn.href = ticket.ticket_url;

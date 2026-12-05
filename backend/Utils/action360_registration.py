@@ -11,7 +11,15 @@ TICKET_QUESTIONS: List[Dict[str, str]] = [
 ]
 
 
-def field_answers(*, name: str = "", club: str = "", position: str = "", food: str = "") -> Dict[str, Any]:
+def field_answers(
+    *,
+    name: str = "",
+    email: str = "",
+    phone: str = "",
+    club: str = "",
+    position: str = "",
+    food: str = "",
+) -> Dict[str, Any]:
     """Keys ticket canvas / PDF lookup by question id and human label."""
     out: Dict[str, Any] = {}
 
@@ -25,6 +33,13 @@ def field_answers(*, name: str = "", club: str = "", position: str = "", food: s
 
     if name:
         _put("a360_name", "Name", name)
+    if email:
+        _put("a360_email", "Email", email)
+        out["Email Address"] = str(email).strip()
+    if phone:
+        _put("a360_phone", "Phone", phone)
+        out["Number"] = str(phone).strip()
+        out["Mobile"] = str(phone).strip()
     if club:
         _put("a360_club", "Club", club)
     if position:

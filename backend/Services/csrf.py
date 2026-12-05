@@ -36,6 +36,8 @@ EXEMPT_PATHS = {
     "/api/auth/guest/phone-otp",
     "/api/auth/guest/phone-verify",
     "/api/auth/guest/continue",
+    "/api/landing/action-360/create-order",
+    "/api/landing/action-360/verify-payment",
     "/api/auth/logout",
     "/api/whatsapp/webhook",
 }

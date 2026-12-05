@@ -360,6 +360,60 @@
 		return "thank-you.html";
 	}
 
+	async function buyerAlreadySignedIn() {
+		try {
+			if (window.JodAuth && typeof window.JodAuth.ensureSession === "function") {
+				const user = await window.JodAuth.ensureSession();
+				return Boolean(user && (user.email || user.customer_id || user.id));
+			}
+			const res = await fetch(apiBase() + "/api/auth/me", {
+				credentials: "include",
+				cache: "no-store",
+				headers: { Accept: "application/json" }
+			});
+			return res.ok;
+		} catch (_) {
+			return false;
+		}
+	}
+
+	function rememberGuestSession(verified) {
+		if (!verified || !verified.user) return;
+		if (window.JodAuth && typeof window.JodAuth.persistAuthSession === "function") {
+			window.JodAuth.persistAuthSession(null, verified.user);
+		}
+	}
+
+	function storeTicketReady(response, verified) {
+		const first =
+			(verified && Array.isArray(verified.tickets) && verified.tickets.find(function (row) {
+				return row && (row.ticket_url || row.qr_token);
+			})) ||
+			{};
+		try {
+			sessionStorage.setItem(
+				"jod_ticket_ready",
+				JSON.stringify({
+					success: true,
+					razorpay_payment_id: response && response.razorpay_payment_id,
+					razorpay_order_id: response && response.razorpay_order_id,
+					message:
+						(verified && verified.message) ||
+						"Payment received. Tickets are being prepared for this guest.",
+					registration: pendingBill,
+					tickets: verified && verified.tickets,
+					ticket_url: (verified && verified.ticket_url) || first.ticket_url || "",
+					qr_image_url: (verified && verified.qr_image_url) || first.qr_image_url || "",
+					qr_token: (verified && verified.qr_token) || first.qr_token || "",
+					email_sent: Boolean(verified && verified.email_sent) || Boolean(first.email_sent),
+					whatsapp_sent: Boolean(verified && verified.whatsapp_sent) || Boolean(first.whatsapp_sent),
+					orders_url: (verified && verified.orders_url) || ""
+				})
+			);
+			sessionStorage.removeItem(BILL_STORAGE_KEY);
+		} catch (_) {}
+	}
+
 	function guestCheckoutBody() {
 		return {
 			amount: Math.round(Number(pendingBill.amount) * 100),
@@ -457,9 +511,10 @@
 				handler: async function (response) {
 					try {
 						if (payNowBtn) payNowBtn.textContent = "Verifying…";
+						const signedIn = await buyerAlreadySignedIn();
 						const verifyRes = await fetch(apiBase() + "/api/landing/action-360/verify-payment", {
 							method: "POST",
-							credentials: "omit",
+							credentials: signedIn ? "omit" : "include",
 							headers: { "Content-Type": "application/json", Accept: "application/json" },
 							body: JSON.stringify(
 								Object.assign(guestCheckoutBody(), {
@@ -471,37 +526,13 @@
 							)
 						});
 						const verified = await verifyRes.json().catch(() => ({}));
-						try {
-							sessionStorage.setItem(
-								"jod_ticket_ready",
-								JSON.stringify({
-									success: true,
-									razorpay_payment_id: response.razorpay_payment_id,
-									razorpay_order_id: response.razorpay_order_id,
-									message:
-										(verified && verified.message) ||
-										"Payment received. Tickets are being prepared for this guest.",
-									registration: pendingBill,
-									tickets: verified && verified.tickets
-								})
-							);
-							sessionStorage.removeItem(BILL_STORAGE_KEY);
-						} catch (_) {}
+						if (!signedIn) rememberGuestSession(verified);
+						storeTicketReady(response, verified);
 						window.location.replace(thankYouHref());
 					} catch (err) {
-						try {
-							sessionStorage.setItem(
-								"jod_ticket_ready",
-								JSON.stringify({
-									success: true,
-									razorpay_payment_id: response && response.razorpay_payment_id,
-									razorpay_order_id: response && response.razorpay_order_id,
-									message: (err && err.message) || "Payment received. Confirming your ticket.",
-									registration: pendingBill
-								})
-							);
-							sessionStorage.removeItem(BILL_STORAGE_KEY);
-						} catch (_) {}
+						storeTicketReady(response, {
+							message: (err && err.message) || "Payment received. Confirming your ticket."
+						});
 						window.location.replace(thankYouHref());
 					}
 				}

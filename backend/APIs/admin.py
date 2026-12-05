@@ -104,6 +104,10 @@ def public_ticket_url(token: str) -> str:
     return f"{_public_app_url()}/ticket-details.html?token={quote(token or '', safe='')}"
 
 
+def public_orders_url() -> str:
+    return f"{_public_app_url()}/orders"
+
+
 def _norm_key(key: Any) -> str:
     return str(key or "").strip().lower().replace("-", "_")
 
@@ -1168,6 +1172,12 @@ def _serialize_payment_proof(db: Session, row: PaymentProof, booking_id_text: Op
         "Bank name": row.bank_name,
         "Transaction ID": row.transaction_id,
     }
+    proof_answers = getattr(row, "answers_json", None)
+    if isinstance(proof_answers, dict):
+        for key in ("Club", "Position", "Food preference", "Name"):
+            extra_val = str(proof_answers.get(key) or "").strip()
+            if extra_val and not str(answers.get(key) or "").strip():
+                answers[key] = extra_val
     if shot:
         answers["Screenshot"] = shot
     return {
@@ -1577,6 +1587,7 @@ def _deliver_ticket(booking: Booking, phone: str, db: Optional[Session] = None) 
             f'<li><a href="{public_ticket_url(t.qr_token)}">{t.qr_token}</a></li>'
             for t in tickets
         ) + "</ol>"
+    orders_link = public_orders_url()
 
     text_body = (
         f"Hi {attendee},\n\n"
@@ -1585,6 +1596,7 @@ def _deliver_ticket(booking: Booking, phone: str, db: Optional[Session] = None) 
         f"Event date: {event_when}\n"
         f"Ticket type: {booking.ticket_type or 'General Admission'}\n"
         f"{'Your ticket PDF is attached with ' + str(len(tickets)) + ' tickets.' if len(tickets) > 1 else 'Your ticket PDF is attached.'} Open your e-ticket: {ticket_link}\n"
+        f"View all tickets in Your Orders: {orders_link}\n"
         f"{extra_text + chr(10) if extra_text else ''}"
         f"Show the QR code at the gate. Token: {token}\n"
         "This QR is unique to you. Do not share it."
@@ -1599,6 +1611,9 @@ def _deliver_ticket(booking: Booking, phone: str, db: Optional[Session] = None) 
       </p>
       <p style="text-align:center;">
         <a href="{ticket_link}" style="background:#FF7508;color:#fff;padding:12px 22px;border-radius:8px;text-decoration:none;font-weight:700;">View ticket on website</a>
+      </p>
+      <p style="text-align:center;margin:8px 0 24px;">
+        <a href="{orders_link}" style="color:#FF7508;font-weight:700;">Open Your Orders</a>
       </p>
       {extra_links}
       <p style="font-size:13px;color:#64748b;">Booking ID: JOD-{(str(booking.booking_id).replace('-', '')[:8] or '00000000').upper()} · Gate token: {token}</p>
@@ -1632,6 +1647,7 @@ def _deliver_ticket(booking: Booking, phone: str, db: Optional[Session] = None) 
         f"Hi {attendee}, your JOD Events ticket for {event_title} is ready.\n"
         f"This QR is unique to you.\n"
         f"View on website: {ticket_link}\n"
+        f"Your Orders: {orders_link}\n"
         f"QR: {image}"
     )
     if extra_text:

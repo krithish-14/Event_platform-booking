@@ -16,7 +16,7 @@ from datetime import datetime
 from typing import Any, Dict, List, Optional
 from urllib.parse import urlparse
 
-from fastapi import APIRouter, Depends, File, HTTPException, Request, UploadFile
+from fastapi import APIRouter, Depends, File, HTTPException, Request, Response, UploadFile
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 from sqlalchemy import func
@@ -757,7 +757,11 @@ def _guest_email(value: Any) -> str:
 
 
 def _ensure_guest_attendee(db: Session, *, email: str, phone: str, name: str) -> User:
-    """Create or reuse the attendee from the form phone, then email. Never writes an auth cookie."""
+    """Create or reuse the attendee from the form phone, then email.
+
+    Verify-payment may set a cookie for this user only when the browser is not
+    already signed in as someone else.
+    """
     from Services.auth_service import get_password_hash
     from APIs.auth import _unique_guest_username
 
@@ -794,14 +798,24 @@ def _ensure_guest_attendee(db: Session, *, email: str, phone: str, name: str) ->
     return user
 
 
+def _find_a360_host_event(db: Session):
+    from Models.event_management import EventManagement
+
+    return (
+        db.query(EventManagement)
+        .filter(func.lower(EventManagement.event_title).like("%action%360%"))
+        .order_by(EventManagement.created_at.desc())
+        .first()
+    )
+
+
 def _find_a360_event(db: Session):
     from Models.event import Event
-    from Models.event_management import EventManagement
     from APIs.admin import _lookup_event
 
     rows = (
         db.query(Event)
-        .filter(func.lower(Event.title).like("%action 360%"))
+        .filter(func.lower(Event.title).like("%action%360%"))
         .order_by(Event.created_at.desc())
         .all()
     )
@@ -810,17 +824,164 @@ def _find_a360_event(db: Session):
         return published[0]
     if rows:
         return rows[0]
-    host = (
-        db.query(EventManagement)
-        .filter(func.lower(EventManagement.event_title).like("%action 360%"))
-        .order_by(EventManagement.created_at.desc())
-        .first()
-    )
+    host = _find_a360_host_event(db)
     if host is not None:
         found = _lookup_event(db, host.event_id)
         if found is not None:
             return found
     return None
+
+
+def _ensure_a360_public_event(db: Session):
+    """Resolve the public Event used for QR tickets, creating it from Hosting if needed."""
+    from Models.event import Event
+    from APIs.admin import _lookup_event
+
+    host = _find_a360_host_event(db)
+    if host is not None:
+        found = _lookup_event(db, host.event_id)
+        if found is not None:
+            return found
+    event = _find_a360_event(db)
+    if event is not None:
+        return event
+    if host is None:
+        return None
+    start = host.event_start_date or utc_now()
+    try:
+        public = Event(
+            id=host.event_id,
+            title=host.event_title or "Action 360 Conference",
+            description="Action 360 Conference",
+            location=host.venue or host.address or "ITC Hotel",
+            venue=host.venue or "ITC Hotel",
+            start_date=start,
+            end_date=host.event_end_date,
+            price=float((DEFAULT_CONTENT.get("registration") or {}).get("conference_price") or 4999),
+            is_published=True,
+            is_cancelled=False,
+            customer_id=host.customer_id,
+            host_id=host.host_id,
+        )
+        db.add(public)
+        db.commit()
+        db.refresh(public)
+        return public
+    except Exception:
+        logger.exception("Could not create public Event for Action 360")
+        try:
+            db.rollback()
+        except Exception:
+            pass
+        return None
+
+
+def _record_a360_attendee(
+    db: Session,
+    *,
+    guest: User,
+    event_id: Optional[str],
+    host_event,
+    attendee_name: str,
+    email: str,
+    phone: str,
+    club: str,
+    position: str,
+    food: str,
+    ticket_type: str,
+    ticket_price: float,
+    group_id: str,
+    attendee_index: int,
+    is_buyer: bool,
+    payment_ref: str,
+) -> Optional[int]:
+    """Store Admin attendees (FormSubmission) and Hosting attendees (EventRegistration)."""
+    submission_id = None
+    try:
+        from APIs.forms import _insert_form_submission, _integer_form_id_for_event
+
+        answers = a360_field_answers(
+            name=attendee_name,
+            email=email,
+            phone=phone,
+            club=club,
+            position=position,
+            food=food,
+        )
+        answers["_ticket_type"] = ticket_type
+        answers["_ticket_price"] = ticket_price
+        answers["_shared_answers"] = {
+            "Name": attendee_name,
+            "Email": email,
+            "Phone": phone,
+            "Number": phone,
+        }
+        form_id = _integer_form_id_for_event(db, event_id) or 1
+        row = _insert_form_submission(
+            db,
+            {
+                "form_id": form_id,
+                "event_id": event_id,
+                "customer_id": guest.customer_id,
+                "user_email": email,
+                "ticket_type": ticket_type,
+                "ticket_price": ticket_price,
+                "form_version": 1,
+                "answers_json": answers,
+                "status": "paid",
+                "submission_time": utc_now(),
+                "group_id": group_id,
+                "attendee_index": attendee_index,
+                "is_buyer": is_buyer,
+            },
+        )
+        submission_id = getattr(row, "id", None)
+    except Exception:
+        logger.exception("Action 360 FormSubmission failed")
+        try:
+            db.rollback()
+        except Exception:
+            pass
+    if host_event is not None:
+        try:
+            import uuid
+            from Models.event_registrations import EventRegistration
+
+            note_bits = [ticket_type]
+            if club:
+                note_bits.append("Club: " + club)
+            if position:
+                note_bits.append("Position: " + position)
+            if food:
+                note_bits.append("Food: " + food)
+            if payment_ref:
+                note_bits.append("Razorpay: " + payment_ref)
+            suffix = str(payment_ref or secrets.token_hex(4))[:10]
+            db.add(
+                EventRegistration(
+                    id=uuid.uuid4(),
+                    event_id=host_event.event_id,
+                    customer_id=host_event.customer_id or guest.customer_id,
+                    host_id=host_event.host_id,
+                    created_by=email,
+                    attendee_name=attendee_name,
+                    attendee_email=email,
+                    attendee_phone=phone,
+                    registration_number=f"A360-{suffix}-{attendee_index}",
+                    status="confirmed",
+                    payment_status="paid",
+                    checkin_status="pending",
+                    notes=" · ".join(note_bits),
+                )
+            )
+            db.commit()
+        except Exception:
+            logger.exception("Action 360 EventRegistration failed")
+            try:
+                db.rollback()
+            except Exception:
+                pass
+    return submission_id
 
 
 def _truthy_flag(value: Any) -> bool:
@@ -1043,10 +1204,11 @@ async def a360_create_order(
 async def a360_verify_payment(
     payload: A360VerifyBody,
     request: Request,
+    response: Response,
     db: Session = Depends(get_db),
     _user: Optional[User] = Depends(get_current_user_optional),
 ):
-    """Verify payment, attach tickets to the guest attendee, and leave the current login alone."""
+    """Verify payment, attach tickets to the guest attendee, and leave another login alone."""
     limit_payment(request)
     from APIs.payments import _auto_issue_and_deliver, _razorpay_client
     from Models.payment_proof import PaymentProof
@@ -1107,8 +1269,11 @@ async def a360_verify_payment(
         food=food,
     )
 
-    event = _find_a360_event(db)
-    event_id = str(event.id) if event is not None else None
+    event = _ensure_a360_public_event(db)
+    host_event = _find_a360_host_event(db)
+    event_id = str(event.id) if event is not None else (str(host_event.event_id) if host_event is not None else None)
+    if event is None:
+        logger.warning("Action 360 payment stored without a published Event — tickets will not mint until Hosting is published.")
     amount_val = float(payload.amount or 0)
     reg = content.get("registration") if isinstance(content.get("registration"), dict) else {}
     conference_price = float(reg.get("conference_price") or 0)
@@ -1116,10 +1281,22 @@ async def a360_verify_payment(
     pre_price = float(reg.get("pre_price") or 0)
     tickets_out = []
     payment_id = payload.razorpay_payment_id.strip()
+    group_id = f"a360_{payment_id}"[:64]
+    email_sent = False
+    whatsapp_sent = False
+    ticket_url = None
+    qr_image_url = None
+    qr_token = None
+    from APIs.admin import public_orders_url, public_ticket_url
+
+    orders_url = public_orders_url()
     for index, line in enumerate(lines):
         ticket_type = _clean_str(line.get("ticket_type"), 100) or "Conference"
         quantity = max(1, min(int(line.get("quantity") or 1), 40))
         attendee_name = _clean_str(line.get("attendee_name"), 120) or _clean_str(payload.name, 120) or "Guest"
+        line_club = _clean_str(line.get("club"), 200)
+        line_position = _clean_str(line.get("position"), 80)
+        line_food = _clean_str(line.get("food"), 80)
         line_amount = conference_price * quantity
         lowered = ticket_type.lower()
         if "youth" in lowered:
@@ -1131,9 +1308,29 @@ async def a360_verify_payment(
         txn = payment_id if index == 0 else f"{payment_id}-{index}"
         answers = a360_field_answers(
             name=attendee_name,
-            club=_clean_str(line.get("club"), 200),
-            position=_clean_str(line.get("position"), 80),
-            food=_clean_str(line.get("food"), 80),
+            email=email,
+            phone=phone,
+            club=line_club,
+            position=line_position,
+            food=line_food,
+        )
+        submission_id = _record_a360_attendee(
+            db,
+            guest=guest,
+            event_id=event_id,
+            host_event=host_event,
+            attendee_name=attendee_name,
+            email=email,
+            phone=phone,
+            club=line_club,
+            position=line_position,
+            food=line_food,
+            ticket_type=ticket_type,
+            ticket_price=line_amount,
+            group_id=group_id,
+            attendee_index=index,
+            is_buyer=index == 0,
+            payment_ref=payment_id,
         )
         proof_kwargs = {
             "customer_id": guest.customer_id,
@@ -1159,9 +1356,17 @@ async def a360_verify_payment(
         issued = None
         if event_id:
             try:
-                issued = _auto_issue_and_deliver(db, proof)
+                issued = _auto_issue_and_deliver(db, proof, submission_id=submission_id)
             except Exception:
                 logger.exception("Action 360 ticket issue failed for %s", ticket_type)
+        if issued:
+            if issued.get("qr_token") and not issued.get("ticket_url"):
+                issued["ticket_url"] = public_ticket_url(issued["qr_token"])
+            email_sent = email_sent or bool(issued.get("email_sent"))
+            whatsapp_sent = whatsapp_sent or bool(issued.get("whatsapp_sent"))
+            ticket_url = ticket_url or issued.get("ticket_url")
+            qr_image_url = qr_image_url or issued.get("qr_image_url")
+            qr_token = qr_token or issued.get("qr_token")
         tickets_out.append(
             {
                 "ticket_type": ticket_type,
@@ -1169,11 +1374,34 @@ async def a360_verify_payment(
                 "payment_id": proof.id,
                 "booking_id": (issued or {}).get("booking_id") if issued else None,
                 "status": (issued or {}).get("status") if issued else proof.status,
+                "ticket_url": (issued or {}).get("ticket_url") if issued else None,
+                "qr_image_url": (issued or {}).get("qr_image_url") if issued else None,
+                "qr_token": (issued or {}).get("qr_token") if issued else None,
+                "email_sent": bool((issued or {}).get("email_sent")) if issued else False,
+                "whatsapp_sent": bool((issued or {}).get("whatsapp_sent")) if issued else False,
             }
         )
-    return {
+
+    body = {
         "success": True,
         "guest_id": guest.customer_id,
         "message": "Payment received. Tickets are being prepared for this guest.",
         "tickets": tickets_out,
+        "email_sent": email_sent,
+        "whatsapp_sent": whatsapp_sent,
+        "ticket_url": ticket_url,
+        "qr_image_url": qr_image_url,
+        "qr_token": qr_token,
+        "orders_url": orders_url,
+        "session_set": False,
     }
+    same_guest = _user is not None and str(getattr(_user, "customer_id", "") or "") == str(guest.customer_id)
+    if _user is None or same_guest:
+        from APIs.auth import _issue_guest_session
+
+        session = _issue_guest_session(response, guest)
+        body["session_set"] = True
+        body["user"] = session.get("user")
+        body["access_token"] = session.get("access_token") or ""
+        body["token_type"] = session.get("token_type") or "bearer"
+    return body
