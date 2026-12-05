@@ -1,14 +1,8 @@
 (function () {
 	"use strict";
 
-	let CLUB_MEMBERS = {
-		"Rotary Club of Panaji": ["Anita Desai", "Rahul Mehta", "Priya Fernandes", "Joseph D'Souza"],
-		"Rotary Club of Margao": ["Sunil Naik", "Maria D'Souza", "Kavita Rao"],
-		"Rotary Club of Vasco": ["Arjun Kamat", "Neha Patil", "Vikram Shah"],
-		"Rotary Club of Mapusa": ["Leena Pereira", "Rohan Kulkarni", "Sneha Dias"]
-	};
-
-	let CLUB_OPTIONS = Object.keys(CLUB_MEMBERS).concat(["Others"]);
+	let CLUB_MEMBERS = {};
+	let CLUB_OPTIONS = ["Others"];
 	let POSITIONS = ["Rotarian", "ANN", "Annette", "Rotaractor", "Interactor"];
 	let CONFERENCE_PRICE = 4999;
 	let YOUTH_PRICE = 1999;
@@ -92,6 +86,28 @@
 			return window.JodAuth.fetchAuth(url, options || {});
 		}
 		return fetch(url, Object.assign({}, options || {}, { credentials: "include" }));
+	}
+
+	function escapeOption(value) {
+		return String(value == null ? "" : value)
+			.replace(/&/g, "&amp;")
+			.replace(/"/g, "&quot;")
+			.replace(/</g, "&lt;");
+	}
+
+	function loadDistrictRoster() {
+		const roster = window.JodAction360DistrictRoster;
+		if (!roster || !Array.isArray(roster.clubs) || !roster.clubs.length) return;
+		const members = roster.members && typeof roster.members === "object" ? roster.members : {};
+		const map = {};
+		roster.clubs.forEach(function (club) {
+			const key = String(club || "").trim();
+			if (!key) return;
+			map[key] = Array.isArray(members[key]) ? members[key].slice() : [];
+		});
+		if (!Object.keys(map).length) return;
+		CLUB_MEMBERS = map;
+		CLUB_OPTIONS = Object.keys(map).concat(["Others"]);
 	}
 
 	function isOthers() {
@@ -213,17 +229,29 @@
 		return totals;
 	}
 
+	function extraClubName(block) {
+		const club = ((block.querySelector('[data-field="club"]') || {}).value || "").trim();
+		const clubOther = ((block.querySelector('[data-field="clubOther"]') || {}).value || "").trim();
+		return club === "Others" ? clubOther : club;
+	}
+
+	function extraPersonName(block) {
+		const club = ((block.querySelector('[data-field="club"]') || {}).value || "").trim();
+		if (club === "Others") {
+			return ((block.querySelector('[data-field="nameText"]') || {}).value || "").trim();
+		}
+		return ((block.querySelector('[data-field="name"]') || {}).value || "").trim();
+	}
+
 	function collectExtras() {
 		if (!extraTickets) return [];
 		return Array.from(extraTickets.querySelectorAll(".attendee-block")).map((block, index) => {
-			const club = (block.querySelector('[data-field="club"]') || {}).value || "";
-			const clubOther = (block.querySelector('[data-field="clubOther"]') || {}).value || "";
 			const youthEl = block.querySelector('input[data-field="youth"]:checked');
 			const preEl = block.querySelector('input[data-field="pre"]:checked');
 			return {
 				index: index + 1,
-				name: ((block.querySelector('[data-field="name"]') || {}).value || "").trim(),
-				club: club === "Others" ? clubOther.trim() : club,
+				name: extraPersonName(block),
+				club: extraClubName(block),
 				position: (block.querySelector('[data-field="position"]') || {}).value || "",
 				food: (block.querySelector('input[data-field="food"]:checked') || {}).value || "",
 				youth: youthEl ? youthEl.value === "yes" : false,
@@ -501,28 +529,29 @@
 		}
 	}
 
-	function populateNames(club) {
-		if (!nameSelect) return;
-		nameSelect.innerHTML = "";
+	function populateNames(club, selectEl) {
+		const sel = selectEl || nameSelect;
+		if (!sel) return;
+		sel.innerHTML = "";
 		const placeholder = document.createElement("option");
 		placeholder.value = "";
 		placeholder.disabled = true;
 		placeholder.selected = true;
 		if (!club || club === "Others") {
-			placeholder.textContent = "Select your club first";
-			nameSelect.appendChild(placeholder);
-			nameSelect.disabled = true;
+			placeholder.textContent = "Select club first";
+			sel.appendChild(placeholder);
+			sel.disabled = true;
 			return;
 		}
-		placeholder.textContent = "Select your name";
-		nameSelect.appendChild(placeholder);
+		placeholder.textContent = "Select name";
+		sel.appendChild(placeholder);
 		(CLUB_MEMBERS[club] || []).forEach((name) => {
 			const opt = document.createElement("option");
 			opt.value = name;
 			opt.textContent = name;
-			nameSelect.appendChild(opt);
+			sel.appendChild(opt);
 		});
-		nameSelect.disabled = false;
+		sel.disabled = false;
 	}
 
 	function syncNameMode() {
@@ -543,6 +572,31 @@
 		validateStep1();
 	}
 
+	function syncExtraClub(block) {
+		if (!block) return;
+		const clubSel = block.querySelector('[data-field="club"]');
+		const others = clubSel && clubSel.value === "Others";
+		const otherWrap = block.querySelector("[data-club-other-wrap]");
+		const nameSelectWrapEl = block.querySelector("[data-name-select-wrap]");
+		const nameTextWrapEl = block.querySelector("[data-name-text-wrap]");
+		const nameSel = block.querySelector('select[data-field="name"]');
+		if (otherWrap) otherWrap.classList.toggle("is-hidden", !others);
+		if (nameSelectWrapEl) nameSelectWrapEl.classList.toggle("is-hidden", !!others);
+		if (nameTextWrapEl) nameTextWrapEl.classList.toggle("is-hidden", !others);
+		if (others) {
+			if (nameSel) {
+				nameSel.value = "";
+				nameSel.disabled = true;
+			}
+		} else {
+			const otherIn = block.querySelector('[data-field="clubOther"]');
+			const nameText = block.querySelector('[data-field="nameText"]');
+			if (otherIn) otherIn.value = "";
+			if (nameText) nameText.value = "";
+			populateNames(clubSel && clubSel.value, nameSel);
+		}
+	}
+
 	function validateStep1() {
 		const ok = Boolean(getClubName() && getPersonName());
 		if (toTicketsBtn) toTicketsBtn.disabled = !ok;
@@ -561,13 +615,9 @@
 
 		const extras = extraTickets ? Array.from(extraTickets.querySelectorAll(".attendee-block")) : [];
 		for (const block of extras) {
-			const name = (block.querySelector('[data-field="name"]') || {}).value || "";
-			const club = (block.querySelector('[data-field="club"]') || {}).value || "";
-			const clubOther = (block.querySelector('[data-field="clubOther"]') || {}).value || "";
 			const pos = (block.querySelector('[data-field="position"]') || {}).value || "";
 			const foodEl = block.querySelector('input[data-field="food"]:checked');
-			const clubOk = club === "Others" ? clubOther.trim() : club;
-			if (!name.trim() || !clubOk || !pos || !foodEl) return false;
+			if (!extraPersonName(block) || !extraClubName(block) || !pos || !foodEl) return false;
 			if (!extraAddonAnswered(block, "youth") || !extraAddonAnswered(block, "pre")) return false;
 		}
 		return true;
@@ -592,9 +642,17 @@
 	function clubOptionsHtml(selected) {
 		return (
 			`<option value="" disabled ${selected ? "" : "selected"}>Select club</option>` +
-			CLUB_OPTIONS.map(
-				(c) => `<option value="${c}" ${c === selected ? "selected" : ""}>${c}</option>`
-			).join("")
+			CLUB_OPTIONS.map(function (c) {
+				return (
+					'<option value="' +
+					escapeOption(c) +
+					'"' +
+					(c === selected ? " selected" : "") +
+					">" +
+					escapeOption(c) +
+					"</option>"
+				);
+			}).join("")
 		);
 	}
 
@@ -663,16 +721,22 @@
 			</div>
 			<div class="register-fields">
 				<label class="register-field">
-					<span>Ticket name <em>*</em></span>
-					<input type="text" data-field="name" placeholder="Full name" autocomplete="name" />
-				</label>
-				<label class="register-field">
 					<span>Club name <em>*</em></span>
 					<select data-field="club">${clubOptionsHtml()}</select>
 				</label>
 				<label class="register-field is-hidden" data-club-other-wrap>
 					<span>Enter club name <em>*</em></span>
 					<input type="text" data-field="clubOther" placeholder="Type club name" />
+				</label>
+				<label class="register-field" data-name-select-wrap>
+					<span>Name <em>*</em></span>
+					<select data-field="name" disabled>
+						<option value="" selected disabled>Select club first</option>
+					</select>
+				</label>
+				<label class="register-field is-hidden" data-name-text-wrap>
+					<span>Name <em>*</em></span>
+					<input type="text" data-field="nameText" placeholder="Full name" autocomplete="name" />
 				</label>
 				<label class="register-field">
 					<span>Position <em>*</em></span>
@@ -695,6 +759,7 @@
 			${interestCardsHtml(id)}
 		`;
 		extraTickets.appendChild(block);
+		syncExtraClub(block);
 		updateStep3Summary();
 	}
 
@@ -716,10 +781,6 @@
 		if (!window.JodAction360Landing || typeof window.JodAction360Landing.applyRegister !== "function") return;
 		const applied = window.JodAction360Landing.applyRegister(payload);
 		if (!applied) return;
-		if (applied.clubs && Object.keys(applied.clubs).length) {
-			CLUB_MEMBERS = applied.clubs;
-			CLUB_OPTIONS = Object.keys(CLUB_MEMBERS).concat(["Others"]);
-		}
 		if (applied.positions && applied.positions.length) POSITIONS = applied.positions.slice();
 		if (applied.conferencePrice) CONFERENCE_PRICE = Number(applied.conferencePrice) || CONFERENCE_PRICE;
 		if (applied.youthPrice) YOUTH_PRICE = Number(applied.youthPrice) || YOUTH_PRICE;
@@ -739,6 +800,11 @@
 	}
 
 	function startRegister() {
+	loadDistrictRoster();
+	if (clubSelect) {
+		const prev = clubSelect.value;
+		clubSelect.innerHTML = clubOptionsHtml(prev);
+	}
 	if (clubSelect && nameSelect) {
 	clubSelect.addEventListener("change", syncNameMode);
 	nameSelect.addEventListener("change", validateStep1);
@@ -783,8 +849,7 @@
 				const select = event.target.closest('select[data-field="club"]');
 				if (select) {
 					const block = select.closest(".attendee-block");
-					const otherWrap = block && block.querySelector("[data-club-other-wrap]");
-					if (otherWrap) otherWrap.classList.toggle("is-hidden", select.value !== "Others");
+					if (block) syncExtraClub(block);
 				}
 				updateStep3Summary();
 			});
@@ -834,6 +899,8 @@
 			return false;
 		}
 	}
+
+	loadDistrictRoster();
 
 	if (isPreviewFrame()) {
 		document.documentElement.classList.add("a360-preview-frame");
