@@ -82,41 +82,13 @@
 		return String(fromConfig || fallback).replace(/\/$/, "");
 	}
 
-	function checkoutOrigin() {
-		const host = String((window.location && window.location.hostname) || "").toLowerCase();
-		// Dedicated Pages Function routes (same-origin). Avoid www→apex 301 dropping POST.
-		if (host === "jodevents.com" || host === "www.jodevents.com") {
-			return "https://jodevents.com";
-		}
-		if (host === "jodevents-frontend.pages.dev" || host.endsWith(".jodevents-frontend.pages.dev")) {
-			return String(window.location.origin || "").replace(/\/$/, "");
-		}
-		return apiBase();
-	}
-
 	function createOrderUrl() {
-		const host = String((window.location && window.location.hostname) || "").toLowerCase();
-		if (
-			host === "jodevents.com" ||
-			host === "www.jodevents.com" ||
-			host === "jodevents-frontend.pages.dev" ||
-			host.endsWith(".jodevents-frontend.pages.dev")
-		) {
-			return checkoutOrigin() + "/a360-pay/create-order";
-		}
+		// Call the API origin directly. Pages /a360-pay proxies return static 405
+		// (Functions never run for those POSTs), which breaks checkout in the browser.
 		return apiBase() + "/api/landing/action-360/create-order";
 	}
 
 	function verifyPaymentUrl() {
-		const host = String((window.location && window.location.hostname) || "").toLowerCase();
-		if (
-			host === "jodevents.com" ||
-			host === "www.jodevents.com" ||
-			host === "jodevents-frontend.pages.dev" ||
-			host.endsWith(".jodevents-frontend.pages.dev")
-		) {
-			return checkoutOrigin() + "/a360-pay/verify-payment";
-		}
 		return apiBase() + "/api/landing/action-360/verify-payment";
 	}
 
