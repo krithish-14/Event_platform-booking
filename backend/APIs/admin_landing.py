@@ -155,9 +155,9 @@ DEFAULT_CONTENT: Dict[str, Any] = {
         "slides": [
             {
                 "src": "images/venue/venue-1.png",
-                "alt": "ITC Grand Chola, a Luxury Collection Hotel, Chennai",
-                "title": "ITC Grand Chola, a Luxury Collection Hotel, Chennai",
-                "lead": "Action 360 Conference is hosted at ITC Grand Chola, a Luxury Collection Hotel, Chennai — a landmark setting for sessions, fellowship, and evenings together.",
+                "alt": "ITC Grand Chola, Chennai",
+                "title": "ITC Grand Chola",
+                "lead": "Action 360 Conference is hosted at ITC Grand Chola — a landmark setting for sessions, fellowship, and evenings together.",
             },
             {
                 "src": "images/venue/venue-2.png",
@@ -182,8 +182,8 @@ DEFAULT_CONTENT: Dict[str, Any] = {
     "registration": {
         "eyebrow": "Registration",
         "section_title": "Event Registration Details",
-        "date_line": "6 & 7 · March · 2027",
-        "ticket_title": "Main Conference",
+        "date_line": "7th · March · 2027",
+        "ticket_title": "Action 360 Rotary International District 3234",
         "points": [
             "Youth Conference — 6th March 2027 morning · 9:00 AM – 5:00 PM",
             "Pre-conference — 6th March 2027 evening · 6:00 PM – 10:30 PM",
@@ -231,8 +231,8 @@ DEFAULT_CONTENT: Dict[str, Any] = {
         "images": [],
     },
     "footer": {
-        "title": "Leadership & Service",
-        "copy": "Action 360 Conference\nRotary International District 3234\n6 & 7 March 2027\nITC Grand Chola, Chennai",
+        "title": "",
+        "copy": "Action 360 Conference\nRotary International District 3234\n6 & 7th March 2027\nITC Grand Chola, Chennai",
         "phone": "9150904455",
         "email": "contact@jodevents.com",
     },
@@ -370,9 +370,14 @@ def _strip_goa_locations(content: Dict[str, Any]) -> Dict[str, Any]:
             registration["register_chip"] = dreg["register_chip"]
         if _mentions_december(registration.get("date_line")):
             registration["date_line"] = dreg["date_line"]
+        date_line = str(registration.get("date_line") or "")
+        if re.search(r"6\s*&\s*7\b", date_line) and "7th" not in date_line:
+            registration["date_line"] = dreg["date_line"]
         if _mentions_december(registration.get("ticket_date")):
             registration["ticket_date"] = dreg["ticket_date"]
-        if _is_generic_conference_title(registration.get("ticket_title")):
+        if _is_generic_conference_title(registration.get("ticket_title")) or str(
+            registration.get("ticket_title") or ""
+        ).strip() in {"Main Conference", "Conference"}:
             registration["ticket_title"] = dreg["ticket_title"]
         points = registration.get("points")
         if isinstance(points, list) and any(_mentions_december(item) for item in points):
@@ -394,13 +399,14 @@ def _strip_goa_locations(content: Dict[str, Any]) -> Dict[str, Any]:
     if isinstance(footer, dict):
         copy = str(footer.get("copy") or "")
         title = str(footer.get("title") or "")
+        if title.strip() in {"Leadership & Service", "Action 360 Conference"}:
+            footer["title"] = ""
         if (
             _mentions_goa(copy)
             or "hosted with JOD Events" in copy
             or ("ITC Hotel" in copy and "Grand Chola" not in copy)
-            or title.strip() in {"", "Action 360 Conference"}
+            or ("6 & 7 March" in copy and "7th" not in copy)
         ):
-            footer["title"] = defaults["footer"]["title"]
             footer["copy"] = defaults["footer"]["copy"]
     venue = content.get("venue")
     if isinstance(venue, dict):
@@ -415,12 +421,13 @@ def _strip_goa_locations(content: Dict[str, Any]) -> Dict[str, Any]:
             stale_titles = {"", "Hotel Exterior", "ITC Hotel"}
             if _mentions_goa(title) or title.strip() in stale_titles or (
                 "ITC Hotel" in title and "Grand Chola" not in title
-            ):
+            ) or "Luxury Collection" in title:
                 first["title"] = fallback["title"]
             if (
                 _mentions_goa(lead)
                 or lead.startswith("A grand dusk")
                 or ("ITC Hotel" in lead and "Grand Chola" not in lead)
+                or "Luxury Collection" in lead
             ):
                 first["lead"] = fallback["lead"]
             if _mentions_goa(first.get("alt")) or (

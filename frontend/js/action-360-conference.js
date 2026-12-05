@@ -9,17 +9,25 @@
 	const menuButton = document.getElementById("menuButton");
 	const mainNav = document.getElementById("mainNav");
 	if (menuButton && mainNav) {
-		menuButton.addEventListener("click", () => {
+		function closeMobileNav() {
+			mainNav.classList.remove("mobile-open");
+			menuButton.setAttribute("aria-expanded", "false");
+			menuButton.setAttribute("aria-label", "Open navigation");
+		}
+		menuButton.addEventListener("click", (event) => {
+			event.stopPropagation();
 			const isOpen = mainNav.classList.toggle("mobile-open");
 			menuButton.setAttribute("aria-expanded", String(isOpen));
 			menuButton.setAttribute("aria-label", isOpen ? "Close navigation" : "Open navigation");
 		});
 		mainNav.querySelectorAll("a").forEach((link) =>
-			link.addEventListener("click", () => {
-				mainNav.classList.remove("mobile-open");
-				menuButton.setAttribute("aria-expanded", "false");
-			})
+			link.addEventListener("click", closeMobileNav)
 		);
+		document.addEventListener("click", (event) => {
+			if (!mainNav.classList.contains("mobile-open")) return;
+			if (mainNav.contains(event.target) || menuButton.contains(event.target)) return;
+			closeMobileNav();
+		});
 	}
 
 	/* -------- Sticky header scroll state -------- */
@@ -272,8 +280,8 @@
 		const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 		const WIPE_MS = 900;
 		const HOLD_MS = 4200;
-		const HOTEL_TITLE = "ITC Grand Chola, a Luxury Collection Hotel, Chennai";
-		const HOTEL_LEAD = "Action 360 Conference is hosted at ITC Grand Chola, a Luxury Collection Hotel, Chennai — a landmark setting for sessions, fellowship, and evenings together.";
+		const HOTEL_TITLE = "ITC Grand Chola";
+		const HOTEL_LEAD = "Action 360 Conference is hosted at ITC Grand Chola — a landmark setting for sessions, fellowship, and evenings together.";
 		const fallbackCopy = [
 			{
 				title: HOTEL_TITLE,
@@ -332,7 +340,6 @@
 			const apply = () => {
 				venueTitle.textContent = item.title;
 				venueLead.textContent = item.lead;
-				setTicker({ title: "ITC Grand Chola", lead: "Chennai" });
 				venueCopy.classList.remove("is-out");
 				venueCopy.classList.add("is-in");
 			};

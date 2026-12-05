@@ -53,12 +53,13 @@
 	function marchDateCopy(value, fallback) {
 		var text = String(value == null ? "" : value).trim();
 		if (!text || /december/i.test(text)) return fallback;
+		if (/^6\s*&\s*7\b/i.test(text) && !/7th/i.test(text)) return fallback;
 		return text;
 	}
 
 	function conferenceTitleCopy(value, fallback) {
 		var text = String(value == null ? "" : value).trim();
-		if (!text || /^conference$/i.test(text) || /december/i.test(text)) return fallback;
+		if (!text || /^conference$/i.test(text) || /^main conference$/i.test(text) || /december/i.test(text)) return fallback;
 		return text;
 	}
 
@@ -76,9 +77,13 @@
 	}
 
 	function footerDetailsCopy(value) {
-		var fallback = "Action 360 Conference\nRotary International District 3234\n6 & 7 March 2027\nITC Grand Chola, Chennai";
+		var fallback = "Action 360 Conference\nRotary International District 3234\n6 & 7th March 2027\nITC Grand Chola, Chennai";
 		var text = String(value == null ? "" : value).trim();
 		if (!text || mentionsGoa(text) || /hosted with JOD Events/i.test(text)) return fallback;
+		if (/Leadership & Service/i.test(text)) return fallback;
+		if (/\b6\s*&\s*7\b/.test(text) && !/7th/.test(text)) {
+			text = text.replace(/\b6\s*&\s*7\b/, "6 & 7th");
+		}
 		return text;
 	}
 
@@ -284,8 +289,8 @@
 			if (item.src) img.src = mediaUrl(item.src);
 			if (item.alt) img.alt = item.alt;
 		});
-		var hotelTitle = "ITC Grand Chola, a Luxury Collection Hotel, Chennai";
-		var hotelLead = "Action 360 Conference is hosted at ITC Grand Chola, a Luxury Collection Hotel, Chennai — a landmark setting for sessions, fellowship, and evenings together.";
+		var hotelTitle = "ITC Grand Chola";
+		var hotelLead = "Action 360 Conference is hosted at ITC Grand Chola — a landmark setting for sessions, fellowship, and evenings together.";
 		global.__a360VenueCopy = venueSlides.map(function () {
 			return { title: hotelTitle, lead: hotelLead };
 		});
@@ -299,10 +304,10 @@
 		var reg = content.registration || {};
 		setText(document.querySelector(".registration-details-eyebrow"), reg.eyebrow);
 		setText(document.getElementById("registrationTitle"), reg.section_title);
-		setText(document.querySelector(".ticket-card-date"), marchDateCopy(reg.date_line, "6 & 7 · March · 2027"));
+		setText(document.querySelector(".ticket-card-date"), marchDateCopy(reg.date_line, "7th · March · 2027"));
 		var ticketTitle = document.querySelector(".ticket-card h3");
 		if (ticketTitle) {
-			ticketTitle.innerHTML = "<strong>" + escapeHtml(conferenceTitleCopy(reg.ticket_title, "Main Conference")) + "</strong>";
+			ticketTitle.innerHTML = "<strong>" + escapeHtml(conferenceTitleCopy(reg.ticket_title, "Action 360 Rotary International District 3234")) + "</strong>";
 		}
 		var defaultPoints = [
 			"Youth Conference — 6th March 2027 morning · 9:00 AM – 5:00 PM",
@@ -344,38 +349,7 @@
 		}
 		setText(document.querySelector(".ticket-breakdown-note"), note);
 
-		var scheduleInner = document.querySelector("#schedule .section-stub-inner");
-		if (scheduleInner && content.schedule) {
-			scheduleInner.innerHTML =
-				"<h2>" + escapeHtml(content.schedule.title || "Schedule") + "</h2>" +
-				"<p>" + escapeHtml(content.schedule.body || "") + "</p>";
-		}
-
-		var galleryInner = document.querySelector("#gallery .section-stub-inner");
-		if (galleryInner && content.gallery) {
-			var images = Array.isArray(content.gallery.images) ? content.gallery.images : [];
-			var heading = "<h2>" + escapeHtml(content.gallery.title || "Gallery") + "</h2>";
-			if (images.length) {
-				galleryInner.innerHTML =
-					heading +
-					'<div class="a360-gallery-grid">' +
-					images.map(function (img) {
-						return (
-							'<figure><img src="' +
-							escapeHtml(mediaUrl(img.url || img.src)) +
-							'" alt="' +
-							escapeHtml(img.alt || "") +
-							'" loading="lazy" /></figure>'
-						);
-					}).join("") +
-					"</div>";
-			} else {
-				galleryInner.innerHTML = heading + "<p>" + escapeHtml(content.gallery.body || "") + "</p>";
-			}
-		}
-
 		var footer = content.footer || {};
-		setText(document.querySelector(".footer-headline"), footer.title || "Leadership & Service");
 		var footerCopy = document.querySelector(".footer-brand-copy");
 		if (footerCopy) {
 			footerCopy.innerHTML = escapeHtml(footerDetailsCopy(footer.copy)).replace(/\n/g, "<br>");
