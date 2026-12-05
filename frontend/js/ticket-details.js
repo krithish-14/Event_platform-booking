@@ -403,7 +403,7 @@
 	}
 
 	async function attachAction360HostCanvas(data) {
-		if (!data || hasHostCanvasLayout(data.ticket_layout) || !isAction360Event(data)) return data;
+		if (!data || !isAction360Event(data)) return data;
 		try {
 			const res = await fetch(getApiBase() + "/api/landing/action-360/ticket-layout", {
 				cache: "no-store",
@@ -528,10 +528,10 @@
 			el.text || ""
 		].join(" "));
 		const groups = [
-			{ token: "club", keys: ["a360_club", "Club", "Club Name", "club", "Rotary Club", "District and Club"] },
+			{ token: "club", keys: ["a360_club", "Club", "Club Name", "Club Name (Club ID)", "club", "Rotary Club", "District and Club"] },
 			{ token: "position", keys: ["a360_position", "Position", "Designation"] },
 			{ token: "food", keys: ["a360_food", "Food preference", "Food", "Meal"] },
-			{ token: "name", keys: ["a360_name", "Name", "Attendee Name", "Full Name"] },
+			{ token: "name", keys: ["a360_name", "Name", "Attendee Name", "Full Name", "Member Full Name"] },
 			{ token: "tickettype", keys: ["_ticket_type", "Ticket Type", "ticket_type"] }
 		];
 		for (let i = 0; i < groups.length; i++) {
@@ -562,8 +562,8 @@
 				if (key && !String(answers[key] || "").trim()) answers[key] = value;
 			});
 		}
-		put(["a360_name", "Name", "name", "Attendee Name"], name);
-		put(["a360_club", "Club", "club", "Club Name"], club);
+		put(["a360_name", "Name", "name", "Attendee Name", "Member Full Name", "Full Name"], name);
+		put(["a360_club", "Club", "club", "Club Name", "Club Name (Club ID)"], club);
 		put(["_ticket_type", "Ticket Type", "ticket_type"], ticketType);
 		put(["a360_email", "Email"], email);
 		put(["a360_phone", "Phone"], phone);

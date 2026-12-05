@@ -784,25 +784,135 @@ def _pick_design_canvas(design) -> Optional[dict]:
     return published or None
 
 
+def _canvas_has_a360_club(layout) -> bool:
+    """True when Admin Hosting placed the Action 360 Club field on this canvas."""
+    if not isinstance(layout, dict):
+        return False
+    for el in (layout.get("canvas_elements") or []):
+        if not isinstance(el, dict):
+            continue
+        blob = " ".join(
+            [
+                str(el.get("form_question_id") or ""),
+                str(el.get("formQuestionId") or ""),
+                str(el.get("id") or ""),
+                str(el.get("form_label") or ""),
+                str(el.get("formLabel") or ""),
+            ]
+        ).lower().replace("-", "_")
+        if "a360_club" in blob:
+            return True
+    return False
+
+
+def _a360_canvas_score(layout, updated_at=None) -> tuple:
+    """Rank Action 360 canvases so the new Admin Hosting design beats the old QR-only ticket."""
+    if not _layout_has_placed_canvas(layout):
+        return (-1, 0, 0, 0, 0, 0.0)
+    els = [el for el in (layout.get("canvas_elements") or []) if isinstance(el, dict)]
+    types = {str(el.get("type") or "").strip().lower() for el in els}
+    qr_right = 0
+    for el in els:
+        if str(el.get("type") or "").strip().lower() != "qr":
+            continue
+        try:
+            if float(el.get("x") or 0) >= 48:
+                qr_right = 1
+        except (TypeError, ValueError):
+            pass
+    ts = 0.0
+    if updated_at is not None:
+        try:
+            ts = float(updated_at.timestamp())
+        except Exception:
+            ts = 0.0
+    return (
+        1 if _canvas_has_a360_club(layout) else 0,
+        1 if "ticket_type" in types else 0,
+        1 if "name" in types else 0,
+        qr_right,
+        1 if str(layout.get("background_image") or "").strip() else 0,
+        ts,
+    )
+
+
+def _richer_a360_canvas(published, draft, updated_at=None) -> Optional[dict]:
+    """Use draft when it is the newer Action 360 design, even if publish already has fields."""
+    pub = published if isinstance(published, dict) else {}
+    dr = draft if isinstance(draft, dict) else {}
+    pub_score = _a360_canvas_score(pub, updated_at)
+    draft_score = _a360_canvas_score(dr, updated_at)
+    if draft_score > pub_score:
+        return dr or None
+    if pub_score[0] >= 0 and pub:
+        return pub
+    return dr or pub or None
+
+
+def _choose_a360_canvas(entries) -> Optional[dict]:
+    """Pick the Admin Hosting canvas that matches the new Action 360 ticket.
+
+    The website used to take the latest EventManagement titled Action 360. The
+    new portrait design (ticket type, name, club, QR on the right) is often
+    saved on a different hosting row such as "My New Event".
+    """
+    try:
+        from Utils.action360_registration import is_action360_title
+    except Exception:
+        return None
+    best_layout = None
+    best_score = None
+    best_entry = None
+    for entry in entries or []:
+        if not isinstance(entry, dict):
+            continue
+        title = entry.get("title") or ""
+        layout = _richer_a360_canvas(
+            entry.get("published"),
+            entry.get("draft"),
+            entry.get("updated_at"),
+        )
+        if not _layout_has_placed_canvas(layout):
+            continue
+        if not is_action360_title(title) and not _canvas_has_a360_club(layout):
+            continue
+        score = _a360_canvas_score(layout, entry.get("updated_at"))
+        if best_score is None or score > best_score:
+            best_score = score
+            best_layout = layout
+            best_entry = entry
+    if not best_layout:
+        return None
+    out = dict(best_layout)
+    if best_entry is not None:
+        out["_a360_template_id"] = best_entry.get("template_id")
+        out["_a360_host_event_id"] = best_entry.get("host_event_id")
+        out["_a360_linked_event_id"] = best_entry.get("linked_event_id")
+    return out
+
+
 def a360_host_ticket_layout(db, event_id=None) -> Optional[dict]:
-    """Admin Hosting canvas for Action 360 website tickets (published, else draft)."""
+    """Admin Hosting canvas for Action 360 website tickets.
+
+    Uses the newest Action 360 canvas (including a design saved on another
+    hosting row such as "My New Event"), not only the latest title match.
+    """
     if db is None:
         return None
     try:
         from APIs.admin_landing import _find_a360_host_event
         from Models.event_design import EventDesign
+        from Models.event_management import EventManagement
         from Services.ticket_templates import normalize_ticket_layout
         from Utils.action360_registration import is_action360_title
     except Exception:
         return None
 
-    host = None
+    official_host = None
     try:
-        host = _find_a360_host_event(db)
+        official_host = _find_a360_host_event(db)
     except Exception:
-        host = None
-    if host is None:
-        return None
+        official_host = None
 
     related = {_compact_event_id(event_id)} if event_id is not None else set()
     try:
@@ -813,12 +923,12 @@ def a360_host_ticket_layout(db, event_id=None) -> Optional[dict]:
         titles = [
             getattr(public, "title", "") if public is not None else "",
             getattr(booking_host, "event_title", "") if booking_host is not None else "",
-            getattr(host, "event_title", "") if host is not None else "",
+            getattr(official_host, "event_title", "") if official_host is not None else "",
         ]
         if event_id is not None and not any(is_action360_title(title) for title in titles):
             host_keys = {
-                _compact_event_id(getattr(host, "event_id", None)),
-                _compact_event_id(getattr(host, "linked_event_id", None)),
+                _compact_event_id(getattr(official_host, "event_id", None)),
+                _compact_event_id(getattr(official_host, "linked_event_id", None)),
             }
             if related and not (related & {k for k in host_keys if k}):
                 for cand in _design_lookup_candidates(db, event_id):
@@ -828,37 +938,113 @@ def a360_host_ticket_layout(db, event_id=None) -> Optional[dict]:
     except Exception:
         pass
 
-    design = None
-    for cand in _design_lookup_candidates(db, getattr(host, "event_id", None)):
+    entries = []
+    seen = set()
+
+    def _add_design(design, host=None) -> None:
+        if design is None:
+            return
+        key = _compact_event_id(getattr(design, "event_id", None) or getattr(design, "design_id", None))
+        if not key or key in seen:
+            return
+        seen.add(key)
+        host = host or getattr(design, "event_management", None)
+        entries.append(
+            {
+                "title": getattr(host, "event_title", "") if host is not None else "",
+                "published": design.ticket_layout_json if isinstance(getattr(design, "ticket_layout_json", None), dict) else {},
+                "draft": design.ticket_layout_draft_json if isinstance(getattr(design, "ticket_layout_draft_json", None), dict) else {},
+                "updated_at": getattr(design, "updated_at", None),
+                "template_id": getattr(design, "ticket_template_id", None),
+                "host_event_id": getattr(host, "event_id", None) if host is not None else getattr(design, "event_id", None),
+                "linked_event_id": getattr(host, "linked_event_id", None) if host is not None else None,
+            }
+        )
+
+    def _design_for_host(host) -> None:
+        if host is None:
+            return
+        design = None
+        for cand in _design_lookup_candidates(db, getattr(host, "event_id", None)):
+            try:
+                design = db.query(EventDesign).filter(EventDesign.event_id == cand).first()
+            except Exception:
+                design = None
+            if design:
+                break
+        _add_design(design, host)
+
+    _design_for_host(official_host)
+    try:
+        titled_hosts = (
+            db.query(EventManagement)
+            .order_by(EventManagement.updated_at.desc())
+            .limit(80)
+            .all()
+        )
+    except Exception:
+        titled_hosts = []
+    for host in titled_hosts:
+        if is_action360_title(getattr(host, "event_title", "")):
+            _design_for_host(host)
+
+    try:
+        recent = (
+            db.query(EventDesign)
+            .order_by(EventDesign.updated_at.desc())
+            .limit(40)
+            .all()
+        )
+    except Exception:
+        recent = []
+    for design in recent:
+        published = design.ticket_layout_json if isinstance(getattr(design, "ticket_layout_json", None), dict) else {}
+        draft = design.ticket_layout_draft_json if isinstance(getattr(design, "ticket_layout_draft_json", None), dict) else {}
+        if not (_canvas_has_a360_club(published) or _canvas_has_a360_club(draft)):
+            continue
+        host = None
         try:
-            design = db.query(EventDesign).filter(EventDesign.event_id == cand).first()
+            host = db.query(EventManagement).filter(EventManagement.event_id == design.event_id).first()
         except Exception:
-            design = None
-        if design:
-            break
-    raw = _pick_design_canvas(design)
-    if not _layout_has_placed_canvas(raw):
+            host = None
+        _add_design(design, host)
+
+    picked = _choose_a360_canvas(entries)
+    if not _layout_has_placed_canvas(picked):
         return None
+    template_id = picked.pop("_a360_template_id", None)
+    host_event_id = picked.pop("_a360_host_event_id", None)
+    linked_from_pick = picked.pop("_a360_linked_event_id", None)
     layout = normalize_ticket_layout(
-        raw,
-        template_id=getattr(design, "ticket_template_id", None),
+        picked,
+        template_id=template_id,
         is_premium=True,
     )
-    stamp = str(event_id or getattr(host, "linked_event_id", None) or getattr(host, "event_id", "") or "")
+    stamp = str(
+        event_id
+        or getattr(official_host, "linked_event_id", None)
+        or getattr(official_host, "event_id", None)
+        or host_event_id
+        or ""
+    )
     if stamp:
         layout["event_id"] = stamp
-    linked = str(getattr(host, "linked_event_id", None) or "").strip()
+    linked = str(
+        getattr(official_host, "linked_event_id", None)
+        or linked_from_pick
+        or ""
+    ).strip()
     if linked:
         layout["linked_event_id"] = linked
     return layout
 
 
 def _published_ticket_layout_for_event(db, event_id) -> Optional[dict]:
-    """Load the published ticket canvas for this event only.
+    """Load the ticket canvas for this event.
 
-    Never falls back to another host or another event's design. Public Event.id
-    and Hosting event_id for the same conference are treated as the same event.
-    Action 360 website tickets always use the Admin Hosting canvas.
+    Other hosts stay on their own EventDesign. Action 360 website tickets use the
+    newest Admin Hosting Action 360 canvas, including a design saved on another
+    hosting row such as My New Event.
     """
     if db is None or event_id is None:
         return None
@@ -1331,10 +1517,10 @@ def _semantic_form_answer(answers: Optional[dict], el: dict) -> str:
         )
     )
     groups = (
-        ("club", ("a360_club", "Club", "Club Name", "club", "Rotary Club", "District and Club")),
+        ("club", ("a360_club", "Club", "Club Name", "Club Name (Club ID)", "club", "Rotary Club", "District and Club")),
         ("position", ("a360_position", "Position", "Designation")),
         ("food", ("a360_food", "Food preference", "Food", "Meal")),
-        ("name", ("a360_name", "Name", "Attendee Name", "Full Name")),
+        ("name", ("a360_name", "Name", "Attendee Name", "Full Name", "Member Full Name")),
         ("tickettype", ("_ticket_type", "Ticket Type", "ticket_type")),
     )
     for token, keys in groups:

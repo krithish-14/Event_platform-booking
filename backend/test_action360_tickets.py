@@ -109,6 +109,86 @@ class Action360TicketFields(unittest.TestCase):
         self.assertIn("(Rotary Club of Panaji)", text)
         self.assertNotIn("(Sample)", text)
 
+    def test_website_follows_new_canvas_saved_on_other_host_row(self):
+        from datetime import datetime
+        from Services.ticket_pdf import _choose_a360_canvas
+
+        old = {
+            "canvas_mode": "custom",
+            "orientation": "portrait",
+            "layout_version": 11,
+            "background_image": "/api/media/old",
+            "canvas_elements": [
+                {"id": "qr", "type": "qr", "x": 33.0, "y": 75.8, "w": 34.0, "h": 13.7},
+                {"id": "jod_logo", "type": "jod_logo", "x": 35.0, "y": 88.0, "w": 30.0, "h": 8.0},
+                {
+                    "id": "form_q_1",
+                    "type": "text",
+                    "form_question_id": "q_1795068039918",
+                    "form_label": "Member Full Name",
+                    "x": 29,
+                    "y": 65,
+                    "w": 38,
+                    "h": 5,
+                },
+                {
+                    "id": "form_q_2",
+                    "type": "text",
+                    "form_question_id": "q_1795068029041",
+                    "form_label": "Club Name (Club ID)",
+                    "x": 33,
+                    "y": 70,
+                    "w": 31,
+                    "h": 5,
+                },
+            ],
+        }
+        new = {
+            "canvas_mode": "custom",
+            "orientation": "portrait",
+            "layout_version": 11,
+            "background_image": "/api/media/new",
+            "canvas_elements": [
+                {"id": "qr", "type": "qr", "x": 57.0, "y": 70.5, "w": 30.7, "h": 17.4},
+                {"id": "jod_logo", "type": "jod_logo", "x": 35.0, "y": 88.0, "w": 30.0, "h": 8.0},
+                {"id": "name", "type": "name", "x": 13.5, "y": 76.7, "w": 34.1, "h": 5.0},
+                {"id": "ticket_type", "type": "ticket_type", "x": 0.6, "y": 70.5, "w": 60.0, "h": 5.0},
+                {
+                    "id": "form_a360_club",
+                    "type": "text",
+                    "form_question_id": "a360_club",
+                    "form_label": "Club",
+                    "x": 13.5,
+                    "y": 83.0,
+                    "w": 34.1,
+                    "h": 5.0,
+                },
+            ],
+        }
+        picked = _choose_a360_canvas(
+            [
+                {
+                    "title": "ACTION 360 - Rotary International District 3234 Conference",
+                    "published": old,
+                    "draft": old,
+                    "updated_at": datetime(2026, 12, 3, 12, 17, 11),
+                },
+                {
+                    "title": "My New Event",
+                    "published": new,
+                    "draft": new,
+                    "updated_at": datetime(2026, 12, 5, 13, 3, 45),
+                },
+            ]
+        )
+        self.assertIsNotNone(picked)
+        qids = [el.get("form_question_id") for el in picked["canvas_elements"]]
+        types = [el.get("type") for el in picked["canvas_elements"]]
+        self.assertIn("a360_club", qids)
+        self.assertIn("ticket_type", types)
+        self.assertIn("name", types)
+        self.assertEqual(picked["background_image"], "/api/media/new")
+
     def test_host_canvas_prefers_draft_when_published_is_empty(self):
         from types import SimpleNamespace
         from Services.ticket_pdf import _layout_has_placed_canvas, _pick_design_canvas

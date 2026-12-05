@@ -1192,7 +1192,7 @@ class A360VerifyBody(BaseModel):
 
 @public_router.get("/api/landing/action-360/ticket-layout")
 async def a360_ticket_layout(db: Session = Depends(get_db)):
-    """Published (or latest draft) Admin Hosting canvas for Action 360 tickets."""
+    """Newest Admin Hosting Action 360 canvas (including a design saved on another hosting row)."""
     from Services.ticket_pdf import a360_host_ticket_layout
 
     layout = a360_host_ticket_layout(db)

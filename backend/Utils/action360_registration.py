@@ -12,13 +12,21 @@ TICKET_QUESTIONS: List[Dict[str, str]] = [
 ]
 
 # Canvas fields look up by question id, label, and a few human aliases.
-_NAME_ALIASES = ("a360_name", "Name", "name", "Attendee Name", "Full Name")
+_NAME_ALIASES = (
+    "a360_name",
+    "Name",
+    "name",
+    "Attendee Name",
+    "Full Name",
+    "Member Full Name",
+)
 _CLUB_ALIASES = (
     "a360_club",
     "Club",
     "club",
     "Club Name",
     "club_name",
+    "Club Name (Club ID)",
     "Rotary Club",
     "District and Club",
 )
