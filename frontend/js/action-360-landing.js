@@ -30,15 +30,6 @@
 		return el.querySelector(".about-reveal-inner") || el;
 	}
 
-	function wrapReveal(el) {
-		if (!el || el.querySelector(".about-reveal-inner")) return;
-		var inner = document.createElement("span");
-		inner.className = "about-reveal-inner";
-		while (el.firstChild) inner.appendChild(el.firstChild);
-		el.appendChild(inner);
-		el.classList.add("about-reveal");
-	}
-
 	function setText(el, value) {
 		if (!el || value == null) return;
 		revealTarget(el).textContent = String(value);
@@ -52,7 +43,11 @@
 		if (value == null || value === "") return fallback;
 		if (mentionsGoa(value)) return fallback;
 		if (/december/i.test(String(value))) return fallback;
-		return value;
+		var text = String(value);
+		if (/ITC Hotel/i.test(text) && !/Grand Chola/i.test(text)) {
+			return text.replace(/ITC Hotel/gi, "ITC Grand Chola");
+		}
+		return text;
 	}
 
 	function marchDateCopy(value, fallback) {
@@ -74,14 +69,14 @@
 	}
 
 	function hostedCopy(value) {
-		var fallback = "A gathering of Rotary leaders and change-makers at ITC Hotel — hosted with JOD Events.";
+		var fallback = "A gathering of Rotary leaders and change-makers at ITC Grand Chola, a Luxury Collection Hotel, Chennai — hosted with JOD Events.";
 		if (!value || mentionsGoa(value)) return fallback;
 		if (!/ITC/i.test(value) && /hosted with JOD Events/i.test(value)) return fallback;
 		return value;
 	}
 
 	function footerDetailsCopy(value) {
-		var fallback = "Action 360 Conference\nRotary International District 3234\n6 & 7 March 2027\nITC Hotel";
+		var fallback = "Action 360 Conference\nRotary International District 3234\n6 & 7 March 2027\nITC Grand Chola, Chennai";
 		var text = String(value == null ? "" : value).trim();
 		if (!text || mentionsGoa(text) || /hosted with JOD Events/i.test(text)) return fallback;
 		return text;
@@ -221,7 +216,7 @@
 	function applyConference(payload) {
 		var content = payload && payload.content;
 		if (!content) return content;
-		var pageTitle = locationCopy(content.page_title, "Action 360 Conference | ITC Hotel");
+		var pageTitle = locationCopy(content.page_title, "Action 360 Conference | ITC Grand Chola");
 		document.title = pageTitle;
 		setMeta("property", "og:title", pageTitle);
 		setMeta("name", "twitter:title", pageTitle);
@@ -278,11 +273,6 @@
 				revealTarget(cta).textContent = String(item.cta).replace(/\s*→\s*$/u, "").trim() || "Register now";
 				if (item.cta_href) cta.setAttribute("href", item.cta_href);
 			}
-			wrapReveal(slide.querySelector(".about-num"));
-			wrapReveal(slide.querySelector(".about-copy-main h2"));
-			wrapReveal(slide.querySelector(".about-meta"));
-			wrapReveal(slide.querySelector(".about-desc"));
-			wrapReveal(slide.querySelector(".about-cta"));
 		});
 
 		var venue = content.venue || {};
@@ -294,20 +284,16 @@
 			if (item.src) img.src = mediaUrl(item.src);
 			if (item.alt) img.alt = item.alt;
 		});
-		global.__a360VenueCopy = venueSlides.map(function (item, index) {
-			var title = item.title || "";
-			var lead = item.lead || "";
-			if (index === 0) {
-				if (mentionsGoa(title) || title === "Hotel Exterior") title = "ITC Hotel";
-				if (mentionsGoa(lead) || /^A grand dusk/i.test(lead)) {
-					lead = "Action 360 Conference is hosted at ITC Hotel — a landmark setting for sessions, fellowship, and evenings together.";
-				}
-			}
-			return { title: title, lead: lead };
+		var hotelTitle = "ITC Grand Chola, a Luxury Collection Hotel, Chennai";
+		var hotelLead = "Action 360 Conference is hosted at ITC Grand Chola, a Luxury Collection Hotel, Chennai — a landmark setting for sessions, fellowship, and evenings together.";
+		global.__a360VenueCopy = venueSlides.map(function () {
+			return { title: hotelTitle, lead: hotelLead };
 		});
-		if (global.__a360VenueCopy[0]) {
-			setText(document.getElementById("venueTitle"), global.__a360VenueCopy[0].title);
-			setText(document.getElementById("venueLead"), global.__a360VenueCopy[0].lead);
+		setText(document.getElementById("venueTitle"), hotelTitle);
+		setText(document.getElementById("venueLead"), hotelLead);
+		var maps = document.getElementById("venueMaps");
+		if (maps) {
+			maps.href = venue.maps_url || "https://maps.app.goo.gl/3VsAEMbGWnXndu5C8";
 		}
 
 		var reg = content.registration || {};
@@ -414,8 +400,8 @@
 		if (!content) return null;
 		var reg = content.registration || {};
 		setText(document.querySelector(".register-flow-brand"), reg.register_brand);
-		setText(document.querySelector(".register-flow-meta"), locationCopy(reg.register_meta, "ITC Hotel · 6th – 7th March, 2027"));
-		setText(document.querySelector(".register-flow-chip"), locationCopy(reg.register_chip, "ITC Hotel"));
+		setText(document.querySelector(".register-flow-meta"), locationCopy(reg.register_meta, "ITC Grand Chola · 6th – 7th March, 2027"));
+		setText(document.querySelector(".register-flow-chip"), locationCopy(reg.register_chip, "ITC Grand Chola"));
 
 		reg.conference_price = conferencePriceValue(reg.conference_price);
 		var ticket = document.getElementById("conferenceTicket");

@@ -77,7 +77,7 @@ MAX_LIST = 80
 MAX_MEMBERS = 400
 
 DEFAULT_CONTENT: Dict[str, Any] = {
-    "page_title": "Action 360 Conference | ITC Hotel",
+    "page_title": "Action 360 Conference | ITC Grand Chola",
     "header": {
         "cta_label": "Register Now",
         "logos": [
@@ -103,7 +103,7 @@ DEFAULT_CONTENT: Dict[str, Any] = {
         "logo_alt": "Action 360°",
         "banner_mode": "image",
         "banner_url": "images/action-360/hero/banner.jpg",
-        "bg_color": "#eef3ff",
+        "bg_color": "#c8ecff",
     },
     "about": {
         "slides": [
@@ -151,12 +151,13 @@ DEFAULT_CONTENT: Dict[str, Any] = {
     },
     "venue": {
         "eyebrow": "The Venue",
+        "maps_url": "https://maps.app.goo.gl/3VsAEMbGWnXndu5C8",
         "slides": [
             {
                 "src": "images/venue/venue-1.png",
-                "alt": "ITC Hotel exterior at dusk",
-                "title": "ITC Hotel",
-                "lead": "Action 360 Conference is hosted at ITC Hotel — a landmark setting for sessions, fellowship, and evenings together.",
+                "alt": "ITC Grand Chola, a Luxury Collection Hotel, Chennai",
+                "title": "ITC Grand Chola, a Luxury Collection Hotel, Chennai",
+                "lead": "Action 360 Conference is hosted at ITC Grand Chola, a Luxury Collection Hotel, Chennai — a landmark setting for sessions, fellowship, and evenings together.",
             },
             {
                 "src": "images/venue/venue-2.png",
@@ -197,8 +198,8 @@ DEFAULT_CONTENT: Dict[str, Any] = {
         "pre_label": "Pre conference — 6th March 2027",
         "ticket_date": "7th March 2027",
         "register_brand": "Action 360 Conference",
-        "register_meta": "ITC Hotel · 6th – 7th March, 2027",
-        "register_chip": "ITC Hotel",
+        "register_meta": "ITC Grand Chola · 6th – 7th March, 2027",
+        "register_chip": "ITC Grand Chola",
         "help_phone": "9150904455",
         "positions": ["Rotarian", "ANN", "Annette", "Rotaractor", "Interactor"],
         "clubs": [
@@ -231,7 +232,7 @@ DEFAULT_CONTENT: Dict[str, Any] = {
     },
     "footer": {
         "title": "Leadership & Service",
-        "copy": "Action 360 Conference\nRotary International District 3234\n6 & 7 March 2027\nITC Hotel",
+        "copy": "Action 360 Conference\nRotary International District 3234\n6 & 7 March 2027\nITC Grand Chola, Chennai",
         "phone": "9150904455",
         "email": "contact@jodevents.com",
     },
@@ -270,6 +271,29 @@ def _clean_str(value: Any, limit: int = MAX_STR) -> str:
     if "javascript:" in lowered or "<script" in lowered:
         return ""
     return text[:limit]
+
+
+def _clean_maps_url(value: Any) -> str:
+    text = _clean_str(value, 800)
+    if not text:
+        return ""
+    lowered = text.lower()
+    if lowered.startswith(("javascript:", "data:", "vbscript:", "file:")):
+        return ""
+    parsed = urlparse(text)
+    host = (parsed.hostname or "").lower()
+    if parsed.scheme not in {"https", "http"}:
+        return ""
+    allowed = {
+        "maps.app.goo.gl",
+        "goo.gl",
+        "maps.google.com",
+        "www.google.com",
+        "google.com",
+    }
+    if host in allowed or host.endswith(".google.com") or host.endswith(".goo.gl"):
+        return text
+    return ""
 
 
 def _clean_url(value: Any) -> str:
@@ -373,22 +397,35 @@ def _strip_goa_locations(content: Dict[str, Any]) -> Dict[str, Any]:
         if (
             _mentions_goa(copy)
             or "hosted with JOD Events" in copy
+            or ("ITC Hotel" in copy and "Grand Chola" not in copy)
             or title.strip() in {"", "Action 360 Conference"}
         ):
             footer["title"] = defaults["footer"]["title"]
             footer["copy"] = defaults["footer"]["copy"]
     venue = content.get("venue")
     if isinstance(venue, dict):
+        maps_url = _clean_maps_url(venue.get("maps_url"))
+        venue["maps_url"] = maps_url or defaults["venue"].get("maps_url") or ""
         slides = venue.get("slides")
         if isinstance(slides, list) and slides and isinstance(slides[0], dict):
             first = slides[0]
             fallback = defaults["venue"]["slides"][0]
             title = str(first.get("title") or "")
-            if _mentions_goa(title) or title.strip() in {"", "Hotel Exterior"}:
+            lead = str(first.get("lead") or "")
+            stale_titles = {"", "Hotel Exterior", "ITC Hotel"}
+            if _mentions_goa(title) or title.strip() in stale_titles or (
+                "ITC Hotel" in title and "Grand Chola" not in title
+            ):
                 first["title"] = fallback["title"]
-            if _mentions_goa(first.get("lead")) or str(first.get("lead") or "").startswith("A grand dusk"):
+            if (
+                _mentions_goa(lead)
+                or lead.startswith("A grand dusk")
+                or ("ITC Hotel" in lead and "Grand Chola" not in lead)
+            ):
                 first["lead"] = fallback["lead"]
-            if _mentions_goa(first.get("alt")):
+            if _mentions_goa(first.get("alt")) or (
+                "ITC Hotel" in str(first.get("alt") or "") and "Grand Chola" not in str(first.get("alt") or "")
+            ):
                 first["alt"] = fallback["alt"]
     return content
 
@@ -479,6 +516,8 @@ def _sanitize_content(raw: Any) -> Dict[str, Any]:
     venue = src.get("venue") if isinstance(src.get("venue"), dict) else {}
     if venue.get("eyebrow") is not None:
         base["venue"]["eyebrow"] = _clean_str(venue.get("eyebrow"), 80)
+    if venue.get("maps_url") is not None:
+        base["venue"]["maps_url"] = _clean_maps_url(venue.get("maps_url")) or DEFAULT_CONTENT["venue"]["maps_url"]
     venue_slides = venue.get("slides") if isinstance(venue.get("slides"), list) else None
     if venue_slides is not None:
         slides = []

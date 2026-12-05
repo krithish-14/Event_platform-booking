@@ -83,41 +83,20 @@
 		}
 	}
 
-	/* -------- About clip-reveal slideshow (Rotary Institute style) -------- */
+	/* -------- About full-bleed card slideshow (Rotary Institute panel wipe) -------- */
 	const about = document.getElementById("about");
 	const slidesWrap = document.getElementById("aboutSlides");
 	const dotsWrap = document.getElementById("aboutDots");
 	const nextBtn = document.getElementById("aboutNext");
 
-	function wrapReveal(el) {
-		if (!el || el.querySelector(".about-reveal-inner")) return;
-		const inner = document.createElement("span");
-		inner.className = "about-reveal-inner";
-		while (el.firstChild) inner.appendChild(el.firstChild);
-		el.appendChild(inner);
-		el.classList.add("about-reveal");
-	}
-
-	function wrapAboutReveals(root) {
-		(root || document).querySelectorAll(".about-slide").forEach((slide) => {
-			wrapReveal(slide.querySelector(".about-num"));
-			wrapReveal(slide.querySelector(".about-copy-main h2"));
-			wrapReveal(slide.querySelector(".about-meta"));
-			wrapReveal(slide.querySelector(".about-desc"));
-			wrapReveal(slide.querySelector(".about-cta"));
-		});
-	}
-
 	if (about && slidesWrap) {
-		wrapAboutReveals(about);
 		const slides = Array.from(slidesWrap.querySelectorAll(".about-slide"));
 		const dots = dotsWrap ? Array.from(dotsWrap.querySelectorAll(".about-dot")) : [];
 		const total = slides.length;
 		const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 		const venue = document.getElementById("venue");
 		const home = document.getElementById("home");
-		const STEP_LOCK_MS = reduceMotion ? 80 : 860;
-		const EXIT_MS = reduceMotion ? 0 : 850;
+		const STEP_LOCK_MS = reduceMotion ? 80 : 1400;
 		const scrollBehavior = reduceMotion ? "auto" : "smooth";
 
 		let active = 0;
@@ -152,19 +131,10 @@
 
 		function paint(next) {
 			const target = Math.max(0, Math.min(total - 1, next));
-			if (target === active) return;
-			const prevSlide = slides[active];
-			const nextSlide = slides[target];
-
-			if (!reduceMotion && prevSlide) {
-				prevSlide.classList.remove("is-active");
-				prevSlide.classList.add("is-exit");
-				window.setTimeout(() => prevSlide.classList.remove("is-exit"), EXIT_MS);
-			} else if (prevSlide) {
-				prevSlide.classList.remove("is-active");
-			}
-
-			nextSlide.classList.add("is-active");
+			slides.forEach((slide, index) => {
+				slide.classList.toggle("is-active", index === target);
+				slide.classList.toggle("is-past", index < target);
+			});
 			active = target;
 			about.dataset.active = String(active);
 
@@ -283,39 +253,6 @@
 			{ passive: true }
 		);
 
-		function sizeAboutSlides() {
-			if (!window.matchMedia("(max-width: 900px)").matches) {
-				slidesWrap.style.minHeight = "";
-				return;
-			}
-			const width = slidesWrap.clientWidth || Math.min(window.innerWidth - 36, 1240);
-			const meter = document.createElement("div");
-			meter.setAttribute("aria-hidden", "true");
-			meter.style.cssText =
-				"position:absolute;left:-9999px;top:0;visibility:hidden;pointer-events:none;width:" +
-				width +
-				"px;";
-			slidesWrap.parentNode.appendChild(meter);
-			let maxH = 0;
-			slides.forEach((slide) => {
-				const probe = slide.cloneNode(true);
-				probe.classList.add("is-active");
-				probe.classList.remove("is-exit");
-				probe.style.cssText =
-					"position:relative;inset:auto;opacity:1;visibility:visible;display:grid;height:auto;";
-				meter.appendChild(probe);
-				maxH = Math.max(maxH, probe.offsetHeight);
-			});
-			meter.remove();
-			slidesWrap.style.minHeight = Math.max(maxH, 480) + "px";
-		}
-
-		sizeAboutSlides();
-		window.addEventListener("resize", sizeAboutSlides, { passive: true });
-		slidesWrap.querySelectorAll("img").forEach((img) => {
-			if (!img.complete) img.addEventListener("load", sizeAboutSlides, { once: true });
-		});
-
 		syncFromScroll();
 	}
 
@@ -335,10 +272,12 @@
 		const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 		const WIPE_MS = 900;
 		const HOLD_MS = 4200;
+		const HOTEL_TITLE = "ITC Grand Chola, a Luxury Collection Hotel, Chennai";
+		const HOTEL_LEAD = "Action 360 Conference is hosted at ITC Grand Chola, a Luxury Collection Hotel, Chennai — a landmark setting for sessions, fellowship, and evenings together.";
 		const fallbackCopy = [
 			{
-				title: "Hotel Exterior",
-				lead: "A grand dusk view of the venue — illuminated facades and a skyline made for Action 360."
+				title: HOTEL_TITLE,
+				lead: HOTEL_LEAD
 			},
 			{
 				title: "Arrival Drive",
@@ -386,11 +325,14 @@
 		}
 
 		function setCopy(index, animate) {
-			const item = COPY[index] || fallbackCopy[index] || { title: "", lead: "" };
+			const item = {
+				title: HOTEL_TITLE,
+				lead: HOTEL_LEAD
+			};
 			const apply = () => {
 				venueTitle.textContent = item.title;
 				venueLead.textContent = item.lead;
-				setTicker(item);
+				setTicker({ title: "ITC Grand Chola", lead: "Chennai" });
 				venueCopy.classList.remove("is-out");
 				venueCopy.classList.add("is-in");
 			};
@@ -415,8 +357,6 @@
 			const current = slides[active];
 			const incoming = slides[target];
 			busy = true;
-
-			setCopy(target, true);
 
 			if (reduceMotion) {
 				current.classList.remove("is-active", "is-leaving");
@@ -469,7 +409,7 @@
 
 		if (frame) {
 			frame.addEventListener("click", (event) => {
-				if (event.target.closest(".venue-wipe-dot")) return;
+				if (event.target.closest(".venue-wipe-dot, .venue-maps")) return;
 				stopTimer();
 				nextSlide();
 				startTimer();
@@ -489,6 +429,11 @@
 
 		venueWipe.addEventListener("mouseenter", stopTimer);
 		venueWipe.addEventListener("mouseleave", startTimer);
+
+		const mapsBtn = document.getElementById("venueMaps");
+		if (mapsBtn) {
+			mapsBtn.addEventListener("click", (event) => event.stopPropagation());
+		}
 
 		setCopy(0, false);
 		paintDots();

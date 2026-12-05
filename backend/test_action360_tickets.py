@@ -113,6 +113,33 @@ class Action360TicketFields(unittest.TestCase):
         self.assertEqual(cleaned["hero"]["banner_mode"], "image")
         self.assertIn("hero/banner.jpg", cleaned["hero"]["banner_url"])
 
+    def test_venue_rewrites_itc_hotel_to_grand_chola(self):
+        from APIs.admin_landing import DEFAULT_CONTENT, _sanitize_content
+
+        self.assertIn("Grand Chola", DEFAULT_CONTENT["venue"]["slides"][0]["title"])
+        self.assertEqual(
+            DEFAULT_CONTENT["venue"]["maps_url"],
+            "https://maps.app.goo.gl/3VsAEMbGWnXndu5C8",
+        )
+        cleaned = _sanitize_content(
+            {
+                "venue": {
+                    "slides": [
+                        {
+                            "title": "ITC Hotel",
+                            "lead": "Action 360 Conference is hosted at ITC Hotel — a landmark setting.",
+                            "alt": "ITC Hotel exterior at dusk",
+                            "src": "images/venue/venue-1.png",
+                        }
+                    ]
+                }
+            }
+        )
+        first = cleaned["venue"]["slides"][0]
+        self.assertIn("Grand Chola", first["title"])
+        self.assertIn("Grand Chola", first["lead"])
+        self.assertEqual(cleaned["venue"]["maps_url"], "https://maps.app.goo.gl/3VsAEMbGWnXndu5C8")
+
     def test_checkin_sessions_match_action_360_schedule(self):
         from APIs.admin_landing import A360_SESSIONS
 
