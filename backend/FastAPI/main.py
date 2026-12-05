@@ -113,7 +113,11 @@ app = FastAPI(
 
 def _cors_allow_origins() -> list[str]:
     """Public site origins for credentialed browser requests. Apex + www both allowed."""
-    extra = ["https://jodevents.com", "https://www.jodevents.com"]
+    extra = [
+        "https://jodevents.com",
+        "https://www.jodevents.com",
+        "https://jodevents-frontend.pages.dev",
+    ]
     if not is_production():
         extra.extend(["http://127.0.0.1:5500", "http://localhost:5500"])
     seen: set[str] = set()
@@ -124,6 +128,7 @@ def _cors_allow_origins() -> list[str]:
             continue
         seen.add(cleaned)
         out.append(cleaned)
+    # Preview deploys use https://<hash>.jodevents-frontend.pages.dev
     return out
 
 
@@ -134,6 +139,7 @@ app.add_middleware(CookieCsrfMiddleware)
 app.add_middleware(
     CORSMiddleware,
     allow_origins=origins,
+    allow_origin_regex=r"https://([a-z0-9-]+\.)?jodevents-frontend\.pages\.dev",
     allow_credentials=True,
     allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
     allow_headers=["Authorization", "Content-Type", "Accept", "X-Request-ID", "X-CSRF-Token"],

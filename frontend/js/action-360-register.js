@@ -76,7 +76,34 @@
 			(window.JodAuth && window.JodAuth.API_BASE) ||
 			window.JOD_API_BASE_OVERRIDE ||
 			"";
-		return String(fromConfig || "http://127.0.0.1:8001").replace(/\/$/, "");
+		const host = (window.location && window.location.hostname) || "";
+		const localHost = host === "localhost" || host === "127.0.0.1";
+		const fallback = localHost ? "http://127.0.0.1:8001" : "https://api.jodevents.com";
+		return String(fromConfig || fallback).replace(/\/$/, "");
+	}
+
+	async function postJson(url, body, options) {
+		const opts = Object.assign(
+			{
+				method: "POST",
+				credentials: "omit",
+				headers: { "Content-Type": "application/json", Accept: "application/json" },
+				body: JSON.stringify(body || {})
+			},
+			options || {}
+		);
+		let lastError = null;
+		for (let attempt = 0; attempt < 2; attempt++) {
+			try {
+				const res = await fetch(url, opts);
+				const data = await res.json().catch(() => ({}));
+				return { res, data };
+			} catch (err) {
+				lastError = err;
+				if (attempt === 0) await new Promise((resolve) => setTimeout(resolve, 400));
+			}
+		}
+		throw lastError || new Error("Could not reach the payment server.");
 	}
 
 	function authFetch(url, options) {
@@ -455,13 +482,9 @@
 		}
 
 		try {
-			const createRes = await fetch(apiBase() + "/api/landing/action-360/create-order", {
-				method: "POST",
-				credentials: "omit",
-				headers: { "Content-Type": "application/json", Accept: "application/json" },
-				body: JSON.stringify(guestCheckoutBody())
-			});
-			const order = await createRes.json().catch(() => ({}));
+			const created = await postJson(apiBase() + "/api/landing/action-360/create-order", guestCheckoutBody());
+			const createRes = created.res;
+			const order = created.data || {};
 			if (!createRes.ok) {
 				const detail =
 					(typeof order.detail === "string" && order.detail) ||
@@ -498,20 +521,17 @@
 					try {
 						if (payNowBtn) payNowBtn.textContent = "Verifying…";
 						const signedIn = await buyerAlreadySignedIn();
-						const verifyRes = await fetch(apiBase() + "/api/landing/action-360/verify-payment", {
-							method: "POST",
-							credentials: signedIn ? "omit" : "include",
-							headers: { "Content-Type": "application/json", Accept: "application/json" },
-							body: JSON.stringify(
-								Object.assign(guestCheckoutBody(), {
-									razorpay_order_id: response.razorpay_order_id,
-									razorpay_payment_id: response.razorpay_payment_id,
-									razorpay_signature: response.razorpay_signature,
-									amount: pendingBill.amount
-								})
-							)
-						});
-						const verified = await verifyRes.json().catch(() => ({}));
+						const verifiedWrap = await postJson(
+							apiBase() + "/api/landing/action-360/verify-payment",
+							Object.assign(guestCheckoutBody(), {
+								razorpay_order_id: response.razorpay_order_id,
+								razorpay_payment_id: response.razorpay_payment_id,
+								razorpay_signature: response.razorpay_signature,
+								amount: pendingBill.amount
+							}),
+							{ credentials: signedIn ? "omit" : "include" }
+						);
+						const verified = verifiedWrap.data || {};
 						if (!signedIn) rememberGuestSession(verified);
 						storeTicketReady(response, verified);
 						window.location.replace(thankYouHref());
@@ -538,7 +558,13 @@
 			});
 			rzp.open();
 		} catch (err) {
-			showBillError((err && err.message) || "Could not start payment. Please try again.");
+			const raw = String((err && err.message) || "");
+			const networkFail = /failed to fetch|networkerror|load failed|network request failed/i.test(raw);
+			showBillError(
+				networkFail
+					? "Could not reach the payment server. Check your connection and try Pay now again."
+					: raw || "Could not start payment. Please try again."
+			);
 			if (payNowBtn) {
 				payNowBtn.disabled = false;
 				payNowBtn.textContent = "Pay now";
