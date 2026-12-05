@@ -510,6 +510,13 @@
 			'<div class="a360-card"><h3>Hero logo</h3>' +
 			imageField("Action 360 mark", "hero.logo_url") +
 			"</div>" +
+			'<div class="a360-card"><h3>About slide photos</h3>' +
+			"<p class=\"a360-empty\" style=\"padding:0 0 0.8rem\">Slide 1 is the conference overview, Slide 2 Youth, Slide 3 Pre-Conference Evening, Slide 4 Conference Day.</p>" +
+			imageField("Slide 1 — Conference", "about.slides.0.src") +
+			imageField("Slide 2 — Youth Conference", "about.slides.1.src") +
+			imageField("Slide 3 — Pre-Conference Evening", "about.slides.2.src") +
+			imageField("Slide 4 — Conference Day", "about.slides.3.src") +
+			"</div>" +
 			venueHtml +
 			'<div class="a360-card"><h3>Gallery</h3>' +
 			field("Gallery title", "gallery.title") +

@@ -47,7 +47,7 @@ MAX_LIST = 80
 MAX_MEMBERS = 400
 
 DEFAULT_CONTENT: Dict[str, Any] = {
-    "page_title": "Action 360 Conference | Goa, India",
+    "page_title": "Action 360 Conference | ITC Hotel",
     "header": {
         "cta_label": "Register Now",
         "logos": [
@@ -66,7 +66,7 @@ DEFAULT_CONTENT: Dict[str, Any] = {
         ],
     },
     "hero": {
-        "eyebrow": "Goa · India · 2026",
+        "eyebrow": "ITC Hotel · 2026",
         "lead": "Celebrate Leadership & Service",
         "cta_label": "Register Now",
         "logo_url": "images/action-360/logo-action-360-clear.png",
@@ -82,6 +82,8 @@ DEFAULT_CONTENT: Dict[str, Any] = {
                 "meta": "6 & 7 March 2027",
                 "desc": "A two-day Rotary District Conference featuring inspiring leaders, business insights, skill workshops, panel discussions, and entertainment. A gathering of diverse perspectives and experiences, bringing people together for new connections and fresh ideas.",
                 "label": "Global Networking",
+                "src": "images/action-360/about/slide-1.jpg",
+                "alt": "Action 360 Conference stage and podium",
                 "cta": "Register now",
                 "cta_href": "action-360-register.html",
             },
@@ -90,6 +92,8 @@ DEFAULT_CONTENT: Dict[str, Any] = {
                 "meta": "6th March 2027 | 9:00 AM – 5:00 PM",
                 "desc": "A day for young minds to learn, share ideas, build connections, and gain new perspectives through engaging sessions and shared experiences.\n\nRegistration Fee: ₹1,999 (Lunch Included)",
                 "label": "Youth Conference",
+                "src": "images/action-360/about/slide-2.jpg",
+                "alt": "Youth Conference speakers on stage",
                 "cta": "Register now",
                 "cta_href": "action-360-register.html",
             },
@@ -98,6 +102,8 @@ DEFAULT_CONTENT: Dict[str, Any] = {
                 "meta": "6th March 2027 | Evening",
                 "desc": "An evening to connect, unwind, and kick off the Action 360 Conference with fellow Rotarians and participants.\n\nRegistration Fee: ₹1,499",
                 "label": "Pre-Conference Evening",
+                "src": "images/action-360/about/slide-3.jpg",
+                "alt": "Pre-Conference Evening reception",
                 "cta": "Register now",
                 "cta_href": "action-360-register.html",
             },
@@ -106,6 +112,8 @@ DEFAULT_CONTENT: Dict[str, Any] = {
                 "meta": "7th March 2027 | Full Day",
                 "desc": "A day of inspiring sessions, fresh perspectives, and meaningful connections with Rotary members, business leaders, and professionals.\n\nRegistration Fee: ₹4,999",
                 "label": "Conference Day",
+                "src": "images/action-360/about/slide-4.jpg",
+                "alt": "Action 360 Conference full-day session",
                 "cta": "Register now",
                 "cta_href": "action-360-register.html",
             },
@@ -116,9 +124,9 @@ DEFAULT_CONTENT: Dict[str, Any] = {
         "slides": [
             {
                 "src": "images/venue/venue-1.png",
-                "alt": "Hotel exterior at dusk",
-                "title": "Hotel Exterior",
-                "lead": "A grand dusk view of the venue — illuminated facades and a skyline made for Action 360.",
+                "alt": "ITC Hotel exterior at dusk",
+                "title": "ITC Hotel",
+                "lead": "Action 360 Conference is hosted at ITC Hotel — a landmark setting for sessions, fellowship, and evenings together.",
             },
             {
                 "src": "images/venue/venue-2.png",
@@ -159,8 +167,8 @@ DEFAULT_CONTENT: Dict[str, Any] = {
         "pre_label": "Pre conference",
         "ticket_date": "7 December 2026",
         "register_brand": "Action 360 Conference",
-        "register_meta": "Goa · 6th – 7th December, 2026",
-        "register_chip": "Goa, India",
+        "register_meta": "ITC Hotel · 6th – 7th December, 2026",
+        "register_chip": "ITC Hotel",
         "help_phone": "9150904455",
         "positions": ["Rotarian", "ANN", "Annette", "Rotaractor", "Interactor"],
         "clubs": [
@@ -193,7 +201,7 @@ DEFAULT_CONTENT: Dict[str, Any] = {
     },
     "footer": {
         "title": "Action 360 Conference",
-        "copy": "A gathering of Rotary leaders and change-makers — hosted with JOD Events.",
+        "copy": "A gathering of Rotary leaders and change-makers at ITC Hotel — hosted with JOD Events.",
         "phone": "9150904455",
         "email": "contact@jodevents.com",
     },
@@ -277,6 +285,45 @@ def _clean_str_list(value: Any, limit: int = MAX_LIST, item_limit: int = 200) ->
     return out
 
 
+def _mentions_goa(value: Any) -> bool:
+    return "goa" in str(value or "").lower()
+
+
+def _strip_goa_locations(content: Dict[str, Any]) -> Dict[str, Any]:
+    """Keep published copy, but never show Goa as the event location."""
+    defaults = DEFAULT_CONTENT
+    if _mentions_goa(content.get("page_title")):
+        content["page_title"] = defaults["page_title"]
+    hero = content.get("hero")
+    if isinstance(hero, dict) and _mentions_goa(hero.get("eyebrow")):
+        hero["eyebrow"] = defaults["hero"]["eyebrow"]
+    registration = content.get("registration")
+    if isinstance(registration, dict):
+        if _mentions_goa(registration.get("register_meta")):
+            registration["register_meta"] = defaults["registration"]["register_meta"]
+        if _mentions_goa(registration.get("register_chip")):
+            registration["register_chip"] = defaults["registration"]["register_chip"]
+    footer = content.get("footer")
+    if isinstance(footer, dict):
+        copy = str(footer.get("copy") or "")
+        if _mentions_goa(copy) or ("hosted with JOD Events" in copy and "ITC" not in copy):
+            footer["copy"] = defaults["footer"]["copy"]
+    venue = content.get("venue")
+    if isinstance(venue, dict):
+        slides = venue.get("slides")
+        if isinstance(slides, list) and slides and isinstance(slides[0], dict):
+            first = slides[0]
+            fallback = defaults["venue"]["slides"][0]
+            title = str(first.get("title") or "")
+            if _mentions_goa(title) or title.strip() in {"", "Hotel Exterior"}:
+                first["title"] = fallback["title"]
+            if _mentions_goa(first.get("lead")) or str(first.get("lead") or "").startswith("A grand dusk"):
+                first["lead"] = fallback["lead"]
+            if _mentions_goa(first.get("alt")):
+                first["alt"] = fallback["alt"]
+    return content
+
+
 def _is_legacy_about(slides: Any) -> bool:
     if not isinstance(slides, list) or not slides:
         return True
@@ -328,14 +375,18 @@ def _sanitize_content(raw: Any) -> Dict[str, Any]:
     slides_in = about.get("slides") if isinstance(about.get("slides"), list) else None
     if slides_in is not None:
         slides = []
-        for item in slides_in[:4]:
+        default_slides = DEFAULT_CONTENT["about"]["slides"]
+        for index, item in enumerate(slides_in[:4]):
             row = item if isinstance(item, dict) else {}
+            fallback = default_slides[index] if index < len(default_slides) else {}
             slides.append(
                 {
                     "title": _clean_str(row.get("title"), 120),
                     "meta": _clean_str(row.get("meta"), 160),
                     "desc": _clean_str(row.get("desc"), 800),
                     "label": _clean_str(row.get("label"), 80),
+                    "src": _clean_url(row.get("src")) or fallback.get("src", ""),
+                    "alt": _clean_str(row.get("alt"), 160) or fallback.get("alt", ""),
                     "cta": _clean_str(row.get("cta"), 80),
                     "cta_href": _clean_str(row.get("cta_href"), 80) or "#schedule",
                 }
@@ -433,7 +484,7 @@ def _sanitize_content(raw: Any) -> Dict[str, Any]:
     if src.get("page_title") is not None:
         base["page_title"] = _clean_str(src.get("page_title"), 160) or base["page_title"]
 
-    return base
+    return _strip_goa_locations(base)
 
 
 def _payload(

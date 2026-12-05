@@ -30,6 +30,29 @@
 		el.textContent = String(value);
 	}
 
+	function mentionsGoa(value) {
+		return /goa/i.test(String(value || ""));
+	}
+
+	function locationCopy(value, fallback) {
+		if (value == null || value === "") return fallback;
+		if (mentionsGoa(value)) return fallback;
+		return value;
+	}
+
+	function hostedCopy(value) {
+		var fallback = "A gathering of Rotary leaders and change-makers at ITC Hotel — hosted with JOD Events.";
+		if (!value || mentionsGoa(value)) return fallback;
+		if (!/ITC/i.test(value) && /hosted with JOD Events/i.test(value)) return fallback;
+		return value;
+	}
+
+	function setMeta(attr, key, value) {
+		if (!value) return;
+		var el = document.querySelector("meta[" + attr + '="' + key + '"]');
+		if (el) el.setAttribute("content", value);
+	}
+
 	function escapeHtml(value) {
 		return String(value == null ? "" : value)
 			.replace(/&/g, "&amp;")
@@ -108,7 +131,10 @@
 	function applyConference(payload) {
 		var content = payload && payload.content;
 		if (!content) return content;
-		if (content.page_title) document.title = content.page_title;
+		var pageTitle = locationCopy(content.page_title, "Action 360 Conference | ITC Hotel");
+		document.title = pageTitle;
+		setMeta("property", "og:title", pageTitle);
+		setMeta("name", "twitter:title", pageTitle);
 
 		var logos = (content.header && content.header.logos) || [];
 		document.querySelectorAll(".brand-logos img").forEach(function (img, index) {
@@ -123,7 +149,7 @@
 		}
 
 		var hero = content.hero || {};
-		setText(document.querySelector(".hero-eyebrow"), hero.eyebrow);
+		setText(document.querySelector(".hero-eyebrow"), locationCopy(hero.eyebrow, "ITC Hotel · 2026"));
 		setText(document.querySelector(".hero-lead"), hero.lead);
 		var heroLogo = document.querySelector(".hero-logo img");
 		if (heroLogo && hero.logo_url) {
@@ -150,6 +176,13 @@
 				descEl.innerHTML = escapeHtml(item.desc).replace(/\n/g, "<br>");
 			}
 			setText(slide.querySelector(".about-visual-label"), item.label || item.title);
+			var art = slide.querySelector(".about-visual-art");
+			var artImg = art && art.querySelector("img");
+			if (artImg && item.src) {
+				artImg.src = mediaUrl(item.src);
+				if (item.alt) artImg.alt = item.alt;
+				if (art) art.classList.add("has-photo");
+			}
 			var cta = slide.querySelector(".about-cta");
 			if (cta && item.cta) {
 				cta.innerHTML = escapeHtml(item.cta) + ' <span aria-hidden="true">→</span>';
@@ -166,8 +199,16 @@
 			if (item.src) img.src = mediaUrl(item.src);
 			if (item.alt) img.alt = item.alt;
 		});
-		global.__a360VenueCopy = venueSlides.map(function (item) {
-			return { title: item.title || "", lead: item.lead || "" };
+		global.__a360VenueCopy = venueSlides.map(function (item, index) {
+			var title = item.title || "";
+			var lead = item.lead || "";
+			if (index === 0) {
+				if (mentionsGoa(title) || title === "Hotel Exterior") title = "ITC Hotel";
+				if (mentionsGoa(lead) || /^A grand dusk/i.test(lead)) {
+					lead = "Action 360 Conference is hosted at ITC Hotel — a landmark setting for sessions, fellowship, and evenings together.";
+				}
+			}
+			return { title: title, lead: lead };
 		});
 		if (global.__a360VenueCopy[0]) {
 			setText(document.getElementById("venueTitle"), global.__a360VenueCopy[0].title);
@@ -243,7 +284,7 @@
 
 		var footer = content.footer || {};
 		setText(document.querySelector(".footer-brand-title"), footer.title);
-		setText(document.querySelector(".footer-brand-copy"), footer.copy);
+		setText(document.querySelector(".footer-brand-copy"), hostedCopy(footer.copy));
 		var phoneLink = document.querySelector('.footer-contact-item[href^="tel:"]');
 		if (phoneLink && footer.phone) {
 			var digits = String(footer.phone).replace(/\D/g, "");
@@ -266,8 +307,8 @@
 		if (!content) return null;
 		var reg = content.registration || {};
 		setText(document.querySelector(".register-flow-brand"), reg.register_brand);
-		setText(document.querySelector(".register-flow-meta"), reg.register_meta);
-		setText(document.querySelector(".register-flow-chip"), reg.register_chip);
+		setText(document.querySelector(".register-flow-meta"), locationCopy(reg.register_meta, "ITC Hotel · 6th – 7th December, 2026"));
+		setText(document.querySelector(".register-flow-chip"), locationCopy(reg.register_chip, "ITC Hotel"));
 
 		var ticket = document.getElementById("conferenceTicket");
 		if (ticket && reg.conference_price != null) ticket.dataset.price = String(reg.conference_price);
