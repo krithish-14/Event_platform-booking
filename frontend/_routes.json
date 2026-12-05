@@ -1,7 +1,8 @@
 {
 	"version": 1,
 	"include": [
-		"/api/*",
+		"/a360-pay/create-order",
+		"/a360-pay/verify-payment",
 		"/event-details",
 		"/event-details/",
 		"/movie",

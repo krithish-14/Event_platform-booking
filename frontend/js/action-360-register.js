@@ -70,24 +70,54 @@
 	}
 
 	function apiBase() {
-		const host = String((window.location && window.location.hostname) || "").toLowerCase();
-		// Always use apex for live checkout. www → apex 301 would drop POST bodies.
-		// /api/* is reverse-proxied by functions/api/[[path]].js to api.jodevents.com.
-		if (host === "jodevents.com" || host === "www.jodevents.com") {
-			return "https://jodevents.com";
-		}
-		if (host === "jodevents-frontend.pages.dev" || host.endsWith(".jodevents-frontend.pages.dev")) {
-			return String(window.location.origin || "").replace(/\/$/, "");
-		}
 		const fromConfig =
 			(window.JodConfig && window.JodConfig.getApiOrigin && window.JodConfig.getApiOrigin()) ||
 			(window.JodHealth && window.JodHealth.getApiBaseUrl && window.JodHealth.getApiBaseUrl()) ||
 			(window.JodAuth && window.JodAuth.API_BASE) ||
 			window.JOD_API_BASE_OVERRIDE ||
 			"";
+		const host = String((window.location && window.location.hostname) || "").toLowerCase();
 		const localHost = host === "localhost" || host === "127.0.0.1";
 		const fallback = localHost ? "http://127.0.0.1:8001" : "https://api.jodevents.com";
 		return String(fromConfig || fallback).replace(/\/$/, "");
+	}
+
+	function checkoutOrigin() {
+		const host = String((window.location && window.location.hostname) || "").toLowerCase();
+		// Dedicated Pages Function routes (same-origin). Avoid www→apex 301 dropping POST.
+		if (host === "jodevents.com" || host === "www.jodevents.com") {
+			return "https://jodevents.com";
+		}
+		if (host === "jodevents-frontend.pages.dev" || host.endsWith(".jodevents-frontend.pages.dev")) {
+			return String(window.location.origin || "").replace(/\/$/, "");
+		}
+		return apiBase();
+	}
+
+	function createOrderUrl() {
+		const host = String((window.location && window.location.hostname) || "").toLowerCase();
+		if (
+			host === "jodevents.com" ||
+			host === "www.jodevents.com" ||
+			host === "jodevents-frontend.pages.dev" ||
+			host.endsWith(".jodevents-frontend.pages.dev")
+		) {
+			return checkoutOrigin() + "/a360-pay/create-order";
+		}
+		return apiBase() + "/api/landing/action-360/create-order";
+	}
+
+	function verifyPaymentUrl() {
+		const host = String((window.location && window.location.hostname) || "").toLowerCase();
+		if (
+			host === "jodevents.com" ||
+			host === "www.jodevents.com" ||
+			host === "jodevents-frontend.pages.dev" ||
+			host.endsWith(".jodevents-frontend.pages.dev")
+		) {
+			return checkoutOrigin() + "/a360-pay/verify-payment";
+		}
+		return apiBase() + "/api/landing/action-360/verify-payment";
 	}
 
 	async function postJson(url, body, options) {
@@ -490,7 +520,7 @@
 		}
 
 		try {
-			const created = await postJson(apiBase() + "/api/landing/action-360/create-order", guestCheckoutBody());
+			const created = await postJson(createOrderUrl(), guestCheckoutBody());
 			const createRes = created.res;
 			const order = created.data || {};
 			if (!createRes.ok) {
@@ -530,7 +560,7 @@
 						if (payNowBtn) payNowBtn.textContent = "Verifying…";
 						const signedIn = await buyerAlreadySignedIn();
 						const verifiedWrap = await postJson(
-							apiBase() + "/api/landing/action-360/verify-payment",
+							verifyPaymentUrl(),
 							Object.assign(guestCheckoutBody(), {
 								razorpay_order_id: response.razorpay_order_id,
 								razorpay_payment_id: response.razorpay_payment_id,
