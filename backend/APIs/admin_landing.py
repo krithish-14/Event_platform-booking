@@ -101,19 +101,19 @@ DEFAULT_CONTENT: Dict[str, Any] = {
         "cta_label": "Register Now",
         "logo_url": "images/action-360/logo-action-360-clear.png",
         "logo_alt": "Action 360°",
-        "banner_mode": "default",
-        "banner_url": "",
-        "bg_color": "#0A1E49",
+        "banner_mode": "image",
+        "banner_url": "images/action-360/hero/banner.jpg",
+        "bg_color": "#eef3ff",
     },
     "about": {
         "slides": [
             {
                 "title": "Action 360 Conference",
-                "meta": "6 & 7 March 2027",
-                "desc": "A two-day Rotary District Conference featuring inspiring leaders, business insights, skill workshops, panel discussions, and entertainment. A gathering of diverse perspectives and experiences, bringing people together for new connections and fresh ideas.",
-                "label": "Global Networking",
-                "src": "images/action-360/about/slide-1.jpg",
-                "alt": "Action 360 Conference stage and podium",
+                "meta": "7th March 2027 | Full Day",
+                "desc": "A day of inspiring sessions, fresh perspectives, and meaningful connections with Rotary members, business leaders, and professionals.\n\nRegistration Fee: ₹4,999",
+                "label": "Action 360 Conference",
+                "src": "images/action-360/about/slide-1.png",
+                "alt": "Action 360 Conference main stage and panel",
                 "cta": "Register now",
                 "cta_href": "action-360-register.html",
             },
@@ -122,8 +122,8 @@ DEFAULT_CONTENT: Dict[str, Any] = {
                 "meta": "6th March 2027 | 9:00 AM – 5:00 PM",
                 "desc": "A day for young minds to learn, share ideas, build connections, and gain new perspectives through engaging sessions and shared experiences.\n\nRegistration Fee: ₹1,999 (Lunch Included)",
                 "label": "Youth Conference",
-                "src": "images/action-360/about/slide-2.jpg",
-                "alt": "Youth Conference speakers on stage",
+                "src": "images/action-360/about/slide-2.png",
+                "alt": "Youth Conference speakers and students",
                 "cta": "Register now",
                 "cta_href": "action-360-register.html",
             },
@@ -132,18 +132,18 @@ DEFAULT_CONTENT: Dict[str, Any] = {
                 "meta": "6th March 2027 | Evening",
                 "desc": "An evening to connect, unwind, and kick off the Action 360 Conference with fellow Rotarians and participants.\n\nRegistration Fee: ₹1,499",
                 "label": "Pre-Conference Evening",
-                "src": "images/action-360/about/slide-3.jpg",
+                "src": "images/action-360/about/slide-3.png",
                 "alt": "Pre-Conference Evening reception",
                 "cta": "Register now",
                 "cta_href": "action-360-register.html",
             },
             {
-                "title": "Action 360 Conference",
-                "meta": "7th March 2027 | Full Day",
-                "desc": "A day of inspiring sessions, fresh perspectives, and meaningful connections with Rotary members, business leaders, and professionals.\n\nRegistration Fee: ₹1",
-                "label": "Conference Day",
-                "src": "images/action-360/about/slide-4.jpg",
-                "alt": "Action 360 Conference full-day session",
+                "title": "Conference Programme Schedule",
+                "meta": "A Day of Inspiration, Ideas & Entertainment",
+                "desc": "Morning Session:\n- Invocation & Dance\n- Spiritual Leader – Faith and Religion in Today’s World\n- Live Music by a Leading Artist\n- Business Tycoon – Inspiration & Ambition\nAfternoon Session:\n- A National Hero – Stories of impact\n- Entertainment & Special Performances\n- Influencer Session – Ideas, Impact & Inspiration\nEvening:\n- Entertainment & Celebration",
+                "label": "Conference Programme",
+                "src": "images/action-360/about/slide-4.png",
+                "alt": "Action 360 Conference programme highlights",
                 "cta": "Register now",
                 "cta_href": "action-360-register.html",
             },
@@ -230,8 +230,8 @@ DEFAULT_CONTENT: Dict[str, Any] = {
         "images": [],
     },
     "footer": {
-        "title": "Action 360 Conference",
-        "copy": "A gathering of Rotary leaders and change-makers at ITC Hotel — hosted with JOD Events.",
+        "title": "Leadership & Service",
+        "copy": "Action 360 Conference\nRotary International District 3234\n6 & 7 March 2027\nITC Hotel",
         "phone": "9150904455",
         "email": "contact@jodevents.com",
     },
@@ -364,17 +364,18 @@ def _strip_goa_locations(content: Dict[str, Any]) -> Dict[str, Any]:
     about = content.get("about")
     if isinstance(about, dict):
         slides = about.get("slides")
-        if isinstance(slides, list):
-            for slide in slides:
-                if not isinstance(slide, dict):
-                    continue
-                desc = str(slide.get("desc") or "")
-                if "4,999" in desc or "4999" in desc:
-                    slide["desc"] = desc.replace("₹4,999", "₹1").replace("4,999", "1").replace("4999", "1")
+        if isinstance(slides, list) and _is_legacy_about(slides):
+            about["slides"] = copy.deepcopy(DEFAULT_CONTENT["about"]["slides"])
     footer = content.get("footer")
     if isinstance(footer, dict):
         copy = str(footer.get("copy") or "")
-        if _mentions_goa(copy) or ("hosted with JOD Events" in copy and "ITC" not in copy):
+        title = str(footer.get("title") or "")
+        if (
+            _mentions_goa(copy)
+            or "hosted with JOD Events" in copy
+            or title.strip() in {"", "Action 360 Conference"}
+        ):
+            footer["title"] = defaults["footer"]["title"]
             footer["copy"] = defaults["footer"]["copy"]
     venue = content.get("venue")
     if isinstance(venue, dict):
@@ -397,10 +398,17 @@ def _is_legacy_about(slides: Any) -> bool:
         return True
     first = slides[0] if isinstance(slides[0], dict) else {}
     meta = str(first.get("meta") or "")
+    desc = str(first.get("desc") or "")
     if "February" in meta:
         return True
+    if meta.strip() in {"6 & 7 March 2027", "6 and 7 March 2027"}:
+        return True
+    if "two-day Rotary" in desc:
+        return True
     titles = [str((row or {}).get("title") or "") for row in slides if isinstance(row, dict)]
-    return "Leadership Learning" in titles or "A Goa Experience" in titles
+    if "Leadership Learning" in titles or "A Goa Experience" in titles:
+        return True
+    return "Conference Programme Schedule" not in titles
 
 
 def _sanitize_content(raw: Any) -> Dict[str, Any]:
@@ -438,6 +446,10 @@ def _sanitize_content(raw: Any) -> Dict[str, Any]:
         base["hero"]["banner_url"] = _clean_url(hero.get("banner_url"))
     if hero.get("bg_color") is not None:
         base["hero"]["bg_color"] = _clean_hex_color(hero.get("bg_color"))
+    if base["hero"].get("banner_mode") in {"default", ""} or not base["hero"].get("banner_url"):
+        base["hero"]["banner_mode"] = "image"
+        base["hero"]["banner_url"] = DEFAULT_CONTENT["hero"]["banner_url"]
+        base["hero"]["bg_color"] = DEFAULT_CONTENT["hero"]["bg_color"]
 
     about = src.get("about") if isinstance(src.get("about"), dict) else {}
     slides_in = about.get("slides") if isinstance(about.get("slides"), list) else None
@@ -451,7 +463,7 @@ def _sanitize_content(raw: Any) -> Dict[str, Any]:
                 {
                     "title": _clean_str(row.get("title"), 120),
                     "meta": _clean_str(row.get("meta"), 160),
-                    "desc": _clean_str(row.get("desc"), 800),
+                    "desc": _clean_str(row.get("desc"), 2000),
                     "label": _clean_str(row.get("label"), 80),
                     "src": _clean_url(row.get("src")) or fallback.get("src", ""),
                     "alt": _clean_str(row.get("alt"), 160) or fallback.get("alt", ""),

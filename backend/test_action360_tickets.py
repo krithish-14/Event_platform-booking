@@ -100,6 +100,19 @@ class Action360TicketFields(unittest.TestCase):
         self.assertEqual(arun["position"], "Guest")
         self.assertFalse(arun.get("gstin"))
 
+    def test_about_redesign_replaces_legacy_slides(self):
+        from APIs.admin_landing import DEFAULT_CONTENT, _is_legacy_about, _sanitize_content
+
+        self.assertTrue(_is_legacy_about([{"title": "Action 360 Conference", "meta": "6 & 7 March 2027"}]))
+        self.assertFalse(_is_legacy_about(DEFAULT_CONTENT["about"]["slides"]))
+        cleaned = _sanitize_content({"about": {"slides": [{"title": "Action 360 Conference", "meta": "6 & 7 March 2027", "desc": "A two-day Rotary District Conference."}]}})
+        titles = [row["title"] for row in cleaned["about"]["slides"]]
+        self.assertEqual(titles[0], "Action 360 Conference")
+        self.assertEqual(titles[3], "Conference Programme Schedule")
+        self.assertIn("4,999", cleaned["about"]["slides"][0]["desc"])
+        self.assertEqual(cleaned["hero"]["banner_mode"], "image")
+        self.assertIn("hero/banner.jpg", cleaned["hero"]["banner_url"])
+
     def test_checkin_sessions_match_action_360_schedule(self):
         from APIs.admin_landing import A360_SESSIONS
 

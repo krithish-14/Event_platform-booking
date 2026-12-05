@@ -33,7 +33,7 @@
 
 	/* -------- Hero cinematic load + parallax -------- */
 	const hero = document.getElementById("home");
-	if (hero) {
+	if (hero && !hero.classList.contains("hero-banner")) {
 		requestAnimationFrame(() => hero.classList.add("is-ready"));
 
 		const parallaxNodes = Array.from(hero.querySelectorAll("[data-parallax]"));

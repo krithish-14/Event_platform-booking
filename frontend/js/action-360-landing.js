@@ -80,6 +80,53 @@
 		return value;
 	}
 
+	function footerDetailsCopy(value) {
+		var fallback = "Action 360 Conference\nRotary International District 3234\n6 & 7 March 2027\nITC Hotel";
+		var text = String(value == null ? "" : value).trim();
+		if (!text || mentionsGoa(text) || /hosted with JOD Events/i.test(text)) return fallback;
+		return text;
+	}
+
+	function programmeHtml(text) {
+		var blocks = [];
+		var current = null;
+		String(text || "").split(/\r?\n/).forEach(function (line) {
+			var trimmed = line.trim();
+			if (!trimmed) return;
+			if (/^A Day of Inspiration/i.test(trimmed)) return;
+			var bullet = trimmed.replace(/^[-•]\s*/, "");
+			var isBullet = /^[-•]\s+/.test(trimmed);
+			if (!isBullet && /session|evening/i.test(trimmed) && trimmed.length < 40) {
+				current = { title: trimmed.replace(/:$/, ""), items: [] };
+				blocks.push(current);
+				return;
+			}
+			if (!current) {
+				current = { title: "", items: [] };
+				blocks.push(current);
+			}
+			current.items.push(bullet);
+		});
+		return blocks.map(function (block) {
+			var heading = block.title ? "<strong>" + escapeHtml(block.title) + "</strong>" : "";
+			var list = block.items.length
+				? "<ul>" + block.items.map(function (item) { return "<li>" + escapeHtml(item) + "</li>"; }).join("") + "</ul>"
+				: "";
+			return '<div class="about-prog-block">' + heading + list + "</div>";
+		}).join("");
+	}
+
+	function renderAboutDesc(el, text) {
+		if (!el) return;
+		var raw = String(text == null ? "" : text);
+		if (/Morning Session/i.test(raw) && /Afternoon Session/i.test(raw)) {
+			el.classList.add("about-programme");
+			revealTarget(el).innerHTML = programmeHtml(raw);
+			return;
+		}
+		revealTarget(el).innerHTML = escapeHtml(raw).replace(/\n/g, "<br>");
+	}
+
 	function setMeta(attr, key, value) {
 		if (!value) return;
 		var el = document.querySelector("meta[" + attr + '="' + key + '"]');
@@ -134,6 +181,10 @@
 		var mode = String(hero.banner_mode || "default").toLowerCase();
 		if (["default", "image", "video", "color"].indexOf(mode) === -1) mode = "default";
 		var src = mediaUrl(hero.banner_url || "");
+		if (section.classList.contains("hero-banner")) {
+			if (mode === "default") mode = "image";
+			if (!src) src = "images/action-360/hero/banner.jpg";
+		}
 		if ((mode === "image" || mode === "video") && !src) {
 			mode = hero.bg_color ? "color" : "default";
 		}
@@ -212,8 +263,7 @@
 			setText(slide.querySelector(".about-meta"), item.meta);
 			var descEl = slide.querySelector(".about-desc");
 			if (descEl && item.desc != null) {
-				var desc = String(item.desc).replace(/₹4,999/g, "₹1").replace(/4,999/g, "1").replace(/4999/g, "1");
-				revealTarget(descEl).innerHTML = escapeHtml(desc).replace(/\n/g, "<br>");
+				renderAboutDesc(descEl, item.desc);
 			}
 			setText(slide.querySelector(".about-visual-label"), item.label || item.title);
 			var art = slide.querySelector(".about-visual-art");
@@ -339,20 +389,21 @@
 		}
 
 		var footer = content.footer || {};
-		setText(document.querySelector(".footer-brand-title"), footer.title);
-		setText(document.querySelector(".footer-brand-copy"), hostedCopy(footer.copy));
-		var phoneLink = document.querySelector('.footer-contact-item[href^="tel:"]');
+		setText(document.querySelector(".footer-headline"), footer.title || "Leadership & Service");
+		var footerCopy = document.querySelector(".footer-brand-copy");
+		if (footerCopy) {
+			footerCopy.innerHTML = escapeHtml(footerDetailsCopy(footer.copy)).replace(/\n/g, "<br>");
+		}
+		var phoneLink = document.querySelector('.footer-menu a[href^="tel:"], .footer-contact-item[href^="tel:"]');
 		if (phoneLink && footer.phone) {
 			var digits = String(footer.phone).replace(/\D/g, "");
 			phoneLink.setAttribute("href", "tel:+91" + digits);
-			var spans = phoneLink.querySelectorAll("span");
-			if (spans[1]) spans[1].textContent = footer.phone;
+			phoneLink.textContent = footer.phone;
 		}
-		var mailLink = document.querySelector('.footer-contact-item[href^="mailto:"]');
+		var mailLink = document.querySelector('.footer-menu a[href^="mailto:"], .footer-contact-item[href^="mailto:"]');
 		if (mailLink && footer.email) {
 			mailLink.setAttribute("href", "mailto:" + footer.email);
-			var mailSpans = mailLink.querySelectorAll("span");
-			if (mailSpans[1]) mailSpans[1].textContent = footer.email;
+			mailLink.textContent = footer.email;
 		}
 
 		return content;

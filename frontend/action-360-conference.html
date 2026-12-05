@@ -12,17 +12,17 @@
 	<meta property="og:title" content="Action 360 Conference | ITC Hotel" />
 	<meta property="og:description" content="Action 360 Conference at ITC Hotel — 6–7 March 2027." />
 	<meta property="og:url" content="https://jodevents.com/action-360-conference" />
-	<meta property="og:image" content="https://jodevents.com/images/action-360/about/slide-1.jpg" />
+	<meta property="og:image" content="https://jodevents.com/images/action-360/hero/banner.jpg" />
 	<meta property="og:image:alt" content="Action 360 Conference at ITC Hotel" />
 	<meta name="twitter:card" content="summary_large_image" />
 	<meta name="twitter:title" content="Action 360 Conference | ITC Hotel" />
 	<meta name="twitter:description" content="Action 360 Conference at ITC Hotel — 6–7 March 2027." />
-	<meta name="twitter:image" content="https://jodevents.com/images/action-360/about/slide-1.jpg" />
+	<meta name="twitter:image" content="https://jodevents.com/images/action-360/hero/banner.jpg" />
 	<link rel="icon" href="/favicon.ico" sizes="any" />
 	<link rel="preconnect" href="https://fonts.googleapis.com" />
 	<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
 	<link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Outfit:wght@400;500;600;700&family=Playfair+Display:ital,wght@0,500;0,600;0,700;1,500;1,600;1,700&display=swap" rel="stylesheet" />
-	<link rel="stylesheet" href="css/action-360-conference.css?v=82" />
+	<link rel="stylesheet" href="css/action-360-conference.css?v=83" />
 </head>
 <body>
 	<header class="site-header" id="siteHeader">
@@ -50,122 +50,11 @@
 	</header>
 
 	<main>
-		<section class="hero" id="home" aria-label="Action 360 Conference homepage hero" data-banner-mode="default">
-			<div class="hero-media" id="heroMedia" hidden>
-				<img class="hero-media-image" id="heroMediaImage" alt="" hidden />
+		<section class="hero hero-banner" id="home" aria-label="Action 360 Conference homepage hero" data-banner-mode="image">
+			<div class="hero-media" id="heroMedia">
+				<img class="hero-media-image" id="heroMediaImage" src="images/action-360/hero/banner.jpg" width="1920" height="800" alt="Action 360° Rotary International District 3234 Conference — new perspectives, new connections, new experiences." />
 				<video class="hero-media-video" id="heroMediaVideo" autoplay muted loop playsinline hidden></video>
 			</div>
-			<div class="hero-atmosphere" aria-hidden="true">
-				<span class="hero-glow hero-glow-a"></span>
-				<span class="hero-glow hero-glow-b"></span>
-				<span class="hero-grain"></span>
-			</div>
-
-			<!-- Asymmetrical architectural stairs — left -->
-			<div class="stair-arch stair-arch-left" data-parallax="0.12" aria-hidden="true">
-				<svg class="stair-arch-svg" viewBox="0 0 480 720" preserveAspectRatio="none">
-					<defs>
-						<linearGradient id="archFillL" x1="0" y1="0" x2="1" y2="1">
-							<stop offset="0" stop-color="#0A1E49"/>
-							<stop offset=".55" stop-color="#142B62"/>
-							<stop offset="1" stop-color="#1a3678"/>
-						</linearGradient>
-						<linearGradient id="archEdgeL" gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="420" y2="680">
-							<stop offset="0" stop-color="#5ec8ff" stop-opacity=".15"/>
-							<stop offset=".35" stop-color="#9b8cff" stop-opacity=".95"/>
-							<stop offset=".55" stop-color="#e8d5a8" stop-opacity="1"/>
-							<stop offset=".75" stop-color="#6eb8ff" stop-opacity=".85"/>
-							<stop offset="1" stop-color="#5ec8ff" stop-opacity=".2"/>
-							<animate attributeName="x1" values="-200;420" dur="4.5s" repeatCount="indefinite"/>
-							<animate attributeName="x2" values="220;840" dur="4.5s" repeatCount="indefinite"/>
-							<animate attributeName="y1" values="0;200" dur="4.5s" repeatCount="indefinite"/>
-							<animate attributeName="y2" values="480;880" dur="4.5s" repeatCount="indefinite"/>
-						</linearGradient>
-						<linearGradient id="treadRunL" gradientUnits="objectBoundingBox" x1="-0.5" y1="0" x2="0.15" y2="0">
-							<stop offset="0" stop-color="#061633" stop-opacity="0"/>
-							<stop offset=".42" stop-color="#5ec8ff" stop-opacity=".45"/>
-							<stop offset=".5" stop-color="#fff8e8" stop-opacity="1"/>
-							<stop offset=".58" stop-color="#b8a6ff" stop-opacity=".55"/>
-							<stop offset="1" stop-color="#061633" stop-opacity="0"/>
-							<animate attributeName="x1" values="-0.7;1.1" dur="3.2s" repeatCount="indefinite"/>
-							<animate attributeName="x2" values="0;1.8" dur="3.2s" repeatCount="indefinite"/>
-						</linearGradient>
-					</defs>
-					<path class="stair-mass" d="M0 40 H72 V150 H168 V270 H272 V410 H384 V560 H460 V720 H0 Z" fill="url(#archFillL)" opacity=".92"/>
-					<path class="stair-edge" d="M0 40 H72 V150 H168 V270 H272 V410 H384 V560 H460 V720" fill="none" stroke="url(#archEdgeL)" stroke-width="1.75" stroke-linejoin="miter" stroke-linecap="square"/>
-					<g class="stair-treads" fill="url(#treadRunL)">
-						<rect x="0" y="40" width="72" height="3"/>
-						<rect x="72" y="150" width="96" height="3"/>
-						<rect x="168" y="270" width="104" height="3"/>
-						<rect x="272" y="410" width="112" height="3"/>
-						<rect x="384" y="560" width="76" height="3"/>
-					</g>
-					<path class="stair-inner" d="M18 58 H58 V158 H154 V278 H258 V418 H370 V568" fill="none" stroke="rgba(94,200,255,.12)" stroke-width="1"/>
-				</svg>
-			</div>
-
-			<!-- Mirrored twin of left stairs — same size and geometry -->
-			<div class="stair-arch stair-arch-right" data-parallax="0.12" aria-hidden="true">
-				<svg class="stair-arch-svg" viewBox="0 0 480 720" preserveAspectRatio="none">
-					<defs>
-						<linearGradient id="archFillR" x1="0" y1="0" x2="1" y2="1">
-							<stop offset="0" stop-color="#0A1E49"/>
-							<stop offset=".55" stop-color="#142B62"/>
-							<stop offset="1" stop-color="#1a3678"/>
-						</linearGradient>
-						<linearGradient id="archEdgeR" gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="420" y2="680">
-							<stop offset="0" stop-color="#5ec8ff" stop-opacity=".15"/>
-							<stop offset=".35" stop-color="#9b8cff" stop-opacity=".95"/>
-							<stop offset=".55" stop-color="#e8d5a8" stop-opacity="1"/>
-							<stop offset=".75" stop-color="#6eb8ff" stop-opacity=".85"/>
-							<stop offset="1" stop-color="#5ec8ff" stop-opacity=".2"/>
-							<animate attributeName="x1" values="-200;420" dur="4.5s" begin="0.35s" repeatCount="indefinite"/>
-							<animate attributeName="x2" values="220;840" dur="4.5s" begin="0.35s" repeatCount="indefinite"/>
-							<animate attributeName="y1" values="0;200" dur="4.5s" begin="0.35s" repeatCount="indefinite"/>
-							<animate attributeName="y2" values="480;880" dur="4.5s" begin="0.35s" repeatCount="indefinite"/>
-						</linearGradient>
-						<linearGradient id="treadRunR" gradientUnits="objectBoundingBox" x1="-0.5" y1="0" x2="0.15" y2="0">
-							<stop offset="0" stop-color="#061633" stop-opacity="0"/>
-							<stop offset=".42" stop-color="#5ec8ff" stop-opacity=".45"/>
-							<stop offset=".5" stop-color="#fff8e8" stop-opacity="1"/>
-							<stop offset=".58" stop-color="#b8a6ff" stop-opacity=".55"/>
-							<stop offset="1" stop-color="#061633" stop-opacity="0"/>
-							<animate attributeName="x1" values="-0.7;1.1" dur="3.2s" begin="0.35s" repeatCount="indefinite"/>
-							<animate attributeName="x2" values="0;1.8" dur="3.2s" begin="0.35s" repeatCount="indefinite"/>
-						</linearGradient>
-					</defs>
-					<path class="stair-mass" d="M0 40 H72 V150 H168 V270 H272 V410 H384 V560 H460 V720 H0 Z" fill="url(#archFillR)" opacity=".92"/>
-					<path class="stair-edge" d="M0 40 H72 V150 H168 V270 H272 V410 H384 V560 H460 V720" fill="none" stroke="url(#archEdgeR)" stroke-width="1.75" stroke-linejoin="miter" stroke-linecap="square"/>
-					<g class="stair-treads" fill="url(#treadRunR)">
-						<rect x="0" y="40" width="72" height="3"/>
-						<rect x="72" y="150" width="96" height="3"/>
-						<rect x="168" y="270" width="104" height="3"/>
-						<rect x="272" y="410" width="112" height="3"/>
-						<rect x="384" y="560" width="76" height="3"/>
-					</g>
-					<path class="stair-inner" d="M18 58 H58 V158 H154 V278 H258 V418 H370 V568" fill="none" stroke="rgba(94,200,255,.12)" stroke-width="1"/>
-				</svg>
-			</div>
-
-			<div class="hero-center" data-parallax="0.04">
-				<p class="hero-eyebrow">Rotary</p>
-				<div class="hero-logo" aria-label="Action 360 logo">
-					<img src="images/action-360/logo-action-360-clear.png" alt="Action 360°" width="720" height="240" />
-				</div>
-				<p class="hero-lead">Celebrate Leadership &amp; Service</p>
-				<div class="hero-actions">
-					<a class="hero-cta" href="action-360-register.html">Register Now <span aria-hidden="true">↗</span></a>
-					<a class="hero-cta-ghost" href="#about">Discover More</a>
-				</div>
-			</div>
-
-			<a class="scroll-cue" href="#about" aria-label="Scroll to about">
-				<span class="scroll-cue-line" aria-hidden="true"></span>
-			</a>
-
-			<svg class="hero-curve" viewBox="0 0 1440 140" preserveAspectRatio="none" aria-hidden="true">
-				<path d="M0 48 C360 128 1080 128 1440 48 V140 H0 Z" fill="#f7f1e4"/>
-			</svg>
 		</section>
 
 		<section class="about" id="about" aria-label="About the Conference" data-active="0">
@@ -177,17 +66,17 @@
 							<span class="about-num" aria-hidden="true">01</span>
 							<div class="about-copy-main">
 								<h2>Action 360 Conference</h2>
-								<p class="about-meta">6 &amp; 7 March 2027</p>
-								<p class="about-desc">A two-day Rotary District Conference featuring inspiring leaders, business insights, skill workshops, panel discussions, and entertainment. A gathering of diverse perspectives and experiences, bringing people together for new connections and fresh ideas.</p>
+								<p class="about-meta">7th March 2027 | Full Day</p>
+								<p class="about-desc">A day of inspiring sessions, fresh perspectives, and meaningful connections with Rotary members, business leaders, and professionals.<br /><br />Registration Fee: ₹4,999</p>
 								<a class="about-cta" href="action-360-register.html">Register now</a>
 							</div>
 						</div>
 						<div class="about-visual">
 							<div class="about-visual-card">
 								<div class="about-visual-art has-photo">
-									<img src="images/action-360/about/slide-1.jpg" alt="Action 360 Conference stage and podium" />
+									<img src="images/action-360/about/slide-1.png" alt="Action 360 Conference main stage and panel" />
 								</div>
-								<p class="about-visual-label">Global Networking</p>
+								<p class="about-visual-label">Action 360 Conference</p>
 							</div>
 						</div>
 					</article>
@@ -205,7 +94,7 @@
 						<div class="about-visual">
 							<div class="about-visual-card">
 								<div class="about-visual-art has-photo">
-									<img src="images/action-360/about/slide-2.jpg" alt="Youth Conference speakers on stage" />
+									<img src="images/action-360/about/slide-2.png" alt="Youth Conference speakers and students" />
 								</div>
 								<p class="about-visual-label">Youth Conference</p>
 							</div>
@@ -225,7 +114,7 @@
 						<div class="about-visual">
 							<div class="about-visual-card">
 								<div class="about-visual-art has-photo">
-									<img src="images/action-360/about/slide-3.jpg" alt="Pre-Conference Evening reception" />
+									<img src="images/action-360/about/slide-3.png" alt="Pre-Conference Evening reception" />
 								</div>
 								<p class="about-visual-label">Pre-Conference Evening</p>
 							</div>
@@ -236,18 +125,42 @@
 						<div class="about-copy">
 							<span class="about-num" aria-hidden="true">04</span>
 							<div class="about-copy-main">
-								<h2>Action 360 Conference</h2>
-								<p class="about-meta">7th March 2027 | Full Day</p>
-								<p class="about-desc">A day of inspiring sessions, fresh perspectives, and meaningful connections with Rotary members, business leaders, and professionals.<br /><br />Registration Fee: ₹1</p>
+								<h2>Conference Programme Schedule</h2>
+								<p class="about-meta">A Day of Inspiration, Ideas &amp; Entertainment</p>
+								<div class="about-desc about-programme">
+									<div class="about-prog-block">
+										<strong>Morning Session</strong>
+										<ul>
+											<li>Invocation &amp; Dance</li>
+											<li>Spiritual Leader – Faith and Religion in Today’s World</li>
+											<li>Live Music by a Leading Artist</li>
+											<li>Business Tycoon – Inspiration &amp; Ambition</li>
+										</ul>
+									</div>
+									<div class="about-prog-block">
+										<strong>Afternoon Session</strong>
+										<ul>
+											<li>A National Hero – Stories of impact</li>
+											<li>Entertainment &amp; Special Performances</li>
+											<li>Influencer Session – Ideas, Impact &amp; Inspiration</li>
+										</ul>
+									</div>
+									<div class="about-prog-block">
+										<strong>Evening</strong>
+										<ul>
+											<li>Entertainment &amp; Celebration</li>
+										</ul>
+									</div>
+								</div>
 								<a class="about-cta" href="action-360-register.html">Register now</a>
 							</div>
 						</div>
 						<div class="about-visual">
 							<div class="about-visual-card">
 								<div class="about-visual-art has-photo">
-									<img src="images/action-360/about/slide-4.jpg" alt="Action 360 Conference full-day session" />
+									<img src="images/action-360/about/slide-4.png" alt="Action 360 Conference programme highlights" />
 								</div>
-								<p class="about-visual-label">Conference Day</p>
+								<p class="about-visual-label">Conference Programme</p>
 							</div>
 						</div>
 					</article>
@@ -364,46 +277,39 @@
 		</section>
 		<footer class="site-footer" id="contact" aria-label="Site footer">
 			<div class="site-footer-inner">
-				<div class="footer-grid">
+				<div class="footer-top">
 					<div class="footer-brand">
-						<p class="footer-brand-title">Action 360 Conference</p>
-						<p class="footer-brand-copy">A gathering of Rotary leaders and change-makers at ITC Hotel — hosted with JOD Events.</p>
+						<h2 class="footer-headline">Leadership &amp; Service</h2>
+						<p class="footer-brand-copy">Action 360 Conference<br />Rotary International District 3234<br />6 &amp; 7 March 2027<br />ITC Hotel</p>
 					</div>
-
-					<div class="footer-links">
-						<p class="footer-heading">Quick Links</p>
-						<nav aria-label="Footer quick links">
-							<a href="#home">Home</a>
-							<a href="#about">About</a>
-							<a href="#venue">Venue</a>
-							<a href="action-360-register.html">Registration</a>
-							<a href="#schedule">Schedule</a>
-							<a href="#gallery">Gallery</a>
-						</nav>
-					</div>
-
-					<div class="footer-contact">
-						<p class="footer-heading">Contact</p>
-						<a class="footer-contact-item" href="tel:+919150904455">
-							<span class="footer-contact-label">Phone</span>
-							<span>9150904455</span>
-						</a>
-						<a class="footer-contact-item" href="mailto:contact@jodevents.com">
-							<span class="footer-contact-label">Email</span>
-							<span>contact@jodevents.com</span>
-						</a>
-					</div>
+					<nav class="footer-menu" aria-label="Footer quick links">
+						<a href="#home">Home</a>
+						<a href="#about">About</a>
+						<a href="#venue">Venue</a>
+						<a href="#schedule">Schedule</a>
+						<a href="action-360-register.html">Registration Details</a>
+						<a href="#gallery">Gallery</a>
+						<a href="tel:+919150904455">9150904455</a>
+						<a href="mailto:contact@jodevents.com">contact@jodevents.com</a>
+					</nav>
 				</div>
-
-				<div class="footer-bottom">
-					<img class="footer-logo" src="images/jod-logo-dark.webp" alt="JOD Events" width="140" height="48" />
-					<p class="footer-copy">© <span id="footerYear">2026</span> JOD Events. All rights reserved.</p>
+				<div class="footer-legal">
+					<div class="footer-policies">
+						<a href="terms-and-conditions.html">Terms of Service</a>
+						<a href="privacy-policy.html">Privacy Policy</a>
+						<a href="terms-and-conditions.html">Cancellation Policy</a>
+					</div>
+					<p class="footer-copyright">Copyright © JOD Events <span id="footerYear">2026</span></p>
 				</div>
 			</div>
+			<p class="footer-giant" aria-hidden="true"><span>ACTION</span> <span class="footer-giant-muted">360</span></p>
+			<a class="footer-top-btn" href="#home" aria-label="Back to top">
+				<span aria-hidden="true">↑</span>
+			</a>
 		</footer>
 	</main>
 
-	<script src="js/action-360-landing.js?v=15"></script>
-	<script src="js/action-360-conference.js?v=33"></script>
+	<script src="js/action-360-landing.js?v=16"></script>
+	<script src="js/action-360-conference.js?v=34"></script>
 </body>
 </html>
