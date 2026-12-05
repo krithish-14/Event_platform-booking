@@ -1493,6 +1493,14 @@ button, a { -webkit-tap-highlight-color: transparent; }
 	font-size: 15px;
 	font-weight: 700;
 }
+.register-gst-note,
+.summary-gst-note {
+	margin: 8px 0 0;
+	color: #6b7590;
+	font-size: 12px;
+	font-weight: 600;
+	letter-spacing: .02em;
+}
 .register-actions {
 	display: flex;
 	flex-wrap: wrap;

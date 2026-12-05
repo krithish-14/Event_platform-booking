@@ -544,10 +544,10 @@
 		root.innerHTML =
 			headHtml(
 				"Registration details",
-				"These clubs, member lists, positions, and prices drive action-360-register.html. Platform fee and GST stay as they are."
+				"These clubs, member lists, positions, and prices drive action-360-register.html. Ticket prices are GST included."
 			) +
 			barHtml() +
-			'<div class="a360-card"><h3>Prices (INR, before platform fee)</h3><div class="a360-grid">' +
+			'<div class="a360-card"><h3>Prices (INR, GST included)</h3><div class="a360-grid">' +
 			numberField("Conference ticket", "registration.conference_price") +
 			numberField("Youth conference add-on", "registration.youth_price") +
 			numberField("Pre-conference add-on", "registration.pre_price") +

@@ -251,10 +251,12 @@
 		var note = reg.price_note || "";
 		if (!/1,?999/.test(note) || !/1,?499/.test(note)) {
 			note =
-				"Conference " + moneyInr(reg.conference_price || 4999) +
+				"GST included. Conference " + moneyInr(reg.conference_price || 4999) +
 				". Youth conference " + moneyInr(reg.youth_price || 1999) +
 				". Pre-conference " + moneyInr(reg.pre_price || 1499) +
 				". Youth and Pre-conference can be added for each attendee during registration.";
+		} else if (!/gst included/i.test(note)) {
+			note = "GST included. " + note;
 		}
 		setText(document.querySelector(".ticket-breakdown-note"), note);
 

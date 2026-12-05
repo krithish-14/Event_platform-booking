@@ -159,7 +159,7 @@ DEFAULT_CONTENT: Dict[str, Any] = {
             "Conference — 7 December morning",
         ],
         "category": "Delegate",
-        "price_note": "Conference ₹4,999/-. Youth conference ₹1,999/-. Pre-conference ₹1,499/-. Youth and Pre-conference can be added for each attendee during registration.",
+        "price_note": "GST included. Conference ₹4,999/-. Youth conference ₹1,999/-. Pre-conference ₹1,499/-. Youth and Pre-conference can be added for each attendee during registration.",
         "conference_price": 4999,
         "youth_price": 1999,
         "pre_price": 1499,

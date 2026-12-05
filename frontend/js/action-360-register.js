@@ -51,23 +51,21 @@
 	}
 
 	function feeBreakdown(ticketSubtotal) {
-		const platform = Math.round(ticketSubtotal * 0.05);
-		const gst = Math.round(platform * 0.18);
-		const total = ticketSubtotal + platform + gst;
+		const tickets = Math.round(Number(ticketSubtotal) || 0);
 		return {
-			tickets: ticketSubtotal,
-			platform,
-			gst,
-			beforeGst: ticketSubtotal + platform,
-			total
+			tickets,
+			platform: 0,
+			gst: 0,
+			beforeGst: tickets,
+			total: tickets
 		};
 	}
 
 	function itemPayable(base) {
-		const fees = feeBreakdown(base);
+		const tickets = Math.round(Number(base) || 0);
 		return {
-			base: fees.tickets,
-			total: fees.total
+			base: tickets,
+			total: tickets
 		};
 	}
 
@@ -176,12 +174,8 @@
 	function paintStep2() {
 		const fees = feeBreakdown(conferenceUnitPrice());
 		const priceLabel = document.getElementById("conferencePriceLabel");
-		const before = document.getElementById("sumBeforeGst2");
-		const gst = document.getElementById("sumGst2");
 		const tot = document.getElementById("sumTotal2");
 		if (priceLabel) priceLabel.textContent = money(fees.total);
-		if (before) before.textContent = money(fees.beforeGst);
-		if (gst) gst.textContent = money(fees.gst);
 		if (tot) tot.textContent = money(fees.total);
 		return fees;
 	}
@@ -221,8 +215,6 @@
 			const el = document.getElementById(id);
 			if (el) el.textContent = value;
 		};
-		setText("sumBeforeGst", money2(totals.beforeGst));
-		setText("sumGst3", "+ " + money2(totals.gst));
 		setText("sumTotalLine", money2(totals.total));
 		setText("sumTotal3", money2(totals.total));
 		if (submitBtn) submitBtn.disabled = !validateStep3();
@@ -334,8 +326,6 @@
 			const el = document.getElementById(id);
 			if (el) el.textContent = value;
 		};
-		setText("billBeforeGst", money2(pendingBill.beforeGst));
-		setText("billGst", "+ " + money2(pendingBill.gst));
 		setText("billTotalLine", money2(pendingBill.amount));
 		setText("billToPay", money2(pendingBill.amount));
 		if (billError) {
