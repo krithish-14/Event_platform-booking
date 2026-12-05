@@ -1522,7 +1522,20 @@ button, a { -webkit-tap-highlight-color: transparent; }
 
 .register-page {
 	min-height: 100vh;
-	background: #0d1438;
+	overflow-x: hidden;
+	background: #061633;
+}
+.register-page .register-flow {
+	overflow: visible;
+}
+.register-page .register-flow-bg {
+	position: fixed;
+	inset: 0;
+	z-index: 0;
+	pointer-events: none;
+	background:
+		linear-gradient(165deg, rgba(6, 22, 51, .78) 0%, rgba(10, 30, 73, .74) 45%, rgba(6, 22, 51, .88) 100%),
+		url("../images/action-360/about/slide-1.jpg") center 30% / cover no-repeat;
 }
 .register-home-link {
 	position: fixed;
@@ -1538,6 +1551,8 @@ button, a { -webkit-tap-highlight-color: transparent; }
 	box-shadow: 0 8px 20px rgba(0,0,0,.15);
 }
 .register-flow-page {
+	position: relative;
+	z-index: 1;
 	min-height: 100vh;
 	padding-top: 72px;
 	padding-bottom: 72px;
@@ -1547,6 +1562,65 @@ button, a { -webkit-tap-highlight-color: transparent; }
 	color: #15245c;
 	font-size: clamp(22px, 2.4vw, 28px);
 	font-weight: 700;
+}
+@media (max-width: 720px) {
+	.register-page .register-steps {
+		display: grid;
+		grid-template-columns: 1fr 1fr;
+		gap: 8px 12px;
+		font-size: 12px;
+	}
+	.register-page .register-flow-inner {
+		width: calc(100% - 24px);
+	}
+}
+@media (max-width: 640px) {
+	.register-page .register-home-link {
+		top: 10px;
+		left: 10px;
+		padding: 7px 12px;
+		font-size: 11px;
+	}
+	.register-page .register-flow-page {
+		padding-top: 60px;
+		padding-bottom: 36px;
+	}
+	.register-page .register-flow-inner {
+		width: calc(100% - 16px);
+	}
+	.register-page .register-panel {
+		padding: 18px 14px 16px;
+		border-radius: 16px;
+	}
+	.register-page .register-field > select,
+	.register-page .register-field > input {
+		height: 46px;
+		font-size: 16px;
+	}
+	.register-page .register-choice-stack {
+		grid-column: 1 / -1;
+	}
+	.register-page .register-actions {
+		flex-direction: column-reverse;
+		align-items: stretch;
+	}
+	.register-page .register-back-btn,
+	.register-page .register-buy-btn,
+	.register-page .register-next-btn {
+		width: 100%;
+	}
+	.register-page .extra-tickets-head {
+		flex-wrap: wrap;
+	}
+	.register-page .attendee-block {
+		padding: 12px;
+	}
+	.register-page .interest-card-title {
+		font-size: 13px;
+	}
+	.register-page .register-ticket-pick-single {
+		grid-template-columns: 1fr;
+	}
 }
 .register-choice {
 	display: flex;

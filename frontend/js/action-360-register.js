@@ -228,10 +228,6 @@
 	}
 
 	function extraPersonName(block) {
-		const club = ((block.querySelector('[data-field="club"]') || {}).value || "").trim();
-		if (club === "Others") {
-			return ((block.querySelector('[data-field="nameText"]') || {}).value || "").trim();
-		}
 		return ((block.querySelector('[data-field="name"]') || {}).value || "").trim();
 	}
 
@@ -598,23 +594,10 @@
 		const clubSel = block.querySelector('[data-field="club"]');
 		const others = clubSel && clubSel.value === "Others";
 		const otherWrap = block.querySelector("[data-club-other-wrap]");
-		const nameSelectWrapEl = block.querySelector("[data-name-select-wrap]");
-		const nameTextWrapEl = block.querySelector("[data-name-text-wrap]");
-		const nameSel = block.querySelector('select[data-field="name"]');
 		if (otherWrap) otherWrap.classList.toggle("is-hidden", !others);
-		if (nameSelectWrapEl) nameSelectWrapEl.classList.toggle("is-hidden", !!others);
-		if (nameTextWrapEl) nameTextWrapEl.classList.toggle("is-hidden", !others);
-		if (others) {
-			if (nameSel) {
-				nameSel.value = "";
-				nameSel.disabled = true;
-			}
-		} else {
+		if (!others) {
 			const otherIn = block.querySelector('[data-field="clubOther"]');
-			const nameText = block.querySelector('[data-field="nameText"]');
 			if (otherIn) otherIn.value = "";
-			if (nameText) nameText.value = "";
-			populateNames(clubSel && clubSel.value, nameSel);
 		}
 	}
 
@@ -745,19 +728,13 @@
 					<span>Club name <em>*</em></span>
 					<select data-field="club">${clubOptionsHtml()}</select>
 				</label>
-				<label class="register-field is-hidden" data-club-other-wrap>
+				<label class="register-field">
+					<span>Name <em>*</em></span>
+					<input type="text" data-field="name" placeholder="Full name" autocomplete="name" maxlength="80" />
+				</label>
+				<label class="register-field is-hidden register-field-span" data-club-other-wrap>
 					<span>Enter club name <em>*</em></span>
-					<input type="text" data-field="clubOther" placeholder="Type club name" />
-				</label>
-				<label class="register-field" data-name-select-wrap>
-					<span>Name <em>*</em></span>
-					<select data-field="name" disabled>
-						<option value="" selected disabled>Select club first</option>
-					</select>
-				</label>
-				<label class="register-field is-hidden" data-name-text-wrap>
-					<span>Name <em>*</em></span>
-					<input type="text" data-field="nameText" placeholder="Full name" autocomplete="name" />
+					<input type="text" data-field="clubOther" placeholder="Type club name" maxlength="80" />
 				</label>
 				<label class="register-field">
 					<span>Position <em>*</em></span>
