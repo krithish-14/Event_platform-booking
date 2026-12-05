@@ -393,6 +393,7 @@ def _migrate_tables(engine=None):
                 ("attendee_count", "INTEGER"),
                 ("total_amount_paise", "INTEGER"),
                 ("currency", "VARCHAR(8)"),
+                ("answers_json", "JSONB" if is_pg else "TEXT"),
             ]
             with engine.connect() as conn:
                 for col_name, col_type in proof_migrations:

@@ -780,7 +780,23 @@ def _form_schema_questions_for_event(db, event_id) -> list:
                     if isinstance(schema, list):
                         questions.extend([q for q in schema if isinstance(q, dict)])
     except Exception:
-        return questions
+        pass
+    try:
+        from Models.event import Event
+        from Utils.action360_registration import TICKET_QUESTIONS, is_action360_title
+
+        ev = db.query(Event).filter(Event.id == event_key).first()
+        if ev is None:
+            ev = db.query(Event).filter(cast(Event.id, String) == event_key).first()
+        if ev is not None and is_action360_title(getattr(ev, "title", "")):
+            seen = {str(q.get("id") or "") for q in questions if isinstance(q, dict)}
+            for item in TICKET_QUESTIONS:
+                qid = str(item.get("id") or "")
+                if qid and qid not in seen:
+                    questions.append(dict(item))
+                    seen.add(qid)
+    except Exception:
+        pass
     return questions
 
 
@@ -788,11 +804,56 @@ def _normalize_answer_key(value: str) -> str:
     return re.sub(r"[^a-z0-9]+", "", str(value or "").strip().lower())
 
 
+def _answers_from_linked_payment(db, booking) -> dict:
+    """Action 360 (and similar) checkout answers stored on the payment proof."""
+    if db is None or booking is None:
+        return {}
+    try:
+        from sqlalchemy import String, cast
+        from Models.payment_proof import PaymentProof
+        from Utils.form_submission_query import parse_answers_json
+    except Exception:
+        return {}
+    bid = str(getattr(booking, "booking_id", "") or "").strip()
+    if not bid:
+        return {}
+    row = None
+    try:
+        row = (
+            db.query(PaymentProof)
+            .filter(cast(PaymentProof.booking_id, String) == bid)
+            .order_by(PaymentProof.id.desc())
+            .first()
+        )
+    except Exception:
+        try:
+            db.rollback()
+        except Exception:
+            pass
+        row = None
+    if row is None:
+        return {}
+    raw = getattr(row, "answers_json", None)
+    try:
+        answers = parse_answers_json(raw) if raw else {}
+    except Exception:
+        answers = raw if isinstance(raw, dict) else {}
+    if not isinstance(answers, dict):
+        return {}
+    out = {}
+    for key, value in answers.items():
+        text = _coerce_answer_value(value)
+        if text:
+            out[str(key)] = text
+    return out
+
+
 def _merged_answers_for_ticket_index(db, booking, ticket_index: int = 0) -> dict:
     """Shared once-form answers + that seat's repeat-section answers."""
+    payment_answers = _answers_from_linked_payment(db, booking)
     buyer_row = _form_submission_row_for_booking(db, booking)
     if buyer_row is None:
-        return {}
+        return payment_answers
     try:
         from Utils.form_submission_query import parse_answers_json, fetch_form_submissions
         buyer_answers = parse_answers_json(getattr(buyer_row, "answers_json", None))
@@ -836,6 +897,10 @@ def _merged_answers_for_ticket_index(db, booking, ticket_index: int = 0) -> dict
             if str(k).startswith("_"):
                 continue
             merged[k] = v
+    if payment_answers:
+        for key, value in payment_answers.items():
+            if key not in merged and value:
+                merged[key] = value
     return merged
 
 

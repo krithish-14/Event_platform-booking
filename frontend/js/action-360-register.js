@@ -339,11 +339,17 @@
 			email: pendingBill.email || "",
 			phone: pendingBill.phone || "",
 			quantity: pendingBill.qty || 1,
+			club: pendingBill.club || "",
+			position: pendingBill.position || "",
+			food: pendingBill.food || "",
 			youth: Boolean(pendingBill.youth),
 			pre: Boolean(pendingBill.pre),
 			extras: (pendingBill.extras || []).map(function (row) {
 				return {
 					name: (row && row.name) || "",
+					club: (row && row.club) || "",
+					position: (row && row.position) || "",
+					food: (row && row.food) || "",
 					youth: Boolean(row && row.youth),
 					pre: Boolean(row && row.pre)
 				};

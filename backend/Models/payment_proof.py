@@ -5,7 +5,7 @@ Attendee UPI payment proof submitted after the ticket bill Payment button.
 from datetime import datetime
 from sqlalchemy import Column, Integer, String, DateTime, Float, Sequence, ForeignKey
 
-from Models.base import Base, GUID
+from Models.base import Base, GUID, JSONType
 
 
 class PaymentProof(Base):
@@ -31,6 +31,7 @@ class PaymentProof(Base):
     screenshot_file_id = Column(GUID, ForeignKey("stored_files.id"), nullable=True)
     status = Column(String(50), default="payment_submitted", index=True)
     booking_id = Column(GUID, ForeignKey("bookings.booking_id"), nullable=True, index=True)
+    answers_json = Column(JSONType, nullable=True)
     created_at = Column(DateTime, default=datetime.utcnow, nullable=True)
 
     def __repr__(self):

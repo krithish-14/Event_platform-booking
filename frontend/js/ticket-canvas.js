@@ -1443,7 +1443,7 @@
 			'          <label class="ticket-toggle"><input type="checkbox" id="ticketShowQr" /> QR code</label>',
 			'        </div>',
 			'        <div class="ticket-palette-title ticket-show-title" style="margin-top:0.85rem;">From registration form</div>',
-			'        <p class="ticket-float-hint" style="margin:0 0 0.45rem;">Toggle attendee fields from your Registration Form.</p>',
+			'        <p class="ticket-float-hint" id="ticketFormFieldsHint" style="margin:0 0 0.45rem;">Toggle attendee fields from your Registration Form.</p>',
 			'        <div class="ticket-toggle-grid" id="ticketFormFieldToggles"></div>',
 			'        <p class="ticket-premium-hint" id="ticketFormFieldsEmpty" hidden>Add questions in Registration Form to show attendee details here.</p>',
 			'        <p class="ticket-premium-hint" id="ticketPremiumHint">The JOD Events logo stays on every ticket. Its color follows the background.</p>',

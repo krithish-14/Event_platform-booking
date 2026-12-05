@@ -436,6 +436,7 @@ async function initOrganizerDashboard() {
 	let ticketSeedBlankDraft = false;
 	let ticketDraftSaveTimer = null;
 	let ticketCanvasCtrl = null;
+	let ticketA360ClubSeeded = {};
 	let currentLifecycle = "draft";
 	let canPublishNew = true;
 	let canCreateNew = true;
@@ -5724,6 +5725,7 @@ async function initOrganizerDashboard() {
 		ticketLayoutState = null;
 		ticketPublishedLayoutState = null;
 		ticketLayoutEventId = null;
+		ticketA360ClubSeeded = {};
 		ticketDraftDirty = false;
 		if (ticketDraftSaveTimer) {
 			clearTimeout(ticketDraftSaveTimer);
@@ -5789,6 +5791,32 @@ async function initOrganizerDashboard() {
 		return ticketLayoutState || { template_id: "classic", show_jod_logo: true };
 	}
 
+	function action360TicketQuestions() {
+		return [
+			{ id: "a360_club", title: "Club", type: "text" },
+			{ id: "a360_position", title: "Position", type: "text" },
+			{ id: "a360_food", title: "Food preference", type: "text" }
+		];
+	}
+
+	function isAction360TicketContext() {
+		if (isAdminEmbed && isAdminUser) return true;
+		const title = ((eventTitleInput && eventTitleInput.value) || "").trim();
+		return /action\s*360/i.test(title);
+	}
+
+	function action360SampleAnswers() {
+		return {
+			a360_club: "Rotary Club of Panaji",
+			Club: "Rotary Club of Panaji",
+			club: "Rotary Club of Panaji",
+			a360_position: "Rotarian",
+			Position: "Rotarian",
+			a360_food: "Veg",
+			"Food preference": "Veg"
+		};
+	}
+
 	function collectHostFormQuestions() {
 		let questions = [];
 		try {
@@ -5835,7 +5863,51 @@ async function initOrganizerDashboard() {
 				found.name = true;
 			}
 		});
+		if (isAction360TicketContext()) {
+			found.name = true;
+			found.email = true;
+			found.phone = true;
+			const seen = {};
+			(found.questions || []).forEach(function (q) {
+				seen[String((q && q.id) || "")] = true;
+			});
+			action360TicketQuestions().forEach(function (q) {
+				if (!seen[q.id]) found.questions.push(q);
+			});
+		}
 		return found;
+	}
+
+	function seedAction360ClubOnCanvas() {
+		if (!ticketCanvasCtrl || !isAction360TicketContext()) return;
+		const eventKey = String(activeEventId || ticketLayoutEventId || "a360");
+		if (ticketA360ClubSeeded[eventKey]) return;
+		ticketA360ClubSeeded[eventKey] = true;
+		const meta = {
+			kind: "custom",
+			formQuestionId: "a360_club",
+			key: "a360_club",
+			label: "Club"
+		};
+		if (typeof ticketCanvasCtrl.hasFormQuestionElement === "function" && ticketCanvasCtrl.hasFormQuestionElement(meta)) {
+			return;
+		}
+		if (typeof ticketCanvasCtrl.toggleFormQuestionElement !== "function") return;
+		ticketCanvasCtrl.toggleFormQuestionElement(meta, true);
+		const els = (ticketCanvasCtrl.layout && ticketCanvasCtrl.layout.canvas_elements) || [];
+		const nameEl = els.find(function (el) { return el && el.type === "name"; });
+		const clubEl = els.find(function (el) { return el && String(el.form_question_id || "") === "a360_club"; });
+		if (nameEl && clubEl) {
+			clubEl.x = nameEl.x;
+			clubEl.y = Math.min(92, Number(nameEl.y || 0) + Number(nameEl.h || 5) + 1.6);
+			clubEl.w = nameEl.w;
+			clubEl.h = Math.max(4, Number(nameEl.h || 5));
+			clubEl.align = nameEl.align || "left";
+			clubEl.showLabel = true;
+		}
+		if (typeof ticketCanvasCtrl.renderPreview === "function") ticketCanvasCtrl.renderPreview();
+		if (typeof ticketCanvasCtrl.syncFormFieldToggles === "function") ticketCanvasCtrl.syncFormFieldToggles();
+		if (typeof ticketCanvasCtrl.emitChange === "function") ticketCanvasCtrl.emitChange();
 	}
 
 	function formatTicketCanvasWhen(datetimeLocal) {
@@ -5891,6 +5963,7 @@ async function initOrganizerDashboard() {
 				templates: ticketTemplatesCatalog,
 				layout: ticketLayoutState,
 				formFields: formFields,
+				formAnswers: isAction360TicketContext() ? action360SampleAnswers() : {},
 				sample: samplePayload,
 				onUploadImage: function (file, meta) {
 					meta = meta || {};
@@ -5922,6 +5995,14 @@ async function initOrganizerDashboard() {
 			if (ticketLayoutState) ticketCanvasCtrl.setLayout(ticketLayoutState);
 			ticketCanvasCtrl.setSample(samplePayload);
 		}
+		if (isAction360TicketContext() && ticketCanvasCtrl && typeof ticketCanvasCtrl.setFormAnswers === "function") {
+			ticketCanvasCtrl.setFormAnswers(action360SampleAnswers());
+		}
+		const formHint = host.querySelector("#ticketFormFieldsHint");
+		if (formHint && isAction360TicketContext()) {
+			formHint.textContent = "Action 360 registration fields. Club is placed on the ticket by default.";
+		}
+		seedAction360ClubOnCanvas();
 		const resetBtn = document.getElementById("ticketStudioResetBtn");
 		if (resetBtn && !resetBtn._wired) {
 			resetBtn._wired = true;
