@@ -1740,7 +1740,7 @@ def build_mticket_pdf_bytes(
             f"{language or 'English'}, {event_format or 'Live Event'}",
             "English, Live Event",
         )
-        type_label = _ascii_text(ticket_type_override or ticket_type, "Standard Access") if show_ticket_type else ""
+        type_label = _ascii_text(ticket_type or ticket_type_override, "Standard Access") if show_ticket_type else ""
         seat_label = _ascii_text(seat_number, "General Admission") if show_seat else ""
         qty = max(1, int(quantity or 1))
         total = float(total_price or 0)
@@ -1794,7 +1794,7 @@ def build_mticket_pdf_bytes(
         qr_block_h = (qr_size + 44.0) if show_qr else 0.0
         totals_h = 0.0
         if show_price:
-            totals_h = 86.0 if payment_mode else 70.0
+        totals_h = 86.0 if payment_mode else 70.0
         brand_h = 42.0 if show_jod_logo else (22.0 if custom_footer else 8.0)
         pad_x, pad_y = 22.0, 20.0
         card_w = 451.0
@@ -1880,11 +1880,11 @@ def build_mticket_pdf_bytes(
             f"1 0 0 1 {text_x:.1f} {cursor:.1f} Tm ({_pdf_escape(format_label[:42])}) Tj",
         ])
         if date_label:
-            cursor -= 14
-            ops.extend([
+        cursor -= 14
+        ops.extend([
                 f"/F1 10 Tf {_rgb(text_rgb)} rg",
-                f"1 0 0 1 {text_x:.1f} {cursor:.1f} Tm ({_pdf_escape(date_label[:44])}) Tj",
-            ])
+            f"1 0 0 1 {text_x:.1f} {cursor:.1f} Tm ({_pdf_escape(date_label[:44])}) Tj",
+        ])
         if venue_lines:
             ops.append(f"/F2 8 Tf {_rgb(muted_rgb)} rg")
             for line in venue_lines:
@@ -1965,28 +1965,28 @@ def build_mticket_pdf_bytes(
 
         divider_y = policy_y
         if show_price:
-            ops.extend([
-                "[5 4] 0 d 0.80 0.83 0.86 RG 1 w",
-                f"{inner_x:.1f} {divider_y:.1f} m {inner_right:.1f} {divider_y:.1f} l S",
-                "[] 0 d",
-            ])
-            ops.extend([
-                "BT",
+        ops.extend([
+            "[5 4] 0 d 0.80 0.83 0.86 RG 1 w",
+            f"{inner_x:.1f} {divider_y:.1f} m {inner_right:.1f} {divider_y:.1f} l S",
+            "[] 0 d",
+        ])
+        ops.extend([
+            "BT",
                 f"/F1 11 Tf {_rgb(text_rgb)} rg",
                 f"1 0 0 1 {inner_x:.1f} {divider_y - 22:.1f} Tm ({_pdf_escape('Price')}) Tj",
-                _tj_right(inner_right, divider_y - 22, _money(total), 6.4),
+            _tj_right(inner_right, divider_y - 22, _money(total), 6.4),
                 f"/F2 9 Tf {_rgb(muted_rgb)} rg",
-                f"1 0 0 1 {inner_x:.1f} {divider_y - 40:.1f} Tm ({_pdf_escape(f'Ticket price (x{qty})')}) Tj",
-                _tj_right(inner_right, divider_y - 40, _money(subtotal), 5.2),
-                f"1 0 0 1 {inner_x:.1f} {divider_y - 54:.1f} Tm ({_pdf_escape('Convenience fee & GST (18%)')}) Tj",
-                _tj_right(inner_right, divider_y - 54, _money(gst), 5.2),
+            f"1 0 0 1 {inner_x:.1f} {divider_y - 40:.1f} Tm ({_pdf_escape(f'Ticket price (x{qty})')}) Tj",
+            _tj_right(inner_right, divider_y - 40, _money(subtotal), 5.2),
+            f"1 0 0 1 {inner_x:.1f} {divider_y - 54:.1f} Tm ({_pdf_escape('Convenience fee & GST (18%)')}) Tj",
+            _tj_right(inner_right, divider_y - 54, _money(gst), 5.2),
+        ])
+        if payment_mode:
+            ops.extend([
+                f"1 0 0 1 {inner_x:.1f} {divider_y - 70:.1f} Tm ({_pdf_escape('Payment Mode')}) Tj",
+                _tj_right(inner_right, divider_y - 70, _ascii_text(payment_mode)[:28], 5.2),
             ])
-            if payment_mode:
-                ops.extend([
-                    f"1 0 0 1 {inner_x:.1f} {divider_y - 70:.1f} Tm ({_pdf_escape('Payment Mode')}) Tj",
-                    _tj_right(inner_right, divider_y - 70, _ascii_text(payment_mode)[:28], 5.2),
-                ])
-            ops.append("ET")
+        ops.append("ET")
             brand_top = divider_y - (88.0 if payment_mode else 72.0)
         else:
             brand_top = divider_y

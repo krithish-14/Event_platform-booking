@@ -66,6 +66,45 @@
 		});
 	}
 
+	function applyHeroBanner(hero) {
+		var section = document.getElementById("home");
+		if (!section || !hero) return;
+		var mode = String(hero.banner_mode || "default").toLowerCase();
+		if (["default", "image", "video", "color"].indexOf(mode) === -1) mode = "default";
+		var src = mediaUrl(hero.banner_url || "");
+		if ((mode === "image" || mode === "video") && !src) {
+			mode = hero.bg_color ? "color" : "default";
+		}
+		section.setAttribute("data-banner-mode", mode);
+		if (hero.bg_color) {
+			section.style.setProperty("--hero-bg-color", hero.bg_color);
+		}
+		var media = document.getElementById("heroMedia");
+		var image = document.getElementById("heroMediaImage");
+		var video = document.getElementById("heroMediaVideo");
+		if (media) media.hidden = mode !== "image" && mode !== "video";
+		if (image) {
+			if (mode === "image" && src) {
+				image.src = src;
+				image.hidden = false;
+			} else {
+				image.removeAttribute("src");
+				image.hidden = true;
+			}
+		}
+		if (video) {
+			if (mode === "video" && src) {
+				if (video.getAttribute("src") !== src) video.src = src;
+				video.hidden = false;
+				try { video.play(); } catch (_) {}
+			} else {
+				video.removeAttribute("src");
+				video.hidden = true;
+				try { video.pause(); } catch (_) {}
+			}
+		}
+	}
+
 	function applyConference(payload) {
 		var content = payload && payload.content;
 		if (!content) return content;
@@ -95,6 +134,7 @@
 		if (heroCta && hero.cta_label) {
 			heroCta.innerHTML = escapeHtml(hero.cta_label) + ' <span aria-hidden="true">↗</span>';
 		}
+		applyHeroBanner(hero);
 
 		var aboutSlides = (content.about && content.about.slides) || [];
 		if (aboutSlides[0] && /February/i.test(String(aboutSlides[0].meta || ""))) {
@@ -150,9 +190,26 @@
 			}).join("");
 		}
 		setText(document.querySelector(".ticket-card-category"), reg.category);
+		function setPriceRow(key, value) {
+			var el = document.querySelector('[data-price-row="' + key + '"] strong');
+			if (el && value != null) el.textContent = moneyInr(value);
+		}
+		setPriceRow("conference", reg.conference_price);
+		setPriceRow("youth", reg.youth_price);
+		setPriceRow("pre", reg.pre_price);
 		var priceEl = document.querySelector(".ticket-price-total strong");
-		if (priceEl && reg.conference_price != null) priceEl.textContent = moneyInr(reg.conference_price);
-		setText(document.querySelector(".ticket-breakdown-note"), reg.price_note);
+		if (priceEl && !document.querySelector("[data-price-row]") && reg.conference_price != null) {
+			priceEl.textContent = moneyInr(reg.conference_price);
+		}
+		var note = reg.price_note || "";
+		if (!/1,?999/.test(note) || !/1,?499/.test(note)) {
+			note =
+				"Conference " + moneyInr(reg.conference_price || 4999) +
+				". Youth conference " + moneyInr(reg.youth_price || 1999) +
+				". Pre-conference " + moneyInr(reg.pre_price || 1499) +
+				". Youth and Pre-conference can be added for each attendee during registration.";
+		}
+		setText(document.querySelector(".ticket-breakdown-note"), note);
 
 		var scheduleInner = document.querySelector("#schedule .section-stub-inner");
 		if (scheduleInner && content.schedule) {
@@ -217,21 +274,18 @@
 		setText(document.querySelector(".reg-ticket-date"), reg.ticket_date);
 		setText(document.querySelector(".reg-ticket-title"), reg.ticket_title);
 
-		var youth = document.querySelector('[data-addon="youth"]');
-		if (youth && reg.youth_price != null) {
-			youth.dataset.price = String(reg.youth_price);
-			setText(youth.querySelector(".interest-card-title"), (reg.youth_label || "Youth conference") + " ");
+		document.querySelectorAll('[data-addon="youth"]').forEach(function (youth) {
+			if (reg.youth_price != null) youth.dataset.price = String(reg.youth_price);
 			var youthTitle = youth.querySelector(".interest-card-title");
 			if (youthTitle) youthTitle.innerHTML = escapeHtml(reg.youth_label || "Youth conference") + " <em>*</em>";
-			setText(youth.querySelector(".interest-card-price"), moneyInr2(reg.youth_price));
-		}
-		var pre = document.querySelector('[data-addon="pre"]');
-		if (pre && reg.pre_price != null) {
-			pre.dataset.price = String(reg.pre_price);
+			setText(youth.querySelector(".interest-card-price"), moneyInr2(reg.youth_price != null ? reg.youth_price : 1999));
+		});
+		document.querySelectorAll('[data-addon="pre"]').forEach(function (pre) {
+			if (reg.pre_price != null) pre.dataset.price = String(reg.pre_price);
 			var preTitle = pre.querySelector(".interest-card-title");
 			if (preTitle) preTitle.innerHTML = escapeHtml(reg.pre_label || "Pre conference") + " <em>*</em>";
-			setText(pre.querySelector(".interest-card-price"), moneyInr2(reg.pre_price));
-		}
+			setText(pre.querySelector(".interest-card-price"), moneyInr2(reg.pre_price != null ? reg.pre_price : 1499));
+		});
 
 		var help = document.querySelector(".register-help");
 		if (help && reg.help_phone) {
@@ -251,6 +305,10 @@
 			clubs: clubs,
 			positions: Array.isArray(reg.positions) && reg.positions.length ? reg.positions.slice() : null,
 			conferencePrice: reg.conference_price,
+			youthPrice: reg.youth_price,
+			prePrice: reg.pre_price,
+			youthLabel: reg.youth_label,
+			preLabel: reg.pre_label,
 		};
 	}
 

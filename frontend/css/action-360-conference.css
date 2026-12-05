@@ -29,6 +29,7 @@ button, a { -webkit-tap-highlight-color: transparent; }
 /* ===================== HERO — dark blue architectural brutalism ===================== */
 .hero {
 	--hero-h: clamp(640px, 92vh, 820px);
+	--hero-bg-color: #0A1E49;
 	position: relative;
 	isolation: isolate;
 	height: var(--hero-h);
@@ -41,6 +42,35 @@ button, a { -webkit-tap-highlight-color: transparent; }
 		radial-gradient(ellipse 40% 36% at 88% 55%, rgba(184, 166, 255, .07), transparent 50%),
 		linear-gradient(165deg, #061633 0%, #0A1E49 42%, #142B62 78%, #0A1E49 100%);
 	z-index: 2;
+}
+.hero-media {
+	position: absolute;
+	inset: 0;
+	z-index: 0;
+	overflow: hidden;
+	background: var(--hero-bg-color, #0A1E49);
+}
+.hero-media img,
+.hero-media video {
+	width: 100%;
+	height: 100%;
+	object-fit: cover;
+	display: block;
+}
+.hero[data-banner-mode="color"] {
+	background: var(--hero-bg-color, #0A1E49);
+}
+.hero[data-banner-mode="color"] .hero-atmosphere {
+	opacity: 0.4;
+}
+.hero[data-banner-mode="image"] .stair-arch,
+.hero[data-banner-mode="video"] .stair-arch,
+.hero[data-banner-mode="color"] .stair-arch {
+	display: none;
+}
+.hero[data-banner-mode="image"] .hero-atmosphere,
+.hero[data-banner-mode="video"] .hero-atmosphere {
+	background: linear-gradient(180deg, rgba(6, 22, 51, .35) 0%, rgba(6, 22, 51, .55) 100%);
 }
 .hero.is-ready .stair-arch-left { animation: stair-enter-left 1.35s cubic-bezier(.16, 1, .3, 1) both; }
 .hero.is-ready .stair-arch-right { animation: stair-enter-right 1.45s cubic-bezier(.16, 1, .3, 1) .12s both; }
@@ -997,6 +1027,10 @@ button, a { -webkit-tap-highlight-color: transparent; }
 	letter-spacing: .16em;
 	text-transform: uppercase;
 }
+.ticket-price-list {
+	display: flex;
+	flex-direction: column;
+}
 .ticket-price-row {
 	display: flex;
 	align-items: baseline;
@@ -1006,6 +1040,10 @@ button, a { -webkit-tap-highlight-color: transparent; }
 	border-bottom: 1px solid rgba(21, 36, 92, .1);
 	color: #15245c;
 	font-size: 14px;
+}
+.ticket-price-list .ticket-price-row:last-child {
+	border-bottom: 0;
+	padding-bottom: 4px;
 }
 .ticket-price-row span em {
 	font-style: normal;
@@ -1830,6 +1868,11 @@ button, a { -webkit-tap-highlight-color: transparent; }
 
 .interest-section {
 	margin: 8px 0 18px;
+}
+.attendee-block .interest-section {
+	margin: 16px 0 0;
+	padding-top: 14px;
+	border-top: 1px dashed #e3e8f2;
 }
 .interest-cards {
 	display: flex;

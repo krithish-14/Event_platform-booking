@@ -10,7 +10,7 @@
 	<link rel="preconnect" href="https://fonts.googleapis.com" />
 	<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
 	<link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Playfair+Display:ital,wght@0,500;0,600;0,700;1,500;1,600;1,700&display=swap" rel="stylesheet" />
-	<link rel="stylesheet" href="css/action-360-conference.css?v=59" />
+	<link rel="stylesheet" href="css/action-360-conference.css?v=62" />
 </head>
 <body class="register-page">
 	<a class="register-home-link" href="action-360-conference.html">← Back to conference</a>
@@ -139,6 +139,43 @@
 										</label>
 									</fieldset>
 								</div>
+								<div class="interest-section">
+									<p class="attendee-block-title">Additional interests</p>
+									<div class="interest-cards">
+										<div class="interest-card" data-addon="youth" data-price="1999">
+											<div class="interest-card-copy">
+												<p class="interest-card-title">Youth conference <em>*</em></p>
+												<p class="interest-card-price">₹1,999.00</p>
+											</div>
+											<div class="interest-toggle" role="group" aria-label="Youth conference interest">
+												<label class="interest-toggle-opt">
+													<input type="radio" name="interestYouth" value="yes" />
+													<span>Yes</span>
+												</label>
+												<label class="interest-toggle-opt">
+													<input type="radio" name="interestYouth" value="no" />
+													<span>No</span>
+												</label>
+											</div>
+										</div>
+										<div class="interest-card" data-addon="pre" data-price="1499">
+											<div class="interest-card-copy">
+												<p class="interest-card-title">Pre conference <em>*</em></p>
+												<p class="interest-card-price">₹1,499.00</p>
+											</div>
+											<div class="interest-toggle" role="group" aria-label="Pre conference interest">
+												<label class="interest-toggle-opt">
+													<input type="radio" name="interestPre" value="yes" />
+													<span>Yes</span>
+												</label>
+												<label class="interest-toggle-opt">
+													<input type="radio" name="interestPre" value="no" />
+													<span>No</span>
+												</label>
+											</div>
+										</div>
+									</div>
+								</div>
 							</div>
 
 							<div class="extra-tickets-head">
@@ -146,44 +183,6 @@
 								<button type="button" class="register-add-btn" id="addTicketBtn">+ Add ticket</button>
 							</div>
 							<div id="extraTickets" class="extra-tickets"></div>
-
-							<div class="interest-section">
-								<p class="attendee-block-title">Additional interests</p>
-								<div class="interest-cards">
-									<div class="interest-card" data-addon="youth" data-price="1999">
-										<div class="interest-card-copy">
-											<p class="interest-card-title">Youth conference <em>*</em></p>
-											<p class="interest-card-price">₹1,999.00</p>
-										</div>
-										<div class="interest-toggle" role="group" aria-label="Youth conference interest">
-											<label class="interest-toggle-opt">
-												<input type="radio" name="interestYouth" value="yes" />
-												<span>Yes</span>
-											</label>
-											<label class="interest-toggle-opt">
-												<input type="radio" name="interestYouth" value="no" />
-												<span>No</span>
-											</label>
-										</div>
-									</div>
-									<div class="interest-card" data-addon="pre" data-price="1499">
-										<div class="interest-card-copy">
-											<p class="interest-card-title">Pre conference <em>*</em></p>
-											<p class="interest-card-price">₹1,499.00</p>
-										</div>
-										<div class="interest-toggle" role="group" aria-label="Pre conference interest">
-											<label class="interest-toggle-opt">
-												<input type="radio" name="interestPre" value="yes" />
-												<span>Yes</span>
-											</label>
-											<label class="interest-toggle-opt">
-												<input type="radio" name="interestPre" value="no" />
-												<span>No</span>
-											</label>
-										</div>
-									</div>
-								</div>
-							</div>
 
 							<div class="register-actions">
 								<button type="button" class="register-back-btn" id="registerBack2">Back</button>
@@ -264,7 +263,7 @@
 	<script src="https://checkout.razorpay.com/v1/checkout.js"></script>
 	<script src="js/health.js?v=3"></script>
 	<script src="js/auth.js?v=58"></script>
-	<script src="js/action-360-landing.js?v=3"></script>
-	<script src="js/action-360-register.js?v=10"></script>
+	<script src="js/action-360-landing.js?v=6"></script>
+	<script src="js/action-360-register.js?v=13"></script>
 </body>
 </html>

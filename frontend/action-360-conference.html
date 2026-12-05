@@ -10,7 +10,7 @@
 	<link rel="preconnect" href="https://fonts.googleapis.com" />
 	<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
 	<link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Outfit:wght@400;500;600;700&family=Playfair+Display:ital,wght@0,500;0,600;0,700;1,500;1,600;1,700&display=swap" rel="stylesheet" />
-	<link rel="stylesheet" href="css/action-360-conference.css?v=59" />
+	<link rel="stylesheet" href="css/action-360-conference.css?v=62" />
 </head>
 <body>
 	<header class="site-header" id="siteHeader">
@@ -38,7 +38,11 @@
 	</header>
 
 	<main>
-		<section class="hero" id="home" aria-label="Action 360 Conference homepage hero">
+		<section class="hero" id="home" aria-label="Action 360 Conference homepage hero" data-banner-mode="default">
+			<div class="hero-media" id="heroMedia" hidden>
+				<img class="hero-media-image" id="heroMediaImage" alt="" hidden />
+				<video class="hero-media-video" id="heroMediaVideo" autoplay muted loop playsinline hidden></video>
+			</div>
 			<div class="hero-atmosphere" aria-hidden="true">
 				<span class="hero-glow hero-glow-a"></span>
 				<span class="hero-glow hero-glow-b"></span>
@@ -309,11 +313,21 @@
 						<div class="ticket-card-divider" aria-hidden="true"></div>
 						<div class="ticket-card-pricing">
 							<p class="ticket-card-category">Delegate</p>
-							<div class="ticket-price-row ticket-price-total">
-								<span>Price <em>(inclusive of GST)</em></span>
-								<strong>₹4,999/-</strong>
+							<div class="ticket-price-list">
+								<div class="ticket-price-row" data-price-row="conference">
+									<span>Conference</span>
+									<strong>₹4,999/-</strong>
+								</div>
+								<div class="ticket-price-row" data-price-row="youth">
+									<span>Youth conference</span>
+									<strong>₹1,999/-</strong>
+								</div>
+								<div class="ticket-price-row" data-price-row="pre">
+									<span>Pre-conference</span>
+									<strong>₹1,499/-</strong>
+								</div>
 							</div>
-							<p class="ticket-breakdown-note">Conference ticket ₹4,999/- inclusive of GST. Youth Conference and Pre-conference can be added during registration.</p>
+							<p class="ticket-breakdown-note">Prices include GST. Youth conference and Pre-conference can be added for each attendee during registration.</p>
 						</div>
 						<a class="ticket-register-btn" href="action-360-register.html">Register Now</a>
 					</article>
@@ -368,7 +382,7 @@
 		</footer>
 	</main>
 
-	<script src="js/action-360-landing.js?v=3"></script>
+	<script src="js/action-360-landing.js?v=6"></script>
 	<script src="js/action-360-conference.js?v=28"></script>
 </body>
 </html>

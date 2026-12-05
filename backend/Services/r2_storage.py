@@ -32,6 +32,9 @@ _EXT_BY_MIME = {
     "image/png": ".png",
     "image/webp": ".webp",
     "application/pdf": ".pdf",
+    "video/mp4": ".mp4",
+    "video/webm": ".webm",
+    "video/quicktime": ".mov",
 }
 
 
@@ -80,7 +83,7 @@ def encode_key_url(relative_key: str) -> str:
 
 def _safe_ext(filename: str, content_type: Optional[str]) -> str:
     name = (filename or "").lower()
-    for ext in (".jpeg", ".jpg", ".png", ".webp", ".pdf"):
+    for ext in (".jpeg", ".jpg", ".png", ".webp", ".pdf", ".mp4", ".webm", ".mov"):
         if name.endswith(ext):
             return ".jpg" if ext == ".jpeg" else ext
     mime = (content_type or "").split(";")[0].strip().lower()

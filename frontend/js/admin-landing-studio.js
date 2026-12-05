@@ -9,6 +9,7 @@
 		registrations: "sectionRegistrations",
 	};
 
+	var STUDIO_TABS = ["overview", "manage", "design", "registrations"];
 	var state = {
 		draft: null,
 		published: null,
@@ -16,6 +17,9 @@
 		updatedAt: null,
 		saving: false,
 		status: "Loading Action 360…",
+		previewPage: "conference",
+		previewTimer: null,
+		refreshing: false,
 	};
 
 	function esc(value) {
@@ -132,6 +136,42 @@
 		);
 	}
 
+	function selectField(label, path, options) {
+		var current = getPath(state.draft, path) || "";
+		var opts = (options || []).map(function (opt) {
+			return (
+				'<option value="' + esc(opt.value) + '"' +
+				(String(current) === String(opt.value) ? " selected" : "") +
+				">" + esc(opt.label) + "</option>"
+			);
+		}).join("");
+		return (
+			'<label class="a360-field"><span>' + esc(label) + "</span>" +
+			'<select data-path="' + esc(path) + '">' + opts + "</select></label>"
+		);
+	}
+
+	function colorField(label, path) {
+		var value = getPath(state.draft, path) || "#0A1E49";
+		return (
+			'<label class="a360-field"><span>' + esc(label) + "</span>" +
+			'<input type="color" data-path="' + esc(path) + '" value="' + esc(value) + '" /></label>'
+		);
+	}
+
+	function videoField(label, path) {
+		var url = getPath(state.draft, path) || "";
+		return (
+			'<div class="a360-image" data-video-path="' + esc(path) + '">' +
+			"<span>" + esc(label) + "</span>" +
+			'<div class="a360-image-row">' +
+			(url ? '<a class="a360-btn ghost" href="' + esc(mediaUrl(url)) + '" target="_blank" rel="noopener">Open video</a>' : "") +
+			'<input type="file" accept="video/mp4,video/webm,video/quicktime,.mp4,.webm,.mov" />' +
+			'<button type="button" class="a360-btn ghost" data-clear-video>Remove</button>' +
+			"</div></div>"
+		);
+	}
+
 	function imageField(label, path) {
 		var url = getPath(state.draft, path) || "";
 		return (
@@ -174,18 +214,207 @@
 		);
 	}
 
+	function previewToolbarHtml() {
+		var conferenceOn = state.previewPage !== "register";
+		return (
+			'<div class="a360-preview-switch">' +
+			'<button type="button" class="a360-btn ghost' + (conferenceOn ? " is-active" : "") + '" data-preview-page="conference">Conference</button>' +
+			'<button type="button" class="a360-btn ghost' + (conferenceOn ? "" : " is-active") + '" data-preview-page="register">Register</button>' +
+			'<button type="button" class="a360-btn gold" data-a360-refresh>Refresh</button>' +
+			"</div>"
+		);
+	}
+
 	function renderOverview(root) {
-		var bust = encodeURIComponent(state.publishedAt || String(Date.now()));
+		if (root.querySelector("#a360PreviewCard")) return;
 		root.innerHTML =
 			headHtml(
 				"Action 360 live page",
-				"This Hosting workspace edits only the Action 360 conference site. Ticket canvas and later tabs stay as they are."
+				"This Live preview is the website. Change text, prices, or images in Manage, Design, or Registrations and this preview updates. Use Refresh if it looks stale. Publish when the public page should match."
 			) +
 			barHtml() +
-			'<div class="a360-card"><h3>Live preview</h3>' +
-			'<iframe class="a360-preview" title="Action 360 preview" src="action-360-conference.html?preview=1&t=' +
-			bust +
-			'"></iframe></div>';
+			'<div class="a360-card a360-preview-card" id="a360PreviewCard">' +
+			'<div class="a360-preview-toolbar-light">' +
+			"<h3>Live preview</h3>" +
+			previewToolbarHtml() +
+			"</div>" +
+			'<iframe class="a360-preview-frame" id="a360OverviewPreview" title="Action 360 website preview" src="' +
+			previewSrc(true) +
+			'"></iframe>' +
+			'<p class="a360-preview-card-note">Shows your current edits in this workspace. The public site changes only after Publish to live page.</p>' +
+			"</div>";
+		var frame = root.querySelector("#a360OverviewPreview");
+		if (frame) frame.addEventListener("load", pushPreview);
+	}
+
+	function previewSrc(bust) {
+		var page = state.previewPage === "register"
+			? "action-360-register.html"
+			: "action-360-conference.html";
+		var url = page + "?jodPreview=1";
+		if (bust) url += "&r=" + Date.now();
+		return url;
+	}
+
+	function currentStudioTab() {
+		try {
+			return new URLSearchParams(window.location.search).get("tab") || "overview";
+		} catch (_) {
+			return "overview";
+		}
+	}
+
+	function previewFrames() {
+		return Array.prototype.slice.call(document.querySelectorAll(".a360-preview-frame"));
+	}
+
+	function pushPreview() {
+		if (!state.draft) return;
+		collectAll();
+		var payload = { type: "jod-a360-preview", content: state.draft };
+		previewFrames().forEach(function (frame) {
+			if (!frame.contentWindow) return;
+			try {
+				frame.contentWindow.postMessage(payload, window.location.origin);
+			} catch (_) {}
+		});
+		if (state.refreshing) {
+			state.refreshing = false;
+			setStatus("Preview updated.");
+		}
+	}
+
+	function refreshPreview() {
+		if (!state.draft) return;
+		collectAll();
+		state.refreshing = true;
+		setStatus("Refreshing preview…");
+		var src = previewSrc(true);
+		previewFrames().forEach(function (frame) {
+			frame.src = src;
+		});
+	}
+
+	function setPreviewPage(page) {
+		var next = page === "register" ? "register" : "conference";
+		state.previewPage = next;
+		syncPreviewButtons();
+		var src = previewSrc(true);
+		previewFrames().forEach(function (frame) {
+			frame.src = src;
+		});
+	}
+
+	function syncPreviewButtons() {
+		document.querySelectorAll("[data-preview-page]").forEach(function (btn) {
+			btn.classList.toggle("is-active", btn.getAttribute("data-preview-page") === state.previewPage);
+		});
+	}
+
+	function schedulePreview() {
+		if (state.previewTimer) clearTimeout(state.previewTimer);
+		state.previewTimer = setTimeout(pushPreview, 160);
+	}
+
+	function applyPreviewShell() {
+		var content = document.querySelector(".dash-content");
+		if (!content) return;
+		if (!document.documentElement.classList.contains("a360-preview-open")) {
+			content.style.removeProperty("display");
+			content.style.removeProperty("grid-template-columns");
+			return;
+		}
+		content.style.setProperty("display", "grid", "important");
+		content.style.setProperty("grid-template-columns", "minmax(0, 1fr) minmax(380px, 54%)", "important");
+		content.style.setProperty("grid-template-rows", "minmax(0, 1fr)", "important");
+		content.style.setProperty("overflow", "hidden", "important");
+	}
+
+	function syncPreviewVisibility() {
+		var tab = currentStudioTab();
+		var on = STUDIO_TABS.indexOf(tab) !== -1;
+		var dockOn = on && tab !== "overview";
+		document.documentElement.classList.toggle("a360-preview-open", dockOn);
+		if (document.body) document.body.classList.toggle("a360-preview-open", dockOn);
+		var want = tab === "registrations" ? "register" : "conference";
+		if (on && want !== state.previewPage) {
+			state.previewPage = want;
+			var src = previewSrc(true);
+			previewFrames().forEach(function (frame) {
+				frame.src = src;
+			});
+		}
+		syncPreviewButtons();
+		applyPreviewShell();
+		if (on) schedulePreview();
+	}
+
+	function ensurePreviewDock() {
+		var content = document.querySelector(".dash-content");
+		if (!content) return;
+		var dock = document.getElementById("a360PreviewDock");
+		if (dock) return dock;
+		dock = document.createElement("aside");
+		dock.id = "a360PreviewDock";
+		dock.className = "a360-preview-dock";
+		dock.innerHTML =
+			'<div class="a360-preview-toolbar">' +
+			"<strong>Live preview</strong>" +
+			previewToolbarHtml() +
+			"</div>" +
+			'<iframe class="a360-preview-frame" id="a360PreviewFrame" title="Action 360 website preview" src="' +
+			previewSrc(true) +
+			'"></iframe>' +
+			'<p class="a360-preview-note">Preview of your current edits. Use Refresh if it looks stale. Publish to update the public site.</p>';
+		content.appendChild(dock);
+		var frame = document.getElementById("a360PreviewFrame");
+		if (frame) {
+			frame.addEventListener("load", function () {
+				pushPreview();
+			});
+		}
+		dock.addEventListener("click", function (event) {
+			if (event.target.closest("[data-a360-refresh]")) {
+				event.preventDefault();
+				refreshPreview();
+				return;
+			}
+			var btn = event.target.closest("[data-preview-page]");
+			if (!btn) return;
+			event.preventDefault();
+			setPreviewPage(btn.getAttribute("data-preview-page") || "conference");
+		});
+		if (!window.__jodA360PreviewMsg) {
+			window.__jodA360PreviewMsg = true;
+			window.addEventListener("message", function (event) {
+				if (event.origin !== window.location.origin) return;
+				if (event.data && event.data.type === "jod-a360-preview-ready") pushPreview();
+			});
+		}
+		return dock;
+	}
+
+	function hookTabs() {
+		["switchTab", "dashSwitchTab"].forEach(function (name) {
+			var fn = window[name];
+			if (typeof fn !== "function" || fn.__a360Preview) return;
+			var wrapped = function () {
+				var result = fn.apply(this, arguments);
+				syncPreviewVisibility();
+				return result;
+			};
+			wrapped.__a360Preview = true;
+			window[name] = wrapped;
+		});
+		var origLayout = window.__jodLayoutAdminEmbed;
+		if (typeof origLayout === "function" && !origLayout.__a360Preview) {
+			var wrappedLayout = function () {
+				origLayout();
+				applyPreviewShell();
+			};
+			wrappedLayout.__a360Preview = true;
+			window.__jodLayoutAdminEmbed = wrappedLayout;
+		}
 	}
 
 	function renderManage(root) {
@@ -265,6 +494,19 @@
 			imageField("DSJ logo", "header.logos.1.src") +
 			imageField("Impact logo", "header.logos.2.src") +
 			"</div>" +
+			'<div class="a360-card"><h3>Hero banner</h3><div class="a360-grid">' +
+			selectField("Background type", "hero.banner_mode", [
+				{ value: "default", label: "Default stairs" },
+				{ value: "color", label: "Solid colour" },
+				{ value: "image", label: "Uploaded image" },
+				{ value: "video", label: "Uploaded video" },
+			]) +
+			colorField("Hero colour", "hero.bg_color") +
+			"</div>" +
+			imageField("Hero image", "hero.banner_url") +
+			videoField("Hero video", "hero.banner_url") +
+			"<p class=\"a360-empty\" style=\"padding:0.6rem 0 0\">Pick a type, then upload a video, an image, or choose a colour. Publish to show it on the live page.</p>" +
+			"</div>" +
 			'<div class="a360-card"><h3>Hero logo</h3>' +
 			imageField("Action 360 mark", "hero.logo_url") +
 			"</div>" +
@@ -329,6 +571,7 @@
 		if (manage) renderManage(manage);
 		if (design) renderDesign(design);
 		if (regs) renderRegistrations(regs);
+		schedulePreview();
 	}
 
 	function setStatus(text) {
@@ -389,10 +632,7 @@
 			state.publishedAt = data.published_at;
 			state.updatedAt = data.updated_at;
 			setStatus(publish ? "Published to the live Action 360 page." : "Draft saved.");
-			if (publish) {
-				var frame = document.querySelector(".a360-preview");
-				if (frame) frame.src = "action-360-conference.html?preview=1&t=" + encodeURIComponent(Date.now());
-			}
+			pushPreview();
 		} catch (err) {
 			setStatus((err && err.message) || "Could not save.");
 		} finally {
@@ -412,10 +652,33 @@
 		return data.file_url;
 	}
 
+	async function uploadMedia(file) {
+		var body = new FormData();
+		body.append("file", file);
+		var res = await adminFetch("/api/admin/landing/" + SLUG + "/media", {
+			method: "POST",
+			body: body,
+		});
+		var data = await res.json().catch(function () { return {}; });
+		if (!res.ok) throw new Error(apiError(data, "Upload failed."));
+		return data;
+	}
+
 	function bindRoot(root) {
 		if (!root || root.dataset.bound === "1") return;
 		root.dataset.bound = "1";
 		root.addEventListener("click", function (event) {
+			if (event.target.closest("[data-a360-refresh]")) {
+				event.preventDefault();
+				refreshPreview();
+				return;
+			}
+			var pageBtn = event.target.closest("[data-preview-page]");
+			if (pageBtn) {
+				event.preventDefault();
+				setPreviewPage(pageBtn.getAttribute("data-preview-page") || "conference");
+				return;
+			}
 			if (event.target.closest("[data-a360-save]")) {
 				event.preventDefault();
 				saveDraft(false);
@@ -434,12 +697,25 @@
 					thumb.removeAttribute("src");
 					thumb.hidden = true;
 				}
+				if (box.getAttribute("data-image-path") === "hero.banner_url" && state.draft.hero) {
+					state.draft.hero.banner_mode = "default";
+				}
+				schedulePreview();
+			}
+			var clearVideo = event.target.closest("[data-clear-video]");
+			if (clearVideo) {
+				var vbox = clearVideo.closest("[data-video-path]");
+				if (!vbox) return;
+				setPath(state.draft, vbox.getAttribute("data-video-path"), "");
+				if (state.draft.hero) state.draft.hero.banner_mode = "default";
+				renderAll();
 			}
 			if (event.target.closest("[data-add-club]")) {
 				collectAll();
 				state.draft.registration.clubs = state.draft.registration.clubs || [];
 				state.draft.registration.clubs.push({ name: "New club", members: [] });
 				renderAll();
+				return;
 			}
 			var removeClub = event.target.closest("[data-remove-club]");
 			if (removeClub) {
@@ -459,6 +735,21 @@
 			}
 		});
 		root.addEventListener("change", async function (event) {
+			if (event.target && event.target.getAttribute("data-path") === "hero.banner_mode") {
+				collectAll();
+				renderAll();
+				return;
+			}
+			if (event.target && event.target.getAttribute("data-path") === "hero.bg_color") {
+				collectAll();
+				var currentMode = (state.draft.hero && state.draft.hero.banner_mode) || "default";
+				if (currentMode === "default" || currentMode === "color") {
+					if (state.draft.hero) state.draft.hero.banner_mode = "color";
+					var modeSelect = root.querySelector('select[data-path="hero.banner_mode"]');
+					if (modeSelect) modeSelect.value = "color";
+				}
+				pushPreview();
+			}
 			var galleryInput = event.target.closest("[data-gallery-upload]");
 			if (galleryInput && galleryInput.files && galleryInput.files[0]) {
 				try {
@@ -466,7 +757,22 @@
 					var url = await uploadImage(galleryInput.files[0]);
 					state.draft.gallery.images = state.draft.gallery.images || [];
 					state.draft.gallery.images.push({ url: url, alt: "" });
-					setStatus("Gallery image added. Publish to show it live.");
+					setStatus("Gallery image added. It is in the preview now. Publish to show it live.");
+					renderAll();
+				} catch (err) {
+					setStatus((err && err.message) || "Upload failed.");
+				}
+				return;
+			}
+			var videoInput = event.target.closest("[data-video-path] input[type=file]");
+			if (videoInput && videoInput.files && videoInput.files[0]) {
+				try {
+					setStatus("Uploading video…");
+					var media = await uploadMedia(videoInput.files[0]);
+					var videoUrl = media.file_url;
+					setPath(state.draft, videoInput.closest("[data-video-path]").getAttribute("data-video-path"), videoUrl);
+					if (state.draft.hero) state.draft.hero.banner_mode = "video";
+					setStatus("Video uploaded. It is in the preview now. Publish to show it live.");
 					renderAll();
 				} catch (err) {
 					setStatus((err && err.message) || "Upload failed.");
@@ -485,12 +791,18 @@
 						thumb.src = mediaUrl(fileUrl);
 						thumb.hidden = false;
 					}
-					setStatus("Image uploaded. Publish to show it live.");
+					if (box.getAttribute("data-image-path") === "hero.banner_url" && state.draft.hero) {
+						state.draft.hero.banner_mode = "image";
+					}
+					setStatus("Image uploaded. It is in the preview now. Publish to show it live.");
+					pushPreview();
 				} catch (err) {
 					setStatus((err && err.message) || "Upload failed.");
 				}
 			}
 		});
+		root.addEventListener("input", schedulePreview);
+		root.addEventListener("change", schedulePreview);
 	}
 
 	async function load() {
@@ -514,9 +826,16 @@
 		});
 		global.__jodA360StudioActive = true;
 		global.__jodA360StudioMounted = true;
+		ensurePreviewDock();
+		hookTabs();
+		setTimeout(hookTabs, 0);
+		setTimeout(hookTabs, 400);
+		syncPreviewVisibility();
 		try {
 			await load();
 			renderAll();
+			syncPreviewVisibility();
+			pushPreview();
 		} catch (err) {
 			setStatus((err && err.message) || "Could not load Action 360 studio.");
 			document.querySelectorAll(".a360-studio").forEach(function (root) {

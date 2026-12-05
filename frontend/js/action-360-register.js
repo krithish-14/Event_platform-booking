@@ -11,6 +11,10 @@
 	let CLUB_OPTIONS = Object.keys(CLUB_MEMBERS).concat(["Others"]);
 	let POSITIONS = ["Rotarian", "ANN", "Annette", "Rotaractor", "Interactor"];
 	let CONFERENCE_PRICE = 4999;
+	let YOUTH_PRICE = 1999;
+	let PRE_PRICE = 1499;
+	let YOUTH_LABEL = "Youth conference";
+	let PRE_LABEL = "Pre conference";
 	const BILL_STORAGE_KEY = "jod_action360_pending_bill";
 
 	const clubSelect = document.getElementById("clubSelect");
@@ -124,16 +128,33 @@
 
 	function addonPrice(addonKey) {
 		const field = document.querySelector('[data-addon="' + addonKey + '"]');
-		return field ? Number(field.dataset.price || 0) : 0;
+		if (field) {
+			const fromDom = Number(field.dataset.price || 0);
+			if (Number.isFinite(fromDom) && fromDom > 0) return fromDom;
+		}
+		return addonKey === "youth" ? YOUTH_PRICE : PRE_PRICE;
+	}
+
+	function extraAddonYesCount(kind) {
+		if (!extraTickets) return 0;
+		return Array.from(extraTickets.querySelectorAll('input[data-field="' + kind + '"]:checked')).filter(
+			(el) => el.value === "yes"
+		).length;
+	}
+
+	function extraAddonAnswered(block, kind) {
+		return Boolean(block.querySelector('input[data-field="' + kind + '"]:checked'));
 	}
 
 	function buildTotals(qty) {
 		const conference = conferenceUnitPrice() * qty;
-		const youth = addonSelected("interestYouth") ? addonPrice("youth") : 0;
-		const pre = addonSelected("interestPre") ? addonPrice("pre") : 0;
+		const youthCount = (addonSelected("interestYouth") ? 1 : 0) + extraAddonYesCount("youth");
+		const preCount = (addonSelected("interestPre") ? 1 : 0) + extraAddonYesCount("pre");
+		const youth = youthCount * addonPrice("youth");
+		const pre = preCount * addonPrice("pre");
 		const subtotal = conference + youth + pre;
 		const fees = feeBreakdown(subtotal);
-		return { conference, youth, pre, qty, ...fees };
+		return { conference, youth, pre, youthCount, preCount, qty, ...fees };
 	}
 
 	function paintStep2() {
@@ -166,10 +187,13 @@
 		const confLabel = totals.qty > 1 ? `Conference × ${totals.qty}` : "Conference";
 		let html = summaryLineHtml(confLabel, itemPayable(totals.conference));
 		if (totals.youth > 0) {
-			html += summaryLineHtml("Youth conference", itemPayable(totals.youth));
+			const youthLabel =
+				(totals.youthCount || 1) > 1 ? YOUTH_LABEL + " × " + totals.youthCount : YOUTH_LABEL;
+			html += summaryLineHtml(youthLabel, itemPayable(totals.youth));
 		}
 		if (totals.pre > 0) {
-			html += summaryLineHtml("Pre conference", itemPayable(totals.pre));
+			const preLabel = (totals.preCount || 1) > 1 ? PRE_LABEL + " × " + totals.preCount : PRE_LABEL;
+			html += summaryLineHtml(preLabel, itemPayable(totals.pre));
 		}
 		lines.innerHTML = html;
 	}
@@ -194,12 +218,16 @@
 		return Array.from(extraTickets.querySelectorAll(".attendee-block")).map((block, index) => {
 			const club = (block.querySelector('[data-field="club"]') || {}).value || "";
 			const clubOther = (block.querySelector('[data-field="clubOther"]') || {}).value || "";
+			const youthEl = block.querySelector('input[data-field="youth"]:checked');
+			const preEl = block.querySelector('input[data-field="pre"]:checked');
 			return {
 				index: index + 1,
 				name: ((block.querySelector('[data-field="name"]') || {}).value || "").trim(),
 				club: club === "Others" ? clubOther.trim() : club,
 				position: (block.querySelector('[data-field="position"]') || {}).value || "",
-				food: (block.querySelector('input[data-field="food"]:checked') || {}).value || ""
+				food: (block.querySelector('input[data-field="food"]:checked') || {}).value || "",
+				youth: youthEl ? youthEl.value === "yes" : false,
+				pre: preEl ? preEl.value === "yes" : false
 			};
 		});
 	}
@@ -229,6 +257,8 @@
 			conferenceBase: totals.conference,
 			youthBase: totals.youth,
 			preBase: totals.pre,
+			youthCount: totals.youthCount,
+			preCount: totals.preCount,
 			createdAt: Date.now()
 		};
 	}
@@ -252,7 +282,7 @@
 				pendingBill.extras.forEach((extra) => {
 					rows.push([
 						`Additional ticket ${extra.index}`,
-						`${extra.name} · ${extra.club} · ${extra.position} · ${extra.food}`
+						`${extra.name} · ${extra.club} · ${extra.position} · ${extra.food} · ${YOUTH_LABEL}: ${extra.youth ? "Yes" : "No"} · ${PRE_LABEL}: ${extra.pre ? "Yes" : "No"}`
 					]);
 				});
 			}
@@ -268,7 +298,9 @@
 			qty: pendingBill.qty,
 			conference: pendingBill.conferenceBase,
 			youth: pendingBill.youthBase,
-			pre: pendingBill.preBase
+			pre: pendingBill.preBase,
+			youthCount: pendingBill.youthCount,
+			preCount: pendingBill.preCount
 		});
 		const setText = (id, value) => {
 			const el = document.getElementById(id);
@@ -300,16 +332,23 @@
 		return "thank-you.html";
 	}
 
-	async function ensureLoggedIn() {
-		if (window.JodAuth && typeof window.JodAuth.requireAuthOrRedirect === "function") {
-			return window.JodAuth.requireAuthOrRedirect({
-				redirectTo: window.location.pathname + window.location.search + "#bill"
-			});
-		}
-		if (window.JodAuth && typeof window.JodAuth.ensureSession === "function") {
-			return window.JodAuth.ensureSession();
-		}
-		return (window.JodAuth && window.JodAuth.getUser && window.JodAuth.getUser()) || null;
+	function guestCheckoutBody() {
+		return {
+			amount: Math.round(Number(pendingBill.amount) * 100),
+			name: pendingBill.name || "",
+			email: pendingBill.email || "",
+			phone: pendingBill.phone || "",
+			quantity: pendingBill.qty || 1,
+			youth: Boolean(pendingBill.youth),
+			pre: Boolean(pendingBill.pre),
+			extras: (pendingBill.extras || []).map(function (row) {
+				return {
+					name: (row && row.name) || "",
+					youth: Boolean(row && row.youth),
+					pre: Boolean(row && row.pre)
+				};
+			})
+		};
 	}
 
 	async function startRazorpayCheckout() {
@@ -317,9 +356,8 @@
 			showBillError("Bill amount is missing. Go back and complete registration again.");
 			return;
 		}
-		const user = await ensureLoggedIn();
-		if (!user) {
-			showBillError("Please log in to complete payment.");
+		if (!pendingBill.email || !pendingBill.phone) {
+			showBillError("Enter the primary email and 10-digit mobile number before paying.");
 			return;
 		}
 		if (typeof window.Razorpay !== "function") {
@@ -343,27 +381,13 @@
 		}
 
 		try {
-			const createRes = await authFetch(apiBase() + "/api/create-order", {
+			const createRes = await fetch(apiBase() + "/api/landing/action-360/create-order", {
 				method: "POST",
+				credentials: "omit",
 				headers: { "Content-Type": "application/json", Accept: "application/json" },
-				body: JSON.stringify({
-					amount: amountPaise,
-					currency: "INR",
-					receipt: ("a360_" + Date.now()).slice(0, 40),
-					ticket_type: "Action 360 Conference",
-					quantity: pendingBill.qty || 1
-				})
+				body: JSON.stringify(guestCheckoutBody())
 			});
 			const order = await createRes.json().catch(() => ({}));
-			if (createRes.status === 401) {
-				showBillError("Your session expired. Please log in again to complete payment.");
-				if (window.JodAuth && typeof window.JodAuth.requireAuthOrRedirect === "function") {
-					window.JodAuth.requireAuthOrRedirect({
-						redirectTo: window.location.pathname + window.location.search + "#bill"
-					});
-				}
-				return;
-			}
 			if (!createRes.ok) {
 				const detail =
 					(typeof order.detail === "string" && order.detail) ||
@@ -382,9 +406,9 @@
 				description: "Action 360 Conference",
 				order_id: order.order_id,
 				prefill: {
-					name: pendingBill.name || user.full_name || user.username || "",
-					email: pendingBill.email || user.email || "",
-					contact: pendingBill.phone || user.phone || user.mobile || ""
+					name: pendingBill.name || "",
+					email: pendingBill.email || "",
+					contact: pendingBill.phone || ""
 				},
 				theme: { color: "#15245c" },
 				modal: {
@@ -399,19 +423,18 @@
 				handler: async function (response) {
 					try {
 						if (payNowBtn) payNowBtn.textContent = "Verifying…";
-						const verifyRes = await authFetch(apiBase() + "/api/verify-payment", {
+						const verifyRes = await fetch(apiBase() + "/api/landing/action-360/verify-payment", {
 							method: "POST",
+							credentials: "omit",
 							headers: { "Content-Type": "application/json", Accept: "application/json" },
-							body: JSON.stringify({
-								razorpay_order_id: response.razorpay_order_id,
-								razorpay_payment_id: response.razorpay_payment_id,
-								razorpay_signature: response.razorpay_signature,
-								ticket_type: "Action 360 Conference",
-								quantity: pendingBill.qty || 1,
-								amount: pendingBill.amount,
-								attendee_name: pendingBill.name || "",
-								attendee_phone: pendingBill.phone || ""
-							})
+							body: JSON.stringify(
+								Object.assign(guestCheckoutBody(), {
+									razorpay_order_id: response.razorpay_order_id,
+									razorpay_payment_id: response.razorpay_payment_id,
+									razorpay_signature: response.razorpay_signature,
+									amount: pendingBill.amount
+								})
+							)
 						});
 						const verified = await verifyRes.json().catch(() => ({}));
 						try {
@@ -423,8 +446,9 @@
 									razorpay_order_id: response.razorpay_order_id,
 									message:
 										(verified && verified.message) ||
-										"Payment received. Your ticket is being prepared.",
-									registration: pendingBill
+										"Payment received. Tickets are being prepared for this guest.",
+									registration: pendingBill,
+									tickets: verified && verified.tickets
 								})
 							);
 							sessionStorage.removeItem(BILL_STORAGE_KEY);
@@ -538,6 +562,7 @@
 			const foodEl = block.querySelector('input[data-field="food"]:checked');
 			const clubOk = club === "Others" ? clubOther.trim() : club;
 			if (!name.trim() || !clubOk || !pos || !foodEl) return false;
+			if (!extraAddonAnswered(block, "youth") || !extraAddonAnswered(block, "pre")) return false;
 		}
 		return true;
 	}
@@ -572,6 +597,50 @@
 			`<option value="" selected disabled>Select position</option>` +
 			POSITIONS.map((p) => `<option value="${p}">${p}</option>`).join("")
 		);
+	}
+
+	function interestCardsHtml(id) {
+		const youthName = "interestYouth-" + id;
+		const preName = "interestPre-" + id;
+		return `
+			<div class="interest-section">
+				<p class="attendee-block-title">Additional interests</p>
+				<div class="interest-cards">
+					<div class="interest-card" data-addon="youth" data-price="${YOUTH_PRICE}">
+						<div class="interest-card-copy">
+							<p class="interest-card-title">${YOUTH_LABEL} <em>*</em></p>
+							<p class="interest-card-price">${money2(YOUTH_PRICE)}</p>
+						</div>
+						<div class="interest-toggle" role="group" aria-label="${YOUTH_LABEL} interest">
+							<label class="interest-toggle-opt">
+								<input type="radio" data-field="youth" name="${youthName}" value="yes" />
+								<span>Yes</span>
+							</label>
+							<label class="interest-toggle-opt">
+								<input type="radio" data-field="youth" name="${youthName}" value="no" />
+								<span>No</span>
+							</label>
+						</div>
+					</div>
+					<div class="interest-card" data-addon="pre" data-price="${PRE_PRICE}">
+						<div class="interest-card-copy">
+							<p class="interest-card-title">${PRE_LABEL} <em>*</em></p>
+							<p class="interest-card-price">${money2(PRE_PRICE)}</p>
+						</div>
+						<div class="interest-toggle" role="group" aria-label="${PRE_LABEL} interest">
+							<label class="interest-toggle-opt">
+								<input type="radio" data-field="pre" name="${preName}" value="yes" />
+								<span>Yes</span>
+							</label>
+							<label class="interest-toggle-opt">
+								<input type="radio" data-field="pre" name="${preName}" value="no" />
+								<span>No</span>
+							</label>
+						</div>
+					</div>
+				</div>
+			</div>
+		`;
 	}
 
 	function addExtraTicket() {
@@ -617,6 +686,7 @@
 					</label>
 				</fieldset>
 			</div>
+			${interestCardsHtml(id)}
 		`;
 		extraTickets.appendChild(block);
 		updateStep3Summary();
@@ -646,6 +716,10 @@
 		}
 		if (applied.positions && applied.positions.length) POSITIONS = applied.positions.slice();
 		if (applied.conferencePrice) CONFERENCE_PRICE = Number(applied.conferencePrice) || CONFERENCE_PRICE;
+		if (applied.youthPrice) YOUTH_PRICE = Number(applied.youthPrice) || YOUTH_PRICE;
+		if (applied.prePrice) PRE_PRICE = Number(applied.prePrice) || PRE_PRICE;
+		if (applied.youthLabel) YOUTH_LABEL = applied.youthLabel;
+		if (applied.preLabel) PRE_LABEL = applied.preLabel;
 		if (clubSelect) {
 			const prev = clubSelect.value;
 			clubSelect.innerHTML = clubOptionsHtml(prev);
@@ -660,18 +734,18 @@
 
 	function startRegister() {
 	if (clubSelect && nameSelect) {
-		clubSelect.addEventListener("change", syncNameMode);
-		nameSelect.addEventListener("change", validateStep1);
-		if (clubOtherInput) clubOtherInput.addEventListener("input", validateStep1);
-		if (nameTextInput) nameTextInput.addEventListener("input", validateStep1);
+	clubSelect.addEventListener("change", syncNameMode);
+	nameSelect.addEventListener("change", validateStep1);
+	if (clubOtherInput) clubOtherInput.addEventListener("input", validateStep1);
+	if (nameTextInput) nameTextInput.addEventListener("input", validateStep1);
 
-		if (toTicketsBtn) {
-			toTicketsBtn.addEventListener("click", () => {
-				if (!validateStep1()) return;
+	if (toTicketsBtn) {
+		toTicketsBtn.addEventListener("click", () => {
+			if (!validateStep1()) return;
 				const label = `${getPersonName()} · ${getClubName()}`;
 				if (selectedLabel) selectedLabel.textContent = label;
 				if (selectedLabel3) selectedLabel3.textContent = label;
-				setStep(2);
+			setStep(2);
 				paintStep2();
 			});
 		}
@@ -680,12 +754,12 @@
 		if (back2) back2.addEventListener("click", () => setStep(2));
 		if (back3) back3.addEventListener("click", () => setStep(3));
 
-		if (buyBtn) {
-			buyBtn.addEventListener("click", () => {
-				setStep(3);
+	if (buyBtn) {
+		buyBtn.addEventListener("click", () => {
+			setStep(3);
 				updateStep3Summary();
-			});
-		}
+		});
+	}
 
 		if (addTicketBtn) {
 			addTicketBtn.addEventListener("click", addExtraTicket);
@@ -693,8 +767,8 @@
 
 		if (extraTickets) {
 			extraTickets.addEventListener("click", (event) => {
-				const btn = event.target.closest("[data-remove]");
-				if (!btn) return;
+			const btn = event.target.closest("[data-remove]");
+			if (!btn) return;
 				const block = btn.closest(".attendee-block");
 				if (block) block.remove();
 				updateStep3Summary();
@@ -711,9 +785,9 @@
 			extraTickets.addEventListener("input", updateStep3Summary);
 		}
 
-		if (submitBtn) {
-			submitBtn.addEventListener("click", () => {
-				if (!validateStep3()) return;
+	if (submitBtn) {
+		submitBtn.addEventListener("click", () => {
+			if (!validateStep3()) return;
 				pendingBill = collectRegistration();
 				try {
 					sessionStorage.setItem(BILL_STORAGE_KEY, JSON.stringify(pendingBill));
@@ -747,12 +821,42 @@
 	}
 	}
 
-	const landingReady =
-		window.JodAction360Landing && typeof window.JodAction360Landing.fetchPublished === "function"
-			? window.JodAction360Landing.fetchPublished()
-			: Promise.resolve(null);
-	landingReady
-		.then(applyLanding)
-		.catch(function () {})
-		.then(startRegister);
+	function isPreviewFrame() {
+		try {
+			return new URLSearchParams(window.location.search).get("jodPreview") === "1";
+		} catch (_) {
+			return false;
+		}
+	}
+
+	if (isPreviewFrame()) {
+		document.documentElement.classList.add("a360-preview-frame");
+		document.body.classList.add("a360-preview-frame");
+		window.addEventListener("message", function (event) {
+			if (event.origin !== window.location.origin) return;
+			var data = event.data;
+			if (!data || data.type !== "jod-a360-preview" || !data.content) return;
+			try {
+				applyLanding({ content: data.content });
+				paintStep2();
+			} catch (_) {}
+		});
+		if (window.parent && window.parent !== window) {
+			window.parent.postMessage({ type: "jod-a360-preview-ready" }, window.location.origin);
+		}
+		startRegister();
+		if (payNowBtn) {
+			payNowBtn.disabled = true;
+			payNowBtn.textContent = "Preview only";
+		}
+	} else {
+		const landingReady =
+			window.JodAction360Landing && typeof window.JodAction360Landing.fetchPublished === "function"
+				? window.JodAction360Landing.fetchPublished()
+				: Promise.resolve(null);
+		landingReady
+			.then(applyLanding)
+			.catch(function () {})
+			.then(startRegister);
+	}
 })();

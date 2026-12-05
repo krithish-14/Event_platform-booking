@@ -9,28 +9,36 @@ from __future__ import annotations
 
 import copy
 import json
+import logging
+import re
+import secrets
 from datetime import datetime
 from typing import Any, Dict, List, Optional
 from urllib.parse import urlparse
 
-from fastapi import APIRouter, Depends, File, HTTPException, UploadFile
+from fastapi import APIRouter, Depends, File, HTTPException, Request, UploadFile
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
+from sqlalchemy import func
 from sqlalchemy.orm import Session
 
-from Authentication.dependencies import get_current_admin
+from Authentication.dependencies import get_current_admin, get_current_user_optional
 from Models.admin_landing_page import AdminLandingPage
 from Models.base import get_db
 from Models.user import User
-from Services.file_storage import store_public_image
-from Services.rate_limit import limit_admin
+from Services.file_storage import store_bytes, store_public_image
+from Services.rate_limit import limit_admin, limit_payment
 from Utils.categories import (
+    ASSET_FILE_LIMITS,
     INVALID_IMAGE_SIZE_MESSAGE,
     INVALID_IMAGE_TYPE_MESSAGE,
     MAX_IMAGE_BYTES,
     is_allowed_image_bytes,
     is_allowed_image_filename,
 )
+from Utils.datetimes import utc_now
+
+logger = logging.getLogger(__name__)
 
 ALLOWED_SLUGS = {"action-360"}
 MAX_STR = 4000
@@ -62,6 +70,9 @@ DEFAULT_CONTENT: Dict[str, Any] = {
         "cta_label": "Register Now",
         "logo_url": "images/action-360/logo-action-360-clear.png",
         "logo_alt": "Action 360°",
+        "banner_mode": "default",
+        "banner_url": "",
+        "bg_color": "#0A1E49",
     },
     "about": {
         "slides": [
@@ -139,7 +150,7 @@ DEFAULT_CONTENT: Dict[str, Any] = {
             "Conference — 7 December morning",
         ],
         "category": "Delegate",
-        "price_note": "Conference ticket ₹4,999/- inclusive of GST. Youth Conference and Pre-conference can be added during registration.",
+        "price_note": "Conference ₹4,999/-. Youth conference ₹1,999/-. Pre-conference ₹1,499/-. Youth and Pre-conference can be added for each attendee during registration.",
         "conference_price": 4999,
         "youth_price": 1999,
         "pre_price": 1499,
@@ -207,6 +218,13 @@ def _require_slug(slug: str) -> str:
     return clean
 
 
+def _clean_hex_color(value: Any, default: str = "#0A1E49") -> str:
+    text = str(value or "").strip()
+    if re.fullmatch(r"#?[0-9A-Fa-f]{6}", text):
+        return text if text.startswith("#") else "#" + text
+    return default
+
+
 def _clean_str(value: Any, limit: int = MAX_STR) -> str:
     text = str(value if value is not None else "").replace("\x00", "").strip()
     lowered = text.lower()
@@ -229,7 +247,7 @@ def _clean_url(value: Any) -> str:
     if text.startswith("https://") or text.startswith("http://"):
         parsed = urlparse(text)
         host = (parsed.hostname or "").lower()
-        if host in {"assets.jodevents.com", "api.jodevents.com", "jodevents.com", "www.jodevents.com"}:
+        if host == "jodevents.com" or host.endswith(".jodevents.com"):
             return text
         if parsed.path.startswith("/api/media/"):
             return text
@@ -297,6 +315,13 @@ def _sanitize_content(raw: Any) -> Dict[str, Any]:
             base["hero"][key] = _clean_str(hero.get(key), 240 if key != "lead" else 400)
     if hero.get("logo_url") is not None:
         base["hero"]["logo_url"] = _clean_url(hero.get("logo_url")) or base["hero"]["logo_url"]
+    if hero.get("banner_mode") is not None:
+        mode = _clean_str(hero.get("banner_mode"), 20).lower()
+        base["hero"]["banner_mode"] = mode if mode in {"default", "image", "video", "color"} else "default"
+    if hero.get("banner_url") is not None:
+        base["hero"]["banner_url"] = _clean_url(hero.get("banner_url"))
+    if hero.get("bg_color") is not None:
+        base["hero"]["bg_color"] = _clean_hex_color(hero.get("bg_color"))
 
     about = src.get("about") if isinstance(src.get("about"), dict) else {}
     slides_in = about.get("slides") if isinstance(about.get("slides"), list) else None
@@ -583,3 +608,446 @@ async def upload_landing_image(
         raise HTTPException(status_code=502, detail=str(exc)) from exc
     db.commit()
     return {"file_url": file_url, "slug": slug}
+
+
+@admin_router.post("/{slug}/media")
+async def upload_landing_media(
+    slug: str,
+    file: UploadFile = File(...),
+    db: Session = Depends(get_db),
+    admin: User = Depends(get_current_admin),
+):
+    """Hero banner image or video for the Action 360 page."""
+    slug = _require_slug(slug)
+    filename = file.filename or "banner.bin"
+    lower = filename.lower()
+    is_video = lower.endswith((".mp4", ".webm", ".mov"))
+    data = await file.read()
+    if is_video:
+        min_bytes, max_bytes, size_message = ASSET_FILE_LIMITS.get(
+            "ad_video", (50 * 1024, 40 * 1024 * 1024, "Video must be under 40 MB.")
+        )
+        if len(data) < min_bytes or len(data) > max_bytes:
+            raise HTTPException(status_code=400, detail=size_message)
+        from Services import r2_storage
+
+        try:
+            if r2_storage.is_configured():
+                file_url = r2_storage.upload_public_file(
+                    data=data,
+                    filename=filename,
+                    content_type=file.content_type or "video/mp4",
+                    purpose="landing_hero_video",
+                    owner_customer_id=admin.customer_id,
+                )
+            else:
+                stored = store_bytes(
+                    db,
+                    data=data,
+                    filename=filename,
+                    content_type=file.content_type or "video/mp4",
+                    kind="event_media",
+                    purpose="landing_hero_video",
+                    owner_customer_id=admin.customer_id,
+                    owner_email=(admin.email or "").lower(),
+                    max_bytes=max_bytes,
+                )
+                from Services.file_storage import public_url
+
+                file_url = public_url(stored)
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+        except RuntimeError as exc:
+            raise HTTPException(status_code=502, detail=str(exc)) from exc
+        db.commit()
+        return {"file_url": file_url, "slug": slug, "kind": "video"}
+
+    if not is_allowed_image_filename(filename):
+        raise HTTPException(status_code=400, detail=INVALID_IMAGE_TYPE_MESSAGE)
+    if len(data) < 32 or len(data) > MAX_IMAGE_BYTES:
+        raise HTTPException(status_code=400, detail=INVALID_IMAGE_SIZE_MESSAGE)
+    if not is_allowed_image_bytes(data, file.content_type or ""):
+        raise HTTPException(status_code=400, detail=INVALID_IMAGE_TYPE_MESSAGE)
+    try:
+        file_url = store_public_image(
+            db,
+            data=data,
+            filename=filename,
+            content_type=file.content_type,
+            purpose="landing_hero_banner",
+            owner_customer_id=admin.customer_id,
+            owner_email=(admin.email or "").lower(),
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    except RuntimeError as exc:
+        raise HTTPException(status_code=502, detail=str(exc)) from exc
+    db.commit()
+    return {"file_url": file_url, "slug": slug, "kind": "image"}
+
+
+def _in_phone(value: Any) -> str:
+    digits = re.sub(r"\D", "", str(value or ""))
+    if digits.startswith("91") and len(digits) == 12:
+        digits = digits[2:]
+    if len(digits) == 10 and digits[0] in "6789":
+        return digits
+    return ""
+
+
+def _guest_email(value: Any) -> str:
+    text = str(value or "").strip().lower()
+    if "@" not in text or "." not in text.split("@")[-1]:
+        return ""
+    if text.endswith("@guest.com"):
+        return ""
+    return text[:255]
+
+
+def _ensure_guest_attendee(db: Session, *, email: str, phone: str, name: str) -> User:
+    """Create or reuse the attendee from the form phone, then email. Never writes an auth cookie."""
+    from Services.auth_service import get_password_hash
+    from APIs.auth import _unique_guest_username
+
+    email_clean = _guest_email(email)
+    phone_clean = _in_phone(phone)
+    if not email_clean or not phone_clean:
+        raise HTTPException(status_code=400, detail="Enter a valid email and 10-digit mobile number.")
+    name_clean = _clean_str(name, 200) or "Guest"
+    phone_owner = db.query(User).filter(User.phone == phone_clean).first()
+    email_owner = db.query(User).filter(func.lower(func.trim(User.email)) == email_clean).first()
+    user = phone_owner or email_owner
+    if user:
+        if user.is_active is False:
+            raise HTTPException(status_code=403, detail="This account has been deactivated.")
+        if not user.phone:
+            user.phone = phone_clean
+        if name_clean and not user.full_name:
+            user.full_name = name_clean
+        db.commit()
+        db.refresh(user)
+        return user
+    user = User(
+        email=email_clean,
+        username=_unique_guest_username(db, email_clean, phone_clean),
+        full_name=name_clean,
+        phone=phone_clean,
+        hashed_password=get_password_hash(secrets.token_urlsafe(24)),
+        auth_provider="phone",
+        must_set_password=True,
+    )
+    db.add(user)
+    db.commit()
+    db.refresh(user)
+    return user
+
+
+def _find_a360_event(db: Session):
+    from Models.event import Event
+    from Models.event_management import EventManagement
+    from APIs.admin import _lookup_event
+
+    rows = (
+        db.query(Event)
+        .filter(func.lower(Event.title).like("%action 360%"))
+        .order_by(Event.created_at.desc())
+        .all()
+    )
+    published = [row for row in rows if row.is_published]
+    if published:
+        return published[0]
+    if rows:
+        return rows[0]
+    host = (
+        db.query(EventManagement)
+        .filter(func.lower(EventManagement.event_title).like("%action 360%"))
+        .order_by(EventManagement.created_at.desc())
+        .first()
+    )
+    if host is not None:
+        found = _lookup_event(db, host.event_id)
+        if found is not None:
+            return found
+    return None
+
+
+def _truthy_flag(value: Any) -> bool:
+    if isinstance(value, bool):
+        return value
+    text = str(value or "").strip().lower()
+    return text in {"1", "true", "yes", "y"}
+
+
+def _extra_attendees(extras: Any) -> List[Dict[str, Any]]:
+    people: List[Dict[str, Any]] = []
+    if not extras:
+        return people
+    for row in extras:
+        if isinstance(row, dict):
+            name = _clean_str(row.get("name") or row.get("n"), 200)
+            youth = _truthy_flag(row.get("youth") if "youth" in row else row.get("y"))
+            pre = _truthy_flag(row.get("pre") if "pre" in row else row.get("p"))
+        else:
+            name = _clean_str(getattr(row, "name", ""), 200)
+            youth = _truthy_flag(getattr(row, "youth", False))
+            pre = _truthy_flag(getattr(row, "pre", False))
+        people.append({"name": name, "youth": youth, "pre": pre})
+    return people
+
+
+def _a360_ticket_lines(
+    content: Dict[str, Any],
+    *,
+    qty: int,
+    youth: bool,
+    pre: bool,
+    primary_name: str = "",
+    extras: Any = None,
+) -> List[Dict[str, Any]]:
+    reg = content.get("registration") if isinstance(content.get("registration"), dict) else {}
+    conference_name = _clean_str(reg.get("ticket_title"), 80) or "Conference"
+    youth_name = _clean_str(reg.get("youth_label"), 80) or "Youth conference"
+    pre_name = _clean_str(reg.get("pre_label"), 80) or "Pre conference"
+    primary = _clean_str(primary_name, 200) or "Guest"
+    people = [{"name": primary, "youth": bool(youth), "pre": bool(pre)}] + _extra_attendees(extras)
+    wanted = max(1, min(int(qty or 1), 40))
+    while len(people) < wanted:
+        people.append({"name": primary, "youth": False, "pre": False})
+    people = people[:wanted]
+    lines: List[Dict[str, Any]] = []
+    for person in people:
+        attendee = _clean_str(person.get("name"), 200) or primary
+        lines.append({"ticket_type": conference_name, "quantity": 1, "attendee_name": attendee})
+        if person.get("youth"):
+            lines.append({"ticket_type": youth_name, "quantity": 1, "attendee_name": attendee})
+        if person.get("pre"):
+            lines.append({"ticket_type": pre_name, "quantity": 1, "attendee_name": attendee})
+    return lines
+
+
+class A360ExtraBody(BaseModel):
+    name: str = Field(default="", max_length=200)
+    youth: bool = False
+    pre: bool = False
+
+
+class A360CheckoutBody(BaseModel):
+    amount: int = Field(..., ge=100, description="Amount in paise")
+    name: str = Field(..., min_length=1, max_length=200)
+    email: str = Field(..., min_length=3, max_length=255)
+    phone: str = Field(..., min_length=10, max_length=20)
+    quantity: int = Field(default=1, ge=1, le=40)
+    youth: bool = False
+    pre: bool = False
+    extras: List[A360ExtraBody] = Field(default_factory=list)
+
+
+class A360VerifyBody(BaseModel):
+    razorpay_order_id: str = Field(..., min_length=1, max_length=120)
+    razorpay_payment_id: str = Field(..., min_length=1, max_length=120)
+    razorpay_signature: str = Field(..., min_length=1, max_length=255)
+    amount: Optional[float] = None
+    name: str = Field(..., min_length=1, max_length=200)
+    email: str = Field(..., min_length=3, max_length=255)
+    phone: str = Field(..., min_length=10, max_length=20)
+    quantity: int = Field(default=1, ge=1, le=40)
+    youth: bool = False
+    pre: bool = False
+    extras: List[A360ExtraBody] = Field(default_factory=list)
+
+
+@public_router.post("/api/landing/action-360/create-order")
+async def a360_create_order(
+    payload: A360CheckoutBody,
+    request: Request,
+    db: Session = Depends(get_db),
+    _user: Optional[User] = Depends(get_current_user_optional),
+):
+    """Create a Razorpay order for Action 360 without changing the browser login."""
+    limit_payment(request)
+    email = _guest_email(payload.email)
+    phone = _in_phone(payload.phone)
+    if not email or not phone:
+        raise HTTPException(status_code=400, detail="Enter a valid email and 10-digit mobile number.")
+    guest = _ensure_guest_attendee(db, email=email, phone=phone, name=payload.name)
+    content = copy.deepcopy(DEFAULT_CONTENT)
+    row = _row_or_none(db, "action-360")
+    if row and row.published_json:
+        content = _sanitize_content(row.published_json)
+    lines = _a360_ticket_lines(
+        content,
+        qty=payload.quantity,
+        youth=payload.youth,
+        pre=payload.pre,
+        primary_name=payload.name,
+        extras=payload.extras,
+    )
+    from APIs.payments import _razorpay_client
+
+    client, key_id = _razorpay_client()
+    try:
+        order = client.order.create(
+            {
+                "amount": int(payload.amount),
+                "currency": "INR",
+                "receipt": ("a360_" + secrets.token_hex(8))[:40],
+                "payment_capture": 1,
+                "notes": {
+                    "landing": "action-360",
+                    "guest_id": guest.customer_id,
+                    "guest_email": email,
+                    "guest_phone": phone,
+                    "guest_name": _clean_str(payload.name, 120),
+                    "quantity": str(payload.quantity),
+                    "youth": "1" if payload.youth else "0",
+                    "pre": "1" if payload.pre else "0",
+                    "extras": json.dumps(
+                        [
+                            {
+                                "n": (row.get("name") or "")[:40],
+                                "y": 1 if row.get("youth") else 0,
+                                "p": 1 if row.get("pre") else 0,
+                            }
+                            for row in _extra_attendees(payload.extras)
+                        ],
+                        separators=(",", ":"),
+                    )[:240],
+                },
+            }
+        )
+    except Exception as exc:
+        logger.exception("Action 360 Razorpay order failed")
+        raise HTTPException(status_code=500, detail="Could not create payment order. Please try again.") from exc
+    return {
+        "order_id": order.get("id"),
+        "amount": order.get("amount"),
+        "currency": order.get("currency") or "INR",
+        "key_id": key_id,
+        "guest_id": guest.customer_id,
+        "lines": lines,
+    }
+
+
+@public_router.post("/api/landing/action-360/verify-payment")
+async def a360_verify_payment(
+    payload: A360VerifyBody,
+    request: Request,
+    db: Session = Depends(get_db),
+    _user: Optional[User] = Depends(get_current_user_optional),
+):
+    """Verify payment, attach tickets to the guest attendee, and leave the current login alone."""
+    limit_payment(request)
+    from APIs.payments import _auto_issue_and_deliver, _razorpay_client
+    from Models.payment_proof import PaymentProof
+
+    email = _guest_email(payload.email)
+    phone = _in_phone(payload.phone)
+    if not email or not phone:
+        raise HTTPException(status_code=400, detail="Enter a valid email and 10-digit mobile number.")
+    guest = _ensure_guest_attendee(db, email=email, phone=phone, name=payload.name)
+    client, _key = _razorpay_client()
+    try:
+        client.utility.verify_payment_signature(
+            {
+                "razorpay_order_id": payload.razorpay_order_id.strip(),
+                "razorpay_payment_id": payload.razorpay_payment_id.strip(),
+                "razorpay_signature": payload.razorpay_signature.strip(),
+            }
+        )
+    except Exception as exc:
+        raise HTTPException(status_code=400, detail="Payment signature verification failed.") from exc
+
+    content = copy.deepcopy(DEFAULT_CONTENT)
+    landing_row = _row_or_none(db, "action-360")
+    if landing_row and landing_row.published_json:
+        content = _sanitize_content(landing_row.published_json)
+    notes: Dict[str, Any] = {}
+    try:
+        remote_order = client.order.fetch(payload.razorpay_order_id.strip())
+        notes = remote_order.get("notes") or {}
+    except Exception:
+        notes = {}
+    youth = payload.youth or str(notes.get("youth") or "") == "1"
+    pre = payload.pre or str(notes.get("pre") or "") == "1"
+    try:
+        qty = int(notes.get("quantity") or payload.quantity or 1)
+    except (TypeError, ValueError):
+        qty = payload.quantity or 1
+    extras = list(payload.extras or [])
+    if not extras:
+        try:
+            stored = json.loads(notes.get("extras") or notes.get("extra_names") or "[]")
+            if isinstance(stored, list):
+                extras = stored
+        except Exception:
+            extras = []
+    lines = _a360_ticket_lines(
+        content,
+        qty=qty,
+        youth=youth,
+        pre=pre,
+        primary_name=payload.name,
+        extras=extras,
+    )
+
+    event = _find_a360_event(db)
+    event_id = str(event.id) if event is not None else None
+    amount_val = float(payload.amount or 0)
+    reg = content.get("registration") if isinstance(content.get("registration"), dict) else {}
+    conference_price = float(reg.get("conference_price") or 0)
+    youth_price = float(reg.get("youth_price") or 0)
+    pre_price = float(reg.get("pre_price") or 0)
+    tickets_out = []
+    payment_id = payload.razorpay_payment_id.strip()
+    for index, line in enumerate(lines):
+        ticket_type = _clean_str(line.get("ticket_type"), 100) or "Conference"
+        quantity = max(1, min(int(line.get("quantity") or 1), 40))
+        attendee_name = _clean_str(line.get("attendee_name"), 120) or _clean_str(payload.name, 120) or "Guest"
+        line_amount = conference_price * quantity
+        lowered = ticket_type.lower()
+        if "youth" in lowered:
+            line_amount = youth_price * quantity
+        elif "pre" in lowered:
+            line_amount = pre_price * quantity
+        if index == 0 and amount_val > 0 and line_amount <= 0:
+            line_amount = amount_val
+        txn = payment_id if index == 0 else f"{payment_id}-{index}"
+        proof = PaymentProof(
+            customer_id=guest.customer_id,
+            event_id=event_id,
+            ticket_type=ticket_type,
+            amount=line_amount,
+            quantity=quantity,
+            attendee_count=quantity,
+            attendee_name=attendee_name,
+            attendee_email=email,
+            attendee_phone=phone,
+            bank_name="Razorpay",
+            transaction_id=txn[:120],
+            status="payment_submitted",
+            created_at=utc_now(),
+        )
+        db.add(proof)
+        db.commit()
+        db.refresh(proof)
+        issued = None
+        if event_id:
+            try:
+                issued = _auto_issue_and_deliver(db, proof)
+            except Exception:
+                logger.exception("Action 360 ticket issue failed for %s", ticket_type)
+        tickets_out.append(
+            {
+                "ticket_type": ticket_type,
+                "quantity": quantity,
+                "payment_id": proof.id,
+                "booking_id": (issued or {}).get("booking_id") if issued else None,
+                "status": (issued or {}).get("status") if issued else proof.status,
+            }
+        )
+    return {
+        "success": True,
+        "guest_id": guest.customer_id,
+        "message": "Payment received. Tickets are being prepared for this guest.",
+        "tickets": tickets_out,
+    }

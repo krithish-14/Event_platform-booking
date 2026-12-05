@@ -1353,7 +1353,7 @@
 					textInput.placeholder = item.type === "title"
 						? "Your event name"
 						: (item.type === "ticket_type"
-							? "Your ticket name"
+							? "Leave blank to print the purchased type (Conference, Youth conference, …)"
 							: (item.type === "stub" ? "Side text" : (item.type === "footer" ? "Optional note on ticket" : "Your text")));
 				}
 			}
@@ -2550,7 +2550,11 @@
 		const L = this.layout;
 		const s = this.sample;
 		const title = (L.headline_override || "").trim() || s.title;
-		const ticketLabel = (L.ticket_type_override || "").trim() || s.ticketType;
+		const purchasedType = (s.ticketType || "").trim();
+		const designedType = (L.ticket_type_override || "").trim();
+		const ticketLabel = this.readOnly
+			? (purchasedType || designedType || "Ticket")
+			: (designedType || purchasedType || "General Admission");
 		const color = sanitizeColor(el.color, "#38bdf8");
 		const custom = L.canvas_mode === "custom";
 		const isSunset = !custom && L.template_id === "sunset";
@@ -2633,7 +2637,7 @@
 					: (portraitCard
 						? field("Place", s.venue)
 						: '<div class="tc-el-text muted">' + escapeHtml(s.venue) + "</div>"));
-			case "qty": return '<div class="tc-el-text muted">1 Ticket</div>';
+			case "qty": return '<div class="tc-el-text muted">' + escapeHtml(s.qty || "1 Ticket") + "</div>";
 			case "ticket_type": return landscapeCard
 				? '<div class="tc-kicker">' + escapeHtml(ticketLabel) + "</div>"
 				: (isSunset

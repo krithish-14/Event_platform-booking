@@ -347,7 +347,39 @@
 	}
 	}
 
+	function isPreviewFrame() {
+		try {
+			return new URLSearchParams(window.location.search).get("jodPreview") === "1";
+		} catch (_) {
+			return false;
+		}
+	}
+
+	var venueBooted = false;
+	function applyPreviewContent(content) {
+		if (!window.JodAction360Landing) return;
+		window.JodAction360Landing.applyConference({ content: content });
+		if (!venueBooted) {
+			initVenueSlideshow();
+			venueBooted = true;
+		}
+	}
+
 	function bootLanding() {
+		if (isPreviewFrame()) {
+			document.documentElement.classList.add("a360-preview-frame");
+			document.body.classList.add("a360-preview-frame");
+			window.addEventListener("message", function (event) {
+				if (event.origin !== window.location.origin) return;
+				var data = event.data;
+				if (!data || data.type !== "jod-a360-preview" || !data.content) return;
+				try { applyPreviewContent(data.content); } catch (_) {}
+			});
+			if (window.parent && window.parent !== window) {
+				window.parent.postMessage({ type: "jod-a360-preview-ready" }, window.location.origin);
+			}
+			return;
+		}
 		if (!window.JodAction360Landing || typeof window.JodAction360Landing.fetchPublished !== "function") {
 			initVenueSlideshow();
 			return;
