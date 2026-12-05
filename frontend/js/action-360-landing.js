@@ -85,6 +85,12 @@
 		return "₹" + Math.round(num).toLocaleString("en-IN") + "/-";
 	}
 
+	function conferencePriceValue(value) {
+		var n = Number(value);
+		if (!Number.isFinite(n) || n <= 0 || n === 4999) return 1;
+		return n;
+	}
+
 	function moneyInr2(n) {
 		var num = Number(n) || 0;
 		return "₹" + num.toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -192,7 +198,8 @@
 			setText(slide.querySelector(".about-meta"), item.meta);
 			var descEl = slide.querySelector(".about-desc");
 			if (descEl && item.desc != null) {
-				descEl.innerHTML = escapeHtml(item.desc).replace(/\n/g, "<br>");
+				var desc = String(item.desc).replace(/₹4,999/g, "₹1").replace(/4,999/g, "1").replace(/4999/g, "1");
+				descEl.innerHTML = escapeHtml(desc).replace(/\n/g, "<br>");
 			}
 			setText(slide.querySelector(".about-visual-label"), item.label || item.title);
 			var art = slide.querySelector(".about-visual-art");
@@ -262,17 +269,18 @@
 			var el = document.querySelector('[data-price-row="' + key + '"] strong');
 			if (el && value != null) el.textContent = moneyInr(value);
 		}
+		reg.conference_price = conferencePriceValue(reg.conference_price);
 		setPriceRow("conference", reg.conference_price);
 		setPriceRow("youth", reg.youth_price);
 		setPriceRow("pre", reg.pre_price);
 		var priceEl = document.querySelector(".ticket-price-total strong");
-		if (priceEl && !document.querySelector("[data-price-row]") && reg.conference_price != null) {
+		if (priceEl && !document.querySelector("[data-price-row]")) {
 			priceEl.textContent = moneyInr(reg.conference_price);
 		}
 		var note = reg.price_note || "";
-		if (!/1,?999/.test(note) || !/1,?499/.test(note) || /december/i.test(note)) {
+		if (!/1,?999/.test(note) || !/1,?499/.test(note) || /december/i.test(note) || /4,?999/.test(note)) {
 			note =
-				"GST included. Main conference " + moneyInr(reg.conference_price || 4999) +
+				"GST included. Main conference " + moneyInr(reg.conference_price) +
 				" (7th March 2027). Youth conference " + moneyInr(reg.youth_price || 1999) +
 				" (6th March 2027). Pre-conference " + moneyInr(reg.pre_price || 1499) +
 				" (6th March 2027). Youth and Pre-conference can be added for each attendee during registration.";
@@ -339,8 +347,9 @@
 		setText(document.querySelector(".register-flow-meta"), locationCopy(reg.register_meta, "ITC Hotel · 6th – 7th March, 2027"));
 		setText(document.querySelector(".register-flow-chip"), locationCopy(reg.register_chip, "ITC Hotel"));
 
+		reg.conference_price = conferencePriceValue(reg.conference_price);
 		var ticket = document.getElementById("conferenceTicket");
-		if (ticket && reg.conference_price != null) ticket.dataset.price = String(reg.conference_price);
+		if (ticket) ticket.dataset.price = String(reg.conference_price);
 		setText(document.querySelector(".reg-ticket-date"), marchDateCopy(reg.ticket_date, "7th March 2027"));
 		setText(document.querySelector(".reg-ticket-title"), conferenceTitleCopy(reg.ticket_title, "Main Conference"));
 

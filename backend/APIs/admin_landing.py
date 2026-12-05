@@ -110,7 +110,7 @@ DEFAULT_CONTENT: Dict[str, Any] = {
             {
                 "title": "Action 360 Conference",
                 "meta": "7th March 2027 | Full Day",
-                "desc": "A day of inspiring sessions, fresh perspectives, and meaningful connections with Rotary members, business leaders, and professionals.\n\nRegistration Fee: ₹4,999",
+                "desc": "A day of inspiring sessions, fresh perspectives, and meaningful connections with Rotary members, business leaders, and professionals.\n\nRegistration Fee: ₹1",
                 "label": "Conference Day",
                 "src": "images/action-360/about/slide-4.jpg",
                 "alt": "Action 360 Conference full-day session",
@@ -159,8 +159,8 @@ DEFAULT_CONTENT: Dict[str, Any] = {
             "Main Conference — 7th March 2027",
         ],
         "category": "Delegate",
-        "price_note": "GST included. Main conference ₹4,999/- (7th March 2027). Youth conference ₹1,999/- (6th March 2027). Pre-conference ₹1,499/- (6th March 2027). Youth and Pre-conference can be added for each attendee during registration.",
-        "conference_price": 4999,
+        "price_note": "GST included. Main conference ₹1/- (7th March 2027). Youth conference ₹1,999/- (6th March 2027). Pre-conference ₹1,499/- (6th March 2027). Youth and Pre-conference can be added for each attendee during registration.",
+        "conference_price": 1,
         "youth_price": 1999,
         "pre_price": 1499,
         "youth_label": "Youth conference — 6th March 2027",
@@ -329,6 +329,18 @@ def _strip_goa_locations(content: Dict[str, Any]) -> Dict[str, Any]:
             registration["youth_label"] = dreg["youth_label"]
         if _mentions_december(registration.get("pre_label")) or str(registration.get("pre_label") or "").strip().lower() in {"pre conference", "pre-conference"}:
             registration["pre_label"] = dreg["pre_label"]
+        registration["conference_price"] = int(dreg.get("conference_price") or 1)
+        registration["price_note"] = dreg["price_note"]
+    about = content.get("about")
+    if isinstance(about, dict):
+        slides = about.get("slides")
+        if isinstance(slides, list):
+            for slide in slides:
+                if not isinstance(slide, dict):
+                    continue
+                desc = str(slide.get("desc") or "")
+                if "4,999" in desc or "4999" in desc:
+                    slide["desc"] = desc.replace("₹4,999", "₹1").replace("4,999", "1").replace("4999", "1")
     footer = content.get("footer")
     if isinstance(footer, dict):
         copy = str(footer.get("copy") or "")
@@ -883,7 +895,7 @@ def _ensure_a360_public_event(db: Session):
             venue=host.venue or "ITC Hotel",
             start_date=start,
             end_date=host.event_end_date,
-            price=float((DEFAULT_CONTENT.get("registration") or {}).get("conference_price") or 4999),
+            price=float((DEFAULT_CONTENT.get("registration") or {}).get("conference_price") or 1),
             is_published=True,
             is_cancelled=False,
             customer_id=host.customer_id,

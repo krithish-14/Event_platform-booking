@@ -4,7 +4,7 @@
 	let CLUB_MEMBERS = {};
 	let CLUB_OPTIONS = ["Others"];
 	let POSITIONS = ["Rotarian", "ANN", "Annette", "Rotaractor", "Interactor"];
-	let CONFERENCE_PRICE = 4999;
+	let CONFERENCE_PRICE = 1;
 	let YOUTH_PRICE = 1999;
 	let PRE_PRICE = 1499;
 	let YOUTH_LABEL = "Youth conference — 6th March 2027";
@@ -781,7 +781,12 @@
 		const applied = window.JodAction360Landing.applyRegister(payload);
 		if (!applied) return;
 		if (applied.positions && applied.positions.length) POSITIONS = applied.positions.slice();
-		if (applied.conferencePrice) CONFERENCE_PRICE = Number(applied.conferencePrice) || CONFERENCE_PRICE;
+		if (applied.conferencePrice) {
+			const nextPrice = Number(applied.conferencePrice);
+			if (Number.isFinite(nextPrice) && nextPrice > 0 && nextPrice !== 4999) {
+				CONFERENCE_PRICE = nextPrice;
+			}
+		}
 		if (applied.youthPrice) YOUTH_PRICE = Number(applied.youthPrice) || YOUTH_PRICE;
 		if (applied.prePrice) PRE_PRICE = Number(applied.prePrice) || PRE_PRICE;
 		if (applied.youthLabel) YOUTH_LABEL = applied.youthLabel;
