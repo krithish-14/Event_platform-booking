@@ -100,6 +100,29 @@ class Action360TicketFields(unittest.TestCase):
         self.assertEqual(arun["position"], "Guest")
         self.assertFalse(arun.get("gstin"))
 
+    def test_checkin_sessions_match_action_360_schedule(self):
+        from APIs.admin_landing import A360_SESSIONS
+
+        names = [row["session_name"] for row in A360_SESSIONS]
+        self.assertEqual(names, ["Youth Conference", "Pre-conference", "Main Conference"])
+        by_name = {row["session_name"]: row for row in A360_SESSIONS}
+        self.assertEqual(str(by_name["Youth Conference"]["session_date"]), "2027-03-06")
+        self.assertEqual(by_name["Youth Conference"]["start_time"], "09:00")
+        self.assertEqual(by_name["Youth Conference"]["end_time"], "17:00")
+        self.assertEqual(by_name["Pre-conference"]["start_time"], "18:00")
+        self.assertEqual(by_name["Pre-conference"]["end_time"], "22:30")
+        self.assertEqual(str(by_name["Main Conference"]["session_date"]), "2027-03-07")
+        self.assertEqual(by_name["Main Conference"]["start_time"], "08:30")
+        self.assertEqual(by_name["Main Conference"]["end_time"], "20:30")
+
+    def test_record_source_tags_a360_group_and_name(self):
+        from APIs.admin import _record_source
+
+        self.assertEqual(_record_source({"_source": "web"}), "web")
+        self.assertEqual(_record_source({}, {"group_id": "a360_pay_abc_0"}), "web")
+        self.assertEqual(_record_source({"a360_name": "Priya Shah"}), "web")
+        self.assertEqual(_record_source({"Name": "Host form guest"}), "")
+
     def test_payment_family_key_groups_razorpay_indexes(self):
         from APIs.bookings import _payment_family_key
 

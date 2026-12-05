@@ -1084,7 +1084,9 @@ def _serialize_submission(db: Session, row: FormSubmission, booking_id_text: Opt
         price = row.ticket_price
     event = _lookup_event(db, row.event_id)
     source = _record_source(answers, {"group_id": getattr(row, "group_id", "")})
-    event_title = getattr(event, "title", None) or ("Action 360 Conference" if source == "web" else "Event")
+    event_title = getattr(event, "title", None) or "Event"
+    if source == "web":
+        event_title = "Action 360 Conference"
     event_id_out = str(getattr(event, "id", None) or row.event_id or "")
     if booking_id_text is None:
         booking_id_text = form_submission_booking_id(db, getattr(row, "id", None))
@@ -1196,7 +1198,7 @@ def _serialize_payment_proof(db: Session, row: PaymentProof, booking_id_text: Op
         "Bank name": row.bank_name,
         "Transaction ID": row.transaction_id,
     }
-    proof_answers = getattr(row, "answers_json", None)
+    proof_answers = parse_answers_json(getattr(row, "answers_json", None))
     if isinstance(proof_answers, dict):
         for key in ("Club", "Position", "Food preference", "Name", "Source"):
             extra_val = str(proof_answers.get(key) or "").strip()
@@ -1205,7 +1207,9 @@ def _serialize_payment_proof(db: Session, row: PaymentProof, booking_id_text: Op
     source = _record_source(proof_answers, answers)
     if source == "web" and not answers.get("Source"):
         answers["Source"] = "Web"
-    event_title = getattr(event, "title", None) or ("Action 360 Conference" if source == "web" else "Event")
+    event_title = getattr(event, "title", None) or "Event"
+    if source == "web":
+        event_title = "Action 360 Conference"
     event_id_out = str(getattr(event, "id", None) or row.event_id or "")
     if shot:
         answers["Screenshot"] = shot
@@ -1784,12 +1788,15 @@ def list_form_submissions(
             )
         except Exception:
             _db_safe_rollback(db)
+            _fb_answers = parse_answers_json(getattr(row, "answers_json", None))
+            _fb_source = _record_source(_fb_answers)
             items.append({
                 "kind": "payment",
                 "id": row.id,
                 "submission_id": row.id,
                 "event_id": str(getattr(row, "event_id", "") or ""),
-                "event_title": "Event",
+                "event_title": "Action 360 Conference" if _fb_source == "web" else "Event",
+                "source": _fb_source or None,
                 "event_venue": None,
                 "user_email": getattr(row, "attendee_email", "") or "",
                 "attendee_name": getattr(row, "attendee_name", None) or getattr(row, "attendee_email", "") or "Attendee",
@@ -1827,12 +1834,14 @@ def list_form_submissions(
         except Exception:
             _db_safe_rollback(db)
             answers = parse_answers_json(getattr(row, "answers_json", None))
+            _fb_source = _record_source(answers, {"group_id": getattr(row, "group_id", "")})
             items.append({
                 "kind": "form",
                 "id": row.id,
                 "submission_id": row.id,
                 "event_id": str(getattr(row, "event_id", "") or ""),
-                "event_title": "Event",
+                "event_title": "Action 360 Conference" if _fb_source == "web" else "Event",
+                "source": _fb_source or None,
                 "event_venue": None,
                 "user_email": getattr(row, "user_email", "") or "",
                 "attendee_name": getattr(row, "user_email", "") or "Attendee",

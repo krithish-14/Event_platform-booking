@@ -969,13 +969,20 @@ def _ensure_a360_sessions(db: Session, host_event) -> None:
             pass
         return
     by_name = {str(row.session_name or "").strip().lower(): row for row in existing}
+    canonical = {spec["session_name"].strip().lower() for spec in A360_SESSIONS}
     changed = False
-    position = len(existing)
-    for spec in A360_SESSIONS:
+    for row in existing:
+        key = str(row.session_name or "").strip().lower()
+        if key in canonical:
+            continue
+        if row.deleted_at is None:
+            row.deleted_at = utc_now()
+            row.status = "cancelled"
+            changed = True
+    for position, spec in enumerate(A360_SESSIONS, start=1):
         key = spec["session_name"].strip().lower()
         row = by_name.get(key)
         if row is None:
-            position += 1
             row = EventSession(
                 event_id=host_event.event_id,
                 position=position,
@@ -995,6 +1002,8 @@ def _ensure_a360_sessions(db: Session, host_event) -> None:
         row.eligibility_mode = "ticket_types"
         row.eligible_ticket_types = list(spec["eligible_ticket_types"])
         row.status = "active"
+        row.position = position
+        row.deleted_at = None
         changed = True
     if changed:
         try:
