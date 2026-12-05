@@ -1,8 +1,6 @@
-{
+﻿{
 	"version": 1,
 	"include": [
-		"/a360-pay/create-order",
-		"/a360-pay/verify-payment",
 		"/event-details",
 		"/event-details/",
 		"/movie",
@@ -25,7 +23,11 @@
 		"/theatre-setup.html",
 		"/theatre-status",
 		"/theatre-status/",
-		"/theatre-status.html"
+		"/theatre-status.html",
+		"/a360-pay/*",
+		"/api/landing/action-360/create-order",
+		"/api/landing/action-360/verify-payment",
+		"/api/*"
 	],
 	"exclude": []
 }

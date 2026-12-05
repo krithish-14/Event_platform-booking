@@ -33,8 +33,19 @@ async function proxyPayment(context, apiPath) {
 	}
 
 	const headers = new Headers(incoming.headers);
-	headers.delete("host");
-	headers.delete("content-length");
+	[
+		"host",
+		"content-length",
+		"cf-connecting-ip",
+		"cf-ipcountry",
+		"cf-ray",
+		"cf-visitor",
+		"x-forwarded-for",
+		"x-forwarded-proto",
+		"x-real-ip",
+	].forEach(function (name) {
+		headers.delete(name);
+	});
 	headers.set("Accept", "application/json");
 
 	let upstream;
@@ -78,6 +89,9 @@ export async function onRequest(context) {
 	}
 	if (path === "/a360-pay/verify-payment") {
 		return proxyPayment(context, "/api/landing/action-360/verify-payment");
+	}
+	if (path.startsWith("/api/")) {
+		return context.next();
 	}
 	return onEventDetailsRequest(context);
 }

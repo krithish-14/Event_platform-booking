@@ -76,20 +76,33 @@
 			(window.JodAuth && window.JodAuth.API_BASE) ||
 			window.JOD_API_BASE_OVERRIDE ||
 			"";
-		const host = String((window.location && window.location.hostname) || "").toLowerCase();
+		const host = (window.location && window.location.hostname) || "";
 		const localHost = host === "localhost" || host === "127.0.0.1";
 		const fallback = localHost ? "http://127.0.0.1:8001" : "https://api.jodevents.com";
 		return String(fromConfig || fallback).replace(/\/$/, "");
 	}
 
+	function useSameOriginPayProxy() {
+		const host = ((window.location && window.location.hostname) || "").toLowerCase();
+		if (!host || host === "localhost" || host === "127.0.0.1") return false;
+		return (
+			host === "jodevents.com" ||
+			host.endsWith(".jodevents.com") ||
+			host.endsWith(".jodevents-frontend.pages.dev") ||
+			host === "jodevents-frontend.pages.dev"
+		);
+	}
+
 	function createOrderUrl() {
-		// Call the API origin directly. Pages /a360-pay proxies return static 405
-		// (Functions never run for those POSTs), which breaks checkout in the browser.
-		return apiBase() + "/api/landing/action-360/create-order";
+		return useSameOriginPayProxy()
+			? "/a360-pay/create-order"
+			: apiBase() + "/api/landing/action-360/create-order";
 	}
 
 	function verifyPaymentUrl() {
-		return apiBase() + "/api/landing/action-360/verify-payment";
+		return useSameOriginPayProxy()
+			? "/a360-pay/verify-payment"
+			: apiBase() + "/api/landing/action-360/verify-payment";
 	}
 
 	async function postJson(url, body, options) {
