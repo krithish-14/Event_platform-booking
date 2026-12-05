@@ -1,10 +1,7 @@
 {
 	"version": 1,
 	"include": [
-		"/api",
 		"/api/*",
-		"/api/landing/action-360/create-order",
-		"/api/landing/action-360/verify-payment",
 		"/event-details",
 		"/event-details/",
 		"/movie",
