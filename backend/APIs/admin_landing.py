@@ -190,7 +190,7 @@ DEFAULT_CONTENT: Dict[str, Any] = {
             "Main Conference — 7th March 2027",
         ],
         "category": "Delegate",
-        "price_note": "GST included. Main conference ₹1/- (7th March 2027). Youth conference ₹1,999/- (6th March 2027). Pre-conference ₹1,499/- (6th March 2027). Youth and Pre-conference can be added for each attendee during registration.",
+        "price_note": "GST included. Youth conference and Pre-conference can be added for each attendee during registration.",
         "conference_price": 1,
         "youth_price": 1999,
         "pre_price": 1499,
@@ -494,6 +494,10 @@ def _sanitize_content(raw: Any) -> Dict[str, Any]:
         base["hero"]["banner_mode"] = "image"
         base["hero"]["banner_url"] = DEFAULT_CONTENT["hero"]["banner_url"]
         base["hero"]["bg_color"] = DEFAULT_CONTENT["hero"]["bg_color"]
+    else:
+        # Keep the conference page on the current Action 360 hero asset.
+        base["hero"]["banner_mode"] = "image"
+        base["hero"]["banner_url"] = DEFAULT_CONTENT["hero"]["banner_url"]
 
     about = src.get("about") if isinstance(src.get("about"), dict) else {}
     slides_in = about.get("slides") if isinstance(about.get("slides"), list) else None
@@ -882,6 +886,28 @@ def _guest_email(value: Any) -> str:
     if text.endswith("@guest.com"):
         return ""
     return text[:255]
+
+
+_A360_GSTIN_RE = re.compile(r"^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z][1-9A-Z]Z[0-9A-Z]$", re.I)
+
+
+def _normalize_a360_gstin(value: Any) -> str:
+    return re.sub(r"[^0-9A-Z]", "", str(value or "").upper())[:15]
+
+
+def _validate_a360_billing(gstin: Any, company: Any) -> tuple:
+    """GSTIN and company are optional together; if either is set, both are required."""
+    gstin_clean = _normalize_a360_gstin(gstin)
+    company_clean = _clean_str(company, 120)
+    if not gstin_clean and not company_clean:
+        return "", ""
+    if company_clean and not gstin_clean:
+        raise HTTPException(status_code=400, detail="Enter GSTIN when company name is provided.")
+    if gstin_clean and not company_clean:
+        raise HTTPException(status_code=400, detail="Enter company name when GSTIN is provided.")
+    if len(gstin_clean) != 15 or not _A360_GSTIN_RE.match(gstin_clean):
+        raise HTTPException(status_code=400, detail="Enter a valid 15-character GSTIN.")
+    return gstin_clean, company_clean
 
 
 def _ensure_guest_attendee(db: Session, *, email: str, phone: str, name: str) -> User:
@@ -1462,6 +1488,7 @@ async def a360_create_order(
     phone = _in_phone(payload.phone)
     if not email or not phone:
         raise HTTPException(status_code=400, detail="Enter a valid email and 10-digit mobile number.")
+    gstin, company = _validate_a360_billing(payload.gstin, payload.company)
     guest = _ensure_guest_attendee(db, email=email, phone=phone, name=payload.name)
     content = copy.deepcopy(DEFAULT_CONTENT)
     row = _row_or_none(db, "action-360")
@@ -1479,8 +1506,8 @@ async def a360_create_order(
         food=payload.food,
         email=email,
         phone=phone,
-        gstin=_clean_str(payload.gstin, 20),
-        company=_clean_str(payload.company, 120),
+        gstin=gstin,
+        company=company,
     )
     from APIs.payments import _razorpay_client
 
@@ -1501,8 +1528,8 @@ async def a360_create_order(
                     "club": _clean_str(payload.club, 80),
                     "position": _clean_str(payload.position, 40),
                     "food": _clean_str(payload.food, 40),
-                    "gstin": _clean_str(payload.gstin, 20),
-                    "company": _clean_str(payload.company, 40),
+                    "gstin": gstin,
+                    "company": company[:40],
                     "quantity": str(payload.quantity),
                     "youth": "1" if payload.youth else "0",
                     "pre": "1" if payload.pre else "0",
@@ -1593,7 +1620,8 @@ async def a360_verify_payment(
     club = _clean_str(payload.club, 200) or _clean_str(notes.get("club"), 200)
     position = _clean_str(payload.position, 80) or _clean_str(notes.get("position"), 80)
     food = _clean_str(payload.food, 80) or _clean_str(notes.get("food"), 80)
-    gstin = _clean_str(payload.gstin, 20) or _clean_str(notes.get("gstin"), 20)
+    # Prefer payload values; fall back to order notes. Do not re-block paid orders.
+    gstin = _normalize_a360_gstin(_clean_str(payload.gstin, 20) or notes.get("gstin"))
     company = _clean_str(payload.company, 120) or _clean_str(notes.get("company"), 120)
     lines = _a360_ticket_lines(
         content,

@@ -182,8 +182,8 @@
 		if (["default", "image", "video", "color"].indexOf(mode) === -1) mode = "default";
 		var src = mediaUrl(hero.banner_url || "");
 		if (section.classList.contains("hero-banner")) {
-			if (mode === "default") mode = "image";
-			if (!src) src = "images/action-360/hero/banner.jpg";
+			mode = "image";
+			src = "images/action-360/hero/banner.jpg?v=88";
 		}
 		if ((mode === "image" || mode === "video") && !src) {
 			mode = hero.bg_color ? "color" : "default";
@@ -331,22 +331,16 @@
 		}
 		reg.conference_price = conferencePriceValue(reg.conference_price);
 		setPriceRow("conference", reg.conference_price);
-		setPriceRow("youth", reg.youth_price);
-		setPriceRow("pre", reg.pre_price);
+		var youthRow = document.querySelector('[data-price-row="youth"]');
+		var preRow = document.querySelector('[data-price-row="pre"]');
+		if (youthRow) youthRow.remove();
+		if (preRow) preRow.remove();
 		var priceEl = document.querySelector(".ticket-price-total strong");
 		if (priceEl && !document.querySelector("[data-price-row]")) {
 			priceEl.textContent = moneyInr(reg.conference_price);
 		}
-		var note = reg.price_note || "";
-		if (!/1,?999/.test(note) || !/1,?499/.test(note) || /december/i.test(note) || /4,?999/.test(note)) {
-			note =
-				"GST included. Main conference " + moneyInr(reg.conference_price) +
-				" (7th March 2027). Youth conference " + moneyInr(reg.youth_price || 1999) +
-				" (6th March 2027). Pre-conference " + moneyInr(reg.pre_price || 1499) +
-				" (6th March 2027). Youth and Pre-conference can be added for each attendee during registration.";
-		} else if (!/gst included/i.test(note)) {
-			note = "GST included. " + note;
-		}
+		var note =
+			"GST included. Youth conference and Pre-conference can be added for each attendee during registration.";
 		setText(document.querySelector(".ticket-breakdown-note"), note);
 
 		var footer = content.footer || {};
