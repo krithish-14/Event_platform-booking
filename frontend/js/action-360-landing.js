@@ -53,6 +53,14 @@
 		return text;
 	}
 
+	function registerMetaCopy(value) {
+		var fallback = "ITC Grand Chola · 7th March, 2027";
+		var text = locationCopy(value, fallback);
+		text = String(text || "").replace(/6th\s*[–-]\s*/i, "");
+		if (!/7th March/i.test(text)) return fallback;
+		return text;
+	}
+
 	function marchDateCopy(value, fallback) {
 		var text = String(value == null ? "" : value).trim();
 		if (!text || /december/i.test(text)) return fallback;
@@ -413,7 +421,7 @@
 		if (!content) return null;
 		var reg = content.registration || {};
 		setText(document.querySelector(".register-flow-brand"), reg.register_brand);
-		setText(document.querySelector(".register-flow-meta"), locationCopy(reg.register_meta, "ITC Grand Chola · 6th – 7th March, 2027"));
+		setText(document.querySelector(".register-flow-meta"), registerMetaCopy(reg.register_meta));
 		setText(document.querySelector(".register-flow-chip"), locationCopy(reg.register_chip, "ITC Grand Chola"));
 
 		reg.conference_price = conferencePriceValue(reg.conference_price);

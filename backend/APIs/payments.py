@@ -97,6 +97,7 @@ def _auto_issue_and_deliver(
         "ticket_url": (delivery or {}).get("ticket_url"),
         "qr_image_url": (delivery or {}).get("qr_image_url"),
         "email_sent": bool((delivery or {}).get("email_sent")),
+        "email_to": (delivery or {}).get("email_to") or "",
         "whatsapp_sent": bool((delivery or {}).get("whatsapp_sent")),
         "status": "qr_ready" if token else (getattr(row, "status", None) or "payment_submitted"),
         "delivery": delivery,

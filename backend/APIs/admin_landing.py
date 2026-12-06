@@ -210,7 +210,7 @@ DEFAULT_CONTENT: Dict[str, Any] = {
         "pre_label": "Pre conference — 6th March 2027",
         "ticket_date": "7th March 2027",
         "register_brand": "Action 360 Conference",
-        "register_meta": "ITC Grand Chola · 6th – 7th March, 2027",
+        "register_meta": "ITC Grand Chola · 7th March, 2027",
         "register_chip": "ITC Grand Chola",
         "help_phone": "9150904455",
         "positions": ["Rotarian", "ANN", "Annette", "Rotaractor", "Interactor"],
@@ -377,8 +377,13 @@ def _strip_goa_locations(content: Dict[str, Any]) -> Dict[str, Any]:
     registration = content.get("registration")
     if isinstance(registration, dict):
         dreg = defaults["registration"]
-        if _mentions_goa(registration.get("register_meta")) or _mentions_december(registration.get("register_meta")):
+        if (
+            _mentions_goa(registration.get("register_meta"))
+            or _mentions_december(registration.get("register_meta"))
+            or re.search(r"\b6th\b", str(registration.get("register_meta") or ""), re.I)
+        ):
             registration["register_meta"] = dreg["register_meta"]
+        registration["register_meta"] = dreg["register_meta"]
         if _mentions_goa(registration.get("register_chip")):
             registration["register_chip"] = dreg["register_chip"]
         if _mentions_december(registration.get("date_line")):
@@ -1407,6 +1412,67 @@ def _extra_attendees(extras: Any) -> List[Dict[str, Any]]:
     return people
 
 
+def _extras_note_map(extras: List[Dict[str, Any]]) -> Dict[str, str]:
+    notes: Dict[str, str] = {}
+    for i, row in enumerate(extras[:8]):
+        notes[f"ex{i}"] = json.dumps(
+            {
+                "n": (row.get("name") or "")[:40],
+                "e": (row.get("email") or "")[:80],
+                "m": (row.get("phone") or "")[:15],
+                "c": (row.get("club") or "")[:24],
+                "o": (row.get("position") or "")[:16],
+                "f": (row.get("food") or "")[:16],
+                "y": 1 if row.get("youth") else 0,
+                "p": 1 if row.get("pre") else 0,
+            },
+            separators=(",", ":"),
+        )[:256]
+    return notes
+
+
+def _extras_from_notes(notes: Any) -> List[Dict[str, Any]]:
+    if not isinstance(notes, dict):
+        return []
+    rows: List[Dict[str, Any]] = []
+    for i in range(8):
+        raw = notes.get(f"ex{i}")
+        if not raw:
+            break
+        try:
+            parsed = json.loads(raw)
+        except Exception:
+            break
+        if isinstance(parsed, dict):
+            rows.append(parsed)
+    if rows:
+        return _extra_attendees(rows)
+    try:
+        stored = json.loads(notes.get("extras") or notes.get("extra_names") or "[]")
+    except Exception:
+        stored = []
+    if isinstance(stored, list):
+        return _extra_attendees(stored)
+    return []
+
+
+def _merge_a360_extras(payload_extras: Any, notes: Any) -> List[Dict[str, Any]]:
+    extras = _extra_attendees(payload_extras)
+    stored = _extras_from_notes(notes)
+    if not extras:
+        return stored
+    for i, row in enumerate(extras):
+        if i >= len(stored):
+            break
+        if not row.get("email") and stored[i].get("email"):
+            row["email"] = stored[i]["email"]
+        if not row.get("phone") and stored[i].get("phone"):
+            row["phone"] = stored[i]["phone"]
+        row["youth"] = bool(row.get("youth") or stored[i].get("youth"))
+        row["pre"] = bool(row.get("pre") or stored[i].get("pre"))
+    return extras
+
+
 def _a360_ticket_lines(
     content: Dict[str, Any],
     *,
@@ -1430,6 +1496,7 @@ def _a360_ticket_lines(
     primary_club = _clean_str(club, 200)
     primary_position = _clean_str(position, 80)
     primary_food = _clean_str(food, 80)
+    extras_people = _extra_attendees(extras)
     people = [{
         "name": primary,
         "youth": bool(youth),
@@ -1442,20 +1509,22 @@ def _a360_ticket_lines(
         "gstin": _clean_str(gstin, 20),
         "company": _clean_str(company, 120),
         "is_extra": False,
-    }] + _extra_attendees(extras)
-    wanted = max(1, min(int(qty or 1), 40))
-    while len(people) < wanted:
-        people.append({
-            "name": primary,
-            "youth": False,
-            "pre": False,
-            "club": primary_club,
-            "position": primary_position,
-            "food": primary_food,
-            "email": _clean_str(email, 255),
-            "phone": _clean_str(phone, 20),
-        })
-    people = people[:wanted]
+    }] + extras_people
+    if not extras_people:
+        wanted = max(1, min(int(qty or 1), 40))
+        while len(people) < wanted:
+            people.append({
+                "name": primary,
+                "youth": False,
+                "pre": False,
+                "club": primary_club,
+                "position": primary_position,
+                "food": primary_food,
+                "email": _clean_str(email, 255),
+                "phone": _clean_str(phone, 20),
+                "is_extra": False,
+            })
+        people = people[:wanted]
     lines: List[Dict[str, Any]] = []
     for person in people:
         attendee = _clean_str(person.get("name"), 200) or primary
@@ -1593,20 +1662,7 @@ async def a360_create_order(
                     "quantity": str(payload.quantity),
                     "youth": "1" if payload.youth else "0",
                     "pre": "1" if payload.pre else "0",
-                    "extras": json.dumps(
-                        [
-                            {
-                                "n": (row.get("name") or "")[:24],
-                                "c": (row.get("club") or "")[:24],
-                                "o": (row.get("position") or "")[:12],
-                                "f": (row.get("food") or "")[:8],
-                                "y": 1 if row.get("youth") else 0,
-                                "p": 1 if row.get("pre") else 0,
-                            }
-                            for row in _extra_attendees(payload.extras)
-                        ],
-                        separators=(",", ":"),
-                    )[:256],
+                    **_extras_note_map(_extra_attendees(payload.extras)),
                 },
             }
         )
@@ -1669,14 +1725,7 @@ async def a360_verify_payment(
         qty = int(notes.get("quantity") or payload.quantity or 1)
     except (TypeError, ValueError):
         qty = payload.quantity or 1
-    extras = list(payload.extras or [])
-    if not extras:
-        try:
-            stored = json.loads(notes.get("extras") or notes.get("extra_names") or "[]")
-            if isinstance(stored, list):
-                extras = stored
-        except Exception:
-            extras = []
+    extras = _merge_a360_extras(payload.extras, notes)
     club = _clean_str(payload.club, 200) or _clean_str(notes.get("club"), 200)
     position = _clean_str(payload.position, 80) or _clean_str(notes.get("position"), 80)
     food = _clean_str(payload.food, 80) or _clean_str(notes.get("food"), 80)
@@ -1839,9 +1888,40 @@ async def a360_verify_payment(
                 "qr_image_url": (issued or {}).get("qr_image_url") if issued else None,
                 "qr_token": (issued or {}).get("qr_token") if issued else None,
                 "email_sent": bool((issued or {}).get("email_sent")) if issued else False,
+                "email_to": (issued or {}).get("email_to") if issued else "",
                 "whatsapp_sent": bool((issued or {}).get("whatsapp_sent")) if issued else False,
             }
         )
+
+    from APIs.admin import _deliver_ticket as _resend_ticket, _reload_booking
+
+    for ticket_row, line in zip(tickets_out, lines):
+        if not line.get("is_extra"):
+            continue
+        extra_to = _guest_email(line.get("email"))
+        notify = _a360_notify_emails(extra_email=extra_to, buyer_email=email)
+        bid = ticket_row.get("booking_id")
+        if not bid or not notify:
+            continue
+        emailed = str(ticket_row.get("email_to") or "").lower()
+        missing = [addr for addr in notify if addr.lower() not in emailed]
+        if not missing:
+            continue
+        booking = None
+        try:
+            booking = _reload_booking(db, bid)
+        except Exception:
+            booking = None
+        if booking is None:
+            continue
+        try:
+            delivery = _resend_ticket(booking, phone, db=db, notify_emails=notify)
+            if delivery:
+                ticket_row["email_sent"] = bool(delivery.get("email_sent"))
+                ticket_row["email_to"] = delivery.get("email_to") or ticket_row.get("email_to")
+                email_sent = email_sent or bool(delivery.get("email_sent"))
+        except Exception:
+            logger.exception("Action 360 extra ticket email retry failed")
 
     body = {
         "success": True,

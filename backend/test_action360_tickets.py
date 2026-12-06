@@ -379,6 +379,45 @@ class Action360TicketFields(unittest.TestCase):
         self.assertEqual(extra[0]["position"], "Guest")
         self.assertFalse(lines[0].get("is_extra"))
 
+    def test_extra_youth_is_kept_even_when_qty_is_one(self):
+        from APIs.admin_landing import DEFAULT_CONTENT, _a360_ticket_lines, _extras_from_notes, _merge_a360_extras
+
+        lines = _a360_ticket_lines(
+            DEFAULT_CONTENT,
+            qty=1,
+            youth=False,
+            pre=False,
+            primary_name="Priya Shah",
+            email="priya@example.com",
+            extras=[
+                {
+                    "name": "Guest Friend",
+                    "position": "Guest",
+                    "email": "arun@example.com",
+                    "youth": True,
+                    "pre": False,
+                }
+            ],
+        )
+        extra = [row for row in lines if row.get("is_extra")]
+        extra_types = [row["ticket_type"] for row in extra]
+        self.assertEqual(len(extra), 2)
+        self.assertTrue(any("youth" in t.lower() for t in extra_types))
+        self.assertTrue(any("main" in t.lower() for t in extra_types))
+        stored = _extras_from_notes(
+            {
+                "ex0": '{"n":"Guest Friend","e":"arun@example.com","y":1,"p":0}',
+            }
+        )
+        self.assertEqual(stored[0]["email"], "arun@example.com")
+        self.assertTrue(stored[0]["youth"])
+        merged = _merge_a360_extras(
+            [{"name": "Guest Friend", "email": "", "youth": False}],
+            {"ex0": '{"n":"Guest Friend","e":"arun@example.com","y":1,"p":0}'},
+        )
+        self.assertEqual(merged[0]["email"], "arun@example.com")
+        self.assertTrue(merged[0]["youth"])
+
     def test_gstin_requires_company_name(self):
         from fastapi import HTTPException
         from APIs.admin_landing import _validate_a360_billing
