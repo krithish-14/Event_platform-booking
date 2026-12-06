@@ -1334,8 +1334,6 @@ button, a { -webkit-tap-highlight-color: transparent; }
 	height: auto;
 	max-height: 220px;
 	object-fit: contain;
-	background: #000;
-	border-radius: 12px;
 }
 .sponsor-name {
 	margin: 0;
