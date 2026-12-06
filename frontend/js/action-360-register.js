@@ -5,8 +5,8 @@
 	let CLUB_MEMBERS = {};
 	let CLUB_OPTIONS = ["Others"];
 	let CONFERENCE_PRICE = 1;
-	let YOUTH_PRICE = 1999;
-	let PRE_PRICE = 1499;
+	let YOUTH_PRICE = 3;
+	let PRE_PRICE = 2;
 	let YOUTH_LABEL = "Youth conference — 6th March 2027";
 	let PRE_LABEL = "Pre conference — 6th March 2027";
 	const BILL_STORAGE_KEY = "jod_action360_pending_bill";
@@ -1084,8 +1084,18 @@
 				CONFERENCE_PRICE = nextPrice;
 			}
 		}
-		if (applied.youthPrice) YOUTH_PRICE = Number(applied.youthPrice) || YOUTH_PRICE;
-		if (applied.prePrice) PRE_PRICE = Number(applied.prePrice) || PRE_PRICE;
+		if (applied.youthPrice) {
+			const nextYouth = Number(applied.youthPrice);
+			if (Number.isFinite(nextYouth) && nextYouth > 0 && nextYouth !== 1999) {
+				YOUTH_PRICE = nextYouth;
+			}
+		}
+		if (applied.prePrice) {
+			const nextPre = Number(applied.prePrice);
+			if (Number.isFinite(nextPre) && nextPre > 0 && nextPre !== 1499) {
+				PRE_PRICE = nextPre;
+			}
+		}
 		if (applied.youthLabel) YOUTH_LABEL = applied.youthLabel;
 		if (applied.preLabel) PRE_LABEL = applied.preLabel;
 		if (clubSelect) clubSelect.innerHTML = clubOptionsHtml(clubSelect.value);

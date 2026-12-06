@@ -1785,8 +1785,8 @@ button, a { -webkit-tap-highlight-color: transparent; }
 	z-index: 0;
 	pointer-events: none;
 	background:
-		linear-gradient(165deg, rgba(6, 22, 51, .78) 0%, rgba(10, 30, 73, .74) 45%, rgba(6, 22, 51, .88) 100%),
-		url("../images/action-360/about/slide-1.jpg?v=98") center 30% / cover no-repeat;
+		linear-gradient(165deg, rgba(6, 22, 51, .72) 0%, rgba(10, 30, 73, .68) 45%, rgba(6, 22, 51, .84) 100%),
+		url("../images/action-360/register/hall-bg.jpg?v=99") center 42% / cover no-repeat;
 }
 .register-home-link {
 	position: fixed;

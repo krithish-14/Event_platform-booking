@@ -163,6 +163,18 @@
 		return n;
 	}
 
+	function youthPriceValue(value) {
+		var n = Number(value);
+		if (!Number.isFinite(n) || n <= 0 || n === 1999) return 3;
+		return n;
+	}
+
+	function prePriceValue(value) {
+		var n = Number(value);
+		if (!Number.isFinite(n) || n <= 0 || n === 1499) return 2;
+		return n;
+	}
+
 	function moneyInr2(n) {
 		var num = Number(n) || 0;
 		return "₹" + num.toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -410,17 +422,19 @@
 		setText(document.querySelector(".reg-ticket-date"), marchDateCopy(reg.ticket_date, "7th March 2027"));
 		setText(document.querySelector(".reg-ticket-title"), conferenceTitleCopy(reg.ticket_title, "Main Conference"));
 
+		reg.youth_price = youthPriceValue(reg.youth_price);
+		reg.pre_price = prePriceValue(reg.pre_price);
 		document.querySelectorAll('[data-addon="youth"]').forEach(function (youth) {
-			if (reg.youth_price != null) youth.dataset.price = String(reg.youth_price);
+			youth.dataset.price = String(reg.youth_price);
 			var youthTitle = youth.querySelector(".interest-card-title");
 			if (youthTitle) youthTitle.innerHTML = escapeHtml(reg.youth_label || "Youth conference — 6th March 2027") + " <em>*</em>";
-			setText(youth.querySelector(".interest-card-price"), moneyInr2(reg.youth_price != null ? reg.youth_price : 1999));
+			setText(youth.querySelector(".interest-card-price"), moneyInr2(reg.youth_price));
 		});
 		document.querySelectorAll('[data-addon="pre"]').forEach(function (pre) {
-			if (reg.pre_price != null) pre.dataset.price = String(reg.pre_price);
+			pre.dataset.price = String(reg.pre_price);
 			var preTitle = pre.querySelector(".interest-card-title");
 			if (preTitle) preTitle.innerHTML = escapeHtml(reg.pre_label || "Pre conference — 6th March 2027") + " <em>*</em>";
-			setText(pre.querySelector(".interest-card-price"), moneyInr2(reg.pre_price != null ? reg.pre_price : 1499));
+			setText(pre.querySelector(".interest-card-price"), moneyInr2(reg.pre_price));
 		});
 
 		var help = document.getElementById("registerClubHelp");

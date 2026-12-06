@@ -204,8 +204,8 @@ DEFAULT_CONTENT: Dict[str, Any] = {
         "category": "Delegate",
         "price_note": "GST included. Youth conference and Pre-conference can be added for each attendee during registration.",
         "conference_price": 1,
-        "youth_price": 1999,
-        "pre_price": 1499,
+        "youth_price": 3,
+        "pre_price": 2,
         "youth_label": "Youth conference — 6th March 2027",
         "pre_label": "Pre conference — 6th March 2027",
         "ticket_date": "7th March 2027",
@@ -405,6 +405,8 @@ def _strip_goa_locations(content: Dict[str, Any]) -> Dict[str, Any]:
         if _mentions_december(registration.get("pre_label")) or str(registration.get("pre_label") or "").strip().lower() in {"pre conference", "pre-conference"}:
             registration["pre_label"] = dreg["pre_label"]
         registration["conference_price"] = int(dreg.get("conference_price") or 1)
+        registration["youth_price"] = int(dreg.get("youth_price") or 3)
+        registration["pre_price"] = int(dreg.get("pre_price") or 2)
         registration["price_note"] = dreg["price_note"]
     about = content.get("about")
     if isinstance(about, dict):
