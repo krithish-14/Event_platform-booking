@@ -125,7 +125,7 @@ DEFAULT_CONTENT: Dict[str, Any] = {
                 "meta": "Rotary District 3234",
                 "desc": "New Perspective, New Connection, New Experience\n\nA dynamic gathering of Rotary members, business leaders, and professionals, bringing together inspiring voices, fresh ideas, and opportunities to make a meaningful impact.\n\nRegistration Fee: ₹4,999",
                 "label": "Action 360 Conference",
-                "src": "images/action-360/about/slide-1.png",
+                "src": "images/action-360/about/slide-1.jpg",
                 "alt": "Action 360 Conference main stage and panel",
                 "cta": "Register Now",
                 "cta_href": "action-360-register.html",
@@ -135,7 +135,7 @@ DEFAULT_CONTENT: Dict[str, Any] = {
                 "meta": "ITC Grand Chola, Chennai",
                 "desc": "",
                 "label": "Conference Venue",
-                "src": "images/action-360/about/slide-2.png",
+                "src": "images/action-360/about/slide-2.jpg",
                 "alt": "ITC Grand Chola, Chennai",
                 "cta": "Register Now",
                 "cta_href": "action-360-register.html",
@@ -146,7 +146,7 @@ DEFAULT_CONTENT: Dict[str, Any] = {
                 "meta": "Inspiring Minds. Exploring New Ideas.",
                 "desc": "- Invocation & Dance\n- Spiritual Leader – Faith and Religion in Today’s World\n- Live Music by a Leading Artist\n- Business Tycoon – Inspiration & Ambition",
                 "label": "Morning Session",
-                "src": "images/action-360/about/slide-3.png",
+                "src": "images/action-360/about/slide-3.jpg",
                 "alt": "Morning session programme",
                 "cta": "Register Now",
                 "cta_href": "action-360-register.html",
@@ -156,7 +156,7 @@ DEFAULT_CONTENT: Dict[str, Any] = {
                 "meta": "Powerful Stories. Memorable Moments.",
                 "desc": "Afternoon Session:\n- A National Hero – Stories of Impact\n- Entertainment & Special Performances\n- Influencer Session – Ideas, Impact & Inspiration\nEvening Session:\n- Entertainment & Celebration",
                 "label": "Afternoon & Evening Sessions",
-                "src": "images/action-360/about/slide-4.png",
+                "src": "images/action-360/about/slide-4.jpg",
                 "alt": "Afternoon and evening programme",
                 "cta": "Register Now",
                 "cta_href": "action-360-register.html",
@@ -544,6 +544,9 @@ def _sanitize_content(raw: Any) -> Dict[str, Any]:
                 "cta": _clean_str(row.get("cta"), 80),
                 "cta_href": _clean_str(row.get("cta_href"), 80) or "action-360-register.html",
             }
+            src = slide["src"]
+            if "action-360/about/slide-" in src and src.lower().endswith(".png"):
+                slide["src"] = src[:-4] + ".jpg"
             maps_url = _clean_maps_url(row.get("maps_url")) or _clean_maps_url(fallback.get("maps_url"))
             if maps_url:
                 slide["maps_url"] = maps_url

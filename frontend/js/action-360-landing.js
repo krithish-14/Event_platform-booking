@@ -22,6 +22,9 @@
 			var rel = trimmed.charAt(0) === "/" ? trimmed : "/" + trimmed;
 			return apiOrigin() + rel;
 		}
+		if (/images\/action-360\/about\/slide-[1-4]\.(png|jpg)/i.test(trimmed) && trimmed.indexOf("?") === -1) {
+			return trimmed.replace(/\.png$/i, ".jpg") + "?v=98";
+		}
 		return trimmed;
 	}
 
