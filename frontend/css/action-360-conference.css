@@ -1276,7 +1276,8 @@ button, a { -webkit-tap-highlight-color: transparent; }
 .sponsors {
 	position: relative;
 	z-index: 4;
-	padding: 72px 0 88px;
+	scroll-margin-top: 96px;
+	padding: 96px 0 88px;
 	background:
 		radial-gradient(ellipse 70% 55% at 50% 0%, rgba(201, 162, 74, .08), transparent 60%),
 		linear-gradient(180deg, #f7f8fc 0%, #eef1f8 100%);
@@ -2672,7 +2673,7 @@ html.a360-preview-frame body::before {
 		padding: 0 14px;
 		font-size: 10px;
 	}
-	.sponsors { padding: 48px 0 64px; }
+	.sponsors { padding: 72px 0 64px; }
 	.sponsors-inner { width: calc(100% - 36px); }
 	.sponsor-card { width: 100%; padding: 22px; }
 	.about-copy { grid-template-columns: auto minmax(0, 1fr); gap: 12px; }
