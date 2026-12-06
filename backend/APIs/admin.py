@@ -6,7 +6,7 @@ import logging
 import os
 import random
 import secrets
-from typing import Any, Dict, Optional
+from typing import Any, Dict, List, Optional
 from urllib.parse import quote
 
 import threading
@@ -1563,7 +1563,12 @@ def issued_ticket_pdf_response(db: Session, booking: Booking) -> Response:
     )
 
 
-def _deliver_ticket(booking: Booking, phone: str, db: Optional[Session] = None) -> dict:
+def _deliver_ticket(
+    booking: Booking,
+    phone: str,
+    db: Optional[Session] = None,
+    also_emails: Optional[List[str]] = None,
+) -> dict:
     if db is not None:
         booking = ensure_booking_ticket_seats(db, booking) or booking
     tickets = [t for t in (booking.tickets or []) if (t.qr_token or "").strip()]
@@ -1669,13 +1674,51 @@ def _deliver_ticket(booking: Booking, phone: str, db: Optional[Session] = None) 
     except Exception:
         attachments = []
         pdf = None
-    email_sent = send_email(
-        email_addr,
-        f"Your QR ticket — {event_title}",
-        text_body,
-        html_body,
-        attachments=attachments or None,
-    ) if email_addr else False
+    emailed_to: List[str] = []
+    email_sent = False
+    attendee_email = (email_addr or "").strip()
+    if attendee_email:
+        email_sent = bool(
+            send_email(
+                attendee_email,
+                f"Your QR ticket — {event_title}",
+                text_body,
+                html_body,
+                attachments=attachments or None,
+            )
+        )
+        if email_sent:
+            emailed_to.append(attendee_email)
+    seen = {addr.lower() for addr in emailed_to}
+    for copy_to in also_emails or []:
+        dest = str(copy_to or "").strip()
+        if not dest or dest.lower() in seen:
+            continue
+        copy_text = (
+            f"This is a copy of the additional ticket for {attendee}.\n"
+            f"The same ticket was also sent to {attendee_email or 'the attendee'}.\n\n"
+            + text_body
+        )
+        copy_html = html_body.replace(
+            f"<p>Hi {attendee},</p>",
+            (
+                f"<p>This is a copy of the additional ticket for <strong>{attendee}</strong>. "
+                f"The same ticket was also sent to {attendee_email or 'the attendee'}.</p>"
+                f"<p>Hi {attendee},</p>"
+            ),
+            1,
+        )
+        copy_sent = send_email(
+            dest,
+            f"Additional ticket for {attendee} — {event_title}",
+            copy_text,
+            copy_html,
+            attachments=attachments or None,
+        )
+        if copy_sent:
+            email_sent = True
+            emailed_to.append(dest)
+            seen.add(dest.lower())
 
     wa_text = (
         f"Hi {attendee}, your JOD Events ticket for {event_title} is ready.\n"
@@ -1711,7 +1754,7 @@ def _deliver_ticket(booking: Booking, phone: str, db: Optional[Session] = None) 
         "qr_token": token,
         "ticket_count": len(tickets),
         "email_sent": bool(email_sent),
-        "email_to": email_addr,
+        "email_to": ", ".join(emailed_to) if emailed_to else email_addr,
         "whatsapp_sent": bool(wa_sent),
         "whatsapp_channel": wa_channel,
         "whatsapp_url": wa_link,

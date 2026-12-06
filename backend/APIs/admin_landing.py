@@ -546,9 +546,9 @@ def _sanitize_content(raw: Any) -> Dict[str, Any]:
                 "cta": _clean_str(row.get("cta"), 80),
                 "cta_href": _clean_str(row.get("cta_href"), 80) or "action-360-register.html",
             }
-            src = slide["src"]
-            if "action-360/about/slide-" in src and src.lower().endswith(".png"):
-                slide["src"] = src[:-4] + ".jpg"
+            slide_src = slide["src"]
+            if "action-360/about/slide-" in slide_src and slide_src.lower().endswith(".png"):
+                slide["src"] = slide_src[:-4] + ".jpg"
             maps_url = _clean_maps_url(row.get("maps_url")) or _clean_maps_url(fallback.get("maps_url"))
             if maps_url:
                 slide["maps_url"] = maps_url
@@ -1351,6 +1351,15 @@ def _truthy_flag(value: Any) -> bool:
     return text in {"1", "true", "yes", "y"}
 
 
+def _a360_copy_emails(*, attendee_email: str, buyer_email: str) -> List[str]:
+    """If an additional attendee has their own email, also send that ticket to the buyer."""
+    extra = _guest_email(attendee_email)
+    buyer = _guest_email(buyer_email)
+    if extra and buyer and extra != buyer:
+        return [buyer]
+    return []
+
+
 def _extra_attendees(extras: Any) -> List[Dict[str, Any]]:
     people: List[Dict[str, Any]] = []
     if not extras:
@@ -1777,7 +1786,12 @@ async def a360_verify_payment(
         issued = None
         if event_id:
             try:
-                issued = _auto_issue_and_deliver(db, proof, submission_id=submission_id)
+                issued = _auto_issue_and_deliver(
+                    db,
+                    proof,
+                    submission_id=submission_id,
+                    also_emails=_a360_copy_emails(attendee_email=line_email, buyer_email=email),
+                )
             except Exception:
                 logger.exception("Action 360 ticket issue failed for %s", ticket_type)
         if issued:

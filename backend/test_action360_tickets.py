@@ -345,6 +345,39 @@ class Action360TicketFields(unittest.TestCase):
         self.assertEqual(saved.get("event_id"), "host-event-id")
         self.assertEqual(saved.get("linked_event_id"), "public-event-id")
 
+    def test_additional_ticket_email_also_copies_primary(self):
+        from APIs.admin_landing import _a360_copy_emails
+
+        self.assertEqual(
+            _a360_copy_emails(attendee_email="arun@example.com", buyer_email="priya@example.com"),
+            ["priya@example.com"],
+        )
+        self.assertEqual(
+            _a360_copy_emails(attendee_email="priya@example.com", buyer_email="priya@example.com"),
+            [],
+        )
+        self.assertEqual(
+            _a360_copy_emails(attendee_email="", buyer_email="priya@example.com"),
+            [],
+        )
+        self.assertEqual(
+            _a360_copy_emails(attendee_email="not-an-email", buyer_email="priya@example.com"),
+            [],
+        )
+
+    def test_gstin_requires_company_name(self):
+        from fastapi import HTTPException
+        from APIs.admin_landing import _validate_a360_billing
+
+        self.assertEqual(_validate_a360_billing("", ""), ("", ""))
+        gstin, company = _validate_a360_billing("27AAAAA0000A1Z5", "Shah & Co")
+        self.assertEqual(gstin, "27AAAAA0000A1Z5")
+        self.assertEqual(company, "Shah & Co")
+        with self.assertRaises(HTTPException):
+            _validate_a360_billing("27AAAAA0000A1Z5", "")
+        with self.assertRaises(HTTPException):
+            _validate_a360_billing("", "Shah & Co")
+
 
 if __name__ == "__main__":
     unittest.main()

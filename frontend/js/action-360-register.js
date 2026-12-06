@@ -285,6 +285,40 @@
 		if (submitMobileBtn) submitMobileBtn.disabled = !ok;
 	}
 
+	function syncBillingRequired() {
+		const gstinEl = document.getElementById("primaryGstin");
+		const companyEl = document.getElementById("primaryCompany");
+		const gstin = sanitizeGstin((gstinEl && gstinEl.value) || "");
+		const company = ((companyEl && companyEl.value) || "").trim();
+		const gstinRequired = Boolean(company);
+		const companyRequired = Boolean(gstin);
+
+		const gstinLabel = document.getElementById("primaryGstinLabel");
+		const companyLabel = document.getElementById("primaryCompanyLabel");
+		if (gstinLabel) gstinLabel.innerHTML = gstinRequired ? "GSTIN <em>*</em>" : "GSTIN";
+		if (companyLabel) companyLabel.innerHTML = companyRequired ? "Company name <em>*</em>" : "Company name";
+
+		const gstinHint = document.getElementById("primaryGstinHint");
+		const companyHint = document.getElementById("primaryCompanyHint");
+		if (gstinHint) {
+			gstinHint.textContent = gstinRequired
+				? "Required when company name is entered. Must be exactly 15 characters."
+				: "Optional. Must be exactly 15 characters if entered.";
+		}
+		if (companyHint) {
+			companyHint.textContent = companyRequired
+				? "Required when GSTIN is entered."
+				: "Optional unless GSTIN is entered.";
+		}
+		if (companyEl) {
+			companyEl.placeholder = companyRequired ? "Enter company name" : "Optional";
+			companyEl.setAttribute("aria-required", companyRequired ? "true" : "false");
+		}
+		if (gstinEl) {
+			gstinEl.setAttribute("aria-required", gstinRequired ? "true" : "false");
+		}
+	}
+
 	function updateStep2Summary() {
 		const totals = buildTotals(attendeeCount());
 		paintSummaryLines("summaryLines", totals);
@@ -295,6 +329,7 @@
 		setText("sumTotalLine", money2(totals.total));
 		setText("sumTotal3", money2(totals.total));
 		setText("mobilePayTotal", money2(totals.total));
+		syncBillingRequired();
 		setContinueEnabled(validatePrimary(false) && extrasValid());
 		return totals;
 	}
@@ -350,8 +385,13 @@
 			fail("primaryAddons", "Answer both conference participation questions.");
 		}
 		const gstin = sanitizeGstin(((document.getElementById("primaryGstin") || {}).value || ""));
-		if (gstin && gstin.length !== 15) fail("primaryGstin", "GSTIN must be exactly 15 characters.");
-		else if (gstin && !GSTIN_RE.test(gstin)) fail("primaryGstin", "Enter a valid 15-character GSTIN.");
+		const company = ((document.getElementById("primaryCompany") || {}).value || "").trim();
+		if (gstin || company) {
+			if (!gstin) fail("primaryGstin", "Enter GSTIN when company name is provided.");
+			else if (gstin.length !== 15) fail("primaryGstin", "GSTIN must be exactly 15 characters.");
+			else if (!GSTIN_RE.test(gstin)) fail("primaryGstin", "Enter a valid 15-character GSTIN.");
+			if (!company) fail("primaryCompany", "Enter company name when GSTIN is provided.");
+		}
 		return ok;
 	}
 
@@ -1233,6 +1273,7 @@
 		});
 
 		syncCategoryFields();
+		syncBillingRequired();
 		paintStep1();
 		setStep(1);
 

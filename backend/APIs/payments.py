@@ -32,7 +32,12 @@ router = APIRouter()
 razorpay_router = APIRouter()
 
 
-def _auto_issue_and_deliver(db: Session, row: PaymentProof, submission_id: Optional[int] = None) -> dict:
+def _auto_issue_and_deliver(
+    db: Session,
+    row: PaymentProof,
+    submission_id: Optional[int] = None,
+    also_emails: Optional[list] = None,
+) -> dict:
     """
     Mint unique QR tickets, then deliver via email / WhatsApp / website.
     Delivery failures must not hide a successfully minted ticket.
@@ -69,7 +74,12 @@ def _auto_issue_and_deliver(db: Session, row: PaymentProof, submission_id: Optio
 
     delivery = None
     try:
-        delivery = _deliver_ticket(booking, row.attendee_phone or getattr(booking, "receiver_phone", None) or "", db=db)
+        delivery = _deliver_ticket(
+            booking,
+            row.attendee_phone or getattr(booking, "receiver_phone", None) or "",
+            db=db,
+            also_emails=also_emails,
+        )
         token = token or delivery.get("qr_token")
     except Exception:
         logger.exception(
