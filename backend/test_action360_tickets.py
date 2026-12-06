@@ -108,7 +108,9 @@ class Action360TicketFields(unittest.TestCase):
         cleaned = _sanitize_content({"about": {"slides": [{"title": "Action 360 Conference", "meta": "6 & 7 March 2027", "desc": "A two-day Rotary District Conference."}]}})
         titles = [row["title"] for row in cleaned["about"]["slides"]]
         self.assertEqual(titles[0], "Action 360 Conference")
-        self.assertEqual(titles[3], "Conference Programme Schedule")
+        self.assertEqual(titles[1], "Conference Venue")
+        self.assertEqual(titles[2], "Morning Session")
+        self.assertEqual(titles[3], "Afternoon & Evening Sessions")
         self.assertIn("4,999", cleaned["about"]["slides"][0]["desc"])
         self.assertEqual(cleaned["hero"]["banner_mode"], "image")
         self.assertIn("hero/banner.jpg", cleaned["hero"]["banner_url"])
@@ -143,7 +145,8 @@ class Action360TicketFields(unittest.TestCase):
         self.assertEqual(cleaned["registration"]["ticket_title"], "Action 360 Rotary International District 3234")
         self.assertEqual(cleaned["registration"]["date_line"], "7th · March · 2027")
         self.assertEqual(cleaned["footer"]["title"], "")
-        self.assertIn("7th", cleaned["footer"]["copy"])
+        self.assertEqual(cleaned["footer"]["copy"], "")
+        self.assertEqual(cleaned["registration"]["points"], ["Main Conference — 7th March 2027"])
 
     def test_checkin_sessions_match_action_360_schedule(self):
         from APIs.admin_landing import A360_SESSIONS

@@ -96,7 +96,7 @@
 			if (/^A Day of Inspiration/i.test(trimmed)) return;
 			var bullet = trimmed.replace(/^[-•]\s*/, "");
 			var isBullet = /^[-•]\s+/.test(trimmed);
-			if (!isBullet && /session|evening/i.test(trimmed) && trimmed.length < 40) {
+			if (!isBullet && /session/i.test(trimmed) && trimmed.length < 40) {
 				current = { title: trimmed.replace(/:$/, ""), items: [] };
 				blocks.push(current);
 				return;
@@ -119,12 +119,20 @@
 	function renderAboutDesc(el, text) {
 		if (!el) return;
 		var raw = String(text == null ? "" : text);
-		if (/Morning Session/i.test(raw) && /Afternoon Session/i.test(raw)) {
+		if (/^[-•]\s+/m.test(raw) || /Session:\s*$/m.test(raw) || (/Session/i.test(raw) && /[-•]/.test(raw))) {
 			el.classList.add("about-programme");
 			revealTarget(el).innerHTML = programmeHtml(raw);
 			return;
 		}
-		revealTarget(el).innerHTML = escapeHtml(raw).replace(/\n/g, "<br>");
+		if (!raw.trim()) {
+			revealTarget(el).innerHTML = "";
+			return;
+		}
+		var html = escapeHtml(raw).replace(/\n/g, "<br>");
+		if (/^New Perspective/i.test(raw.trim())) {
+			html = html.replace(/^([^<]+)/, "<strong>$1</strong>");
+		}
+		revealTarget(el).innerHTML = html;
 	}
 
 	function setMeta(attr, key, value) {
@@ -275,8 +283,17 @@
 			}
 			var cta = slide.querySelector(".about-cta");
 			if (cta && item.cta) {
-				revealTarget(cta).textContent = String(item.cta).replace(/\s*→\s*$/u, "").trim() || "Register now";
+				revealTarget(cta).textContent = String(item.cta).replace(/\s*→\s*$/u, "").trim() || "Register Now";
 				if (item.cta_href) cta.setAttribute("href", item.cta_href);
+			}
+			var maps = slide.querySelector(".about-maps");
+			if (maps) {
+				if (item.maps_url) {
+					maps.href = item.maps_url;
+					maps.hidden = false;
+				} else if (!(maps.getAttribute("href") || "").trim()) {
+					maps.hidden = true;
+				}
 			}
 		});
 
@@ -309,13 +326,14 @@
 		if (ticketTitle) {
 			ticketTitle.innerHTML = "<strong>" + escapeHtml(conferenceTitleCopy(reg.ticket_title, "Action 360 Rotary International District 3234")) + "</strong>";
 		}
-		var defaultPoints = [
-			"Youth Conference — 6th March 2027 morning · 9:00 AM – 5:00 PM",
-			"Pre-conference — 6th March 2027 evening · 6:00 PM – 10:30 PM",
-			"Main Conference — 7th March 2027"
-		];
+		var defaultPoints = ["Main Conference — 7th March 2027"];
 		var points = Array.isArray(reg.points) ? reg.points : [];
-		if (!points.length || points.some(function (p) { return /december/i.test(String(p)); })) {
+		if (
+			!points.length ||
+			points.some(function (p) {
+				return /december|youth conference|pre-?conference/i.test(String(p));
+			})
+		) {
 			points = defaultPoints;
 		}
 		var pointsEl = document.querySelector(".ticket-card-points");
@@ -346,7 +364,8 @@
 		var footer = content.footer || {};
 		var footerCopy = document.querySelector(".footer-brand-copy");
 		if (footerCopy) {
-			footerCopy.innerHTML = escapeHtml(footerDetailsCopy(footer.copy)).replace(/\n/g, "<br>");
+			footerCopy.innerHTML = "";
+			footerCopy.hidden = true;
 		}
 		var phoneLink = document.querySelector('.footer-menu a[href^="tel:"], .footer-contact-item[href^="tel:"]');
 		if (phoneLink && footer.phone) {

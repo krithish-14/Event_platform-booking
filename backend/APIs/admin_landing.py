@@ -109,42 +109,43 @@ DEFAULT_CONTENT: Dict[str, Any] = {
         "slides": [
             {
                 "title": "Action 360 Conference",
-                "meta": "7th March 2027 | Full Day",
-                "desc": "A day of inspiring sessions, fresh perspectives, and meaningful connections with Rotary members, business leaders, and professionals.\n\nRegistration Fee: ₹4,999",
+                "meta": "Rotary District 3234",
+                "desc": "New Perspective, New Connection, New Experience\n\nA dynamic gathering of Rotary members, business leaders, and professionals, bringing together inspiring voices, fresh ideas, and opportunities to make a meaningful impact.\n\nRegistration Fee: ₹4,999",
                 "label": "Action 360 Conference",
                 "src": "images/action-360/about/slide-1.png",
                 "alt": "Action 360 Conference main stage and panel",
-                "cta": "Register now",
+                "cta": "Register Now",
                 "cta_href": "action-360-register.html",
             },
             {
-                "title": "Youth Conference",
-                "meta": "6th March 2027 | 9:00 AM – 5:00 PM",
-                "desc": "A day for young minds to learn, share ideas, build connections, and gain new perspectives through engaging sessions and shared experiences.\n\nRegistration Fee: ₹1,999 (Lunch Included)",
-                "label": "Youth Conference",
+                "title": "Conference Venue",
+                "meta": "ITC Grand Chola, Chennai",
+                "desc": "",
+                "label": "Conference Venue",
                 "src": "images/action-360/about/slide-2.png",
-                "alt": "Youth Conference speakers and students",
-                "cta": "Register now",
+                "alt": "ITC Grand Chola, Chennai",
+                "cta": "Register Now",
                 "cta_href": "action-360-register.html",
+                "maps_url": "https://share.google/yMz8ewoubVtIit0Ml",
             },
             {
-                "title": "Pre-Conference Evening",
-                "meta": "6th March 2027 | Evening",
-                "desc": "An evening to connect, unwind, and kick off the Action 360 Conference with fellow Rotarians and participants.\n\nRegistration Fee: ₹1,499",
-                "label": "Pre-Conference Evening",
+                "title": "Morning Session",
+                "meta": "Inspiring Minds. Exploring New Ideas.",
+                "desc": "- Invocation & Dance\n- Spiritual Leader – Faith and Religion in Today’s World\n- Live Music by a Leading Artist\n- Business Tycoon – Inspiration & Ambition",
+                "label": "Morning Session",
                 "src": "images/action-360/about/slide-3.png",
-                "alt": "Pre-Conference Evening reception",
-                "cta": "Register now",
+                "alt": "Morning session programme",
+                "cta": "Register Now",
                 "cta_href": "action-360-register.html",
             },
             {
-                "title": "Conference Programme Schedule",
-                "meta": "A Day of Inspiration, Ideas & Entertainment",
-                "desc": "Morning Session:\n- Invocation & Dance\n- Spiritual Leader – Faith and Religion in Today’s World\n- Live Music by a Leading Artist\n- Business Tycoon – Inspiration & Ambition\nAfternoon Session:\n- A National Hero – Stories of impact\n- Entertainment & Special Performances\n- Influencer Session – Ideas, Impact & Inspiration\nEvening:\n- Entertainment & Celebration",
-                "label": "Conference Programme",
+                "title": "Afternoon & Evening Sessions",
+                "meta": "Powerful Stories. Memorable Moments.",
+                "desc": "Afternoon Session:\n- A National Hero – Stories of Impact\n- Entertainment & Special Performances\n- Influencer Session – Ideas, Impact & Inspiration\nEvening Session:\n- Entertainment & Celebration",
+                "label": "Afternoon & Evening Sessions",
                 "src": "images/action-360/about/slide-4.png",
-                "alt": "Action 360 Conference programme highlights",
-                "cta": "Register now",
+                "alt": "Afternoon and evening programme",
+                "cta": "Register Now",
                 "cta_href": "action-360-register.html",
             },
         ]
@@ -185,8 +186,6 @@ DEFAULT_CONTENT: Dict[str, Any] = {
         "date_line": "7th · March · 2027",
         "ticket_title": "Action 360 Rotary International District 3234",
         "points": [
-            "Youth Conference — 6th March 2027 morning · 9:00 AM – 5:00 PM",
-            "Pre-conference — 6th March 2027 evening · 6:00 PM – 10:30 PM",
             "Main Conference — 7th March 2027",
         ],
         "category": "Delegate",
@@ -232,7 +231,7 @@ DEFAULT_CONTENT: Dict[str, Any] = {
     },
     "footer": {
         "title": "",
-        "copy": "Action 360 Conference\nRotary International District 3234\n6 & 7th March 2027\nITC Grand Chola, Chennai",
+        "copy": "",
         "phone": "9150904455",
         "email": "contact@jodevents.com",
     },
@@ -290,8 +289,9 @@ def _clean_maps_url(value: Any) -> str:
         "maps.google.com",
         "www.google.com",
         "google.com",
+        "share.google",
     }
-    if host in allowed or host.endswith(".google.com") or host.endswith(".goo.gl"):
+    if host in allowed or host.endswith(".google.com") or host.endswith(".goo.gl") or host.endswith(".share.google"):
         return text
     return ""
 
@@ -380,7 +380,10 @@ def _strip_goa_locations(content: Dict[str, Any]) -> Dict[str, Any]:
         ).strip() in {"Main Conference", "Conference"}:
             registration["ticket_title"] = dreg["ticket_title"]
         points = registration.get("points")
-        if isinstance(points, list) and any(_mentions_december(item) for item in points):
+        if isinstance(points, list) and (
+            any(_mentions_december(item) for item in points)
+            or any(re.search(r"youth conference|pre-?conference", str(item or ""), re.I) for item in points)
+        ):
             registration["points"] = list(dreg["points"])
         if _mentions_december(registration.get("price_note")):
             registration["price_note"] = dreg["price_note"]
@@ -401,13 +404,8 @@ def _strip_goa_locations(content: Dict[str, Any]) -> Dict[str, Any]:
         title = str(footer.get("title") or "")
         if title.strip() in {"Leadership & Service", "Action 360 Conference"}:
             footer["title"] = ""
-        if (
-            _mentions_goa(copy)
-            or "hosted with JOD Events" in copy
-            or ("ITC Hotel" in copy and "Grand Chola" not in copy)
-            or ("6 & 7 March" in copy and "7th" not in copy)
-        ):
-            footer["copy"] = defaults["footer"]["copy"]
+        if copy.strip():
+            footer["copy"] = ""
     venue = content.get("venue")
     if isinstance(venue, dict):
         maps_url = _clean_maps_url(venue.get("maps_url"))
@@ -452,7 +450,9 @@ def _is_legacy_about(slides: Any) -> bool:
     titles = [str((row or {}).get("title") or "") for row in slides if isinstance(row, dict)]
     if "Leadership Learning" in titles or "A Goa Experience" in titles:
         return True
-    return "Conference Programme Schedule" not in titles
+    if "Youth Conference" in titles or "Pre-Conference Evening" in titles or "Conference Programme Schedule" in titles:
+        return True
+    return "Morning Session" not in titles or "Conference Venue" not in titles
 
 
 def _sanitize_content(raw: Any) -> Dict[str, Any]:
@@ -507,18 +507,20 @@ def _sanitize_content(raw: Any) -> Dict[str, Any]:
         for index, item in enumerate(slides_in[:4]):
             row = item if isinstance(item, dict) else {}
             fallback = default_slides[index] if index < len(default_slides) else {}
-            slides.append(
-                {
-                    "title": _clean_str(row.get("title"), 120),
-                    "meta": _clean_str(row.get("meta"), 160),
-                    "desc": _clean_str(row.get("desc"), 2000),
-                    "label": _clean_str(row.get("label"), 80),
-                    "src": _clean_url(row.get("src")) or fallback.get("src", ""),
-                    "alt": _clean_str(row.get("alt"), 160) or fallback.get("alt", ""),
-                    "cta": _clean_str(row.get("cta"), 80),
-                    "cta_href": _clean_str(row.get("cta_href"), 80) or "#schedule",
-                }
-            )
+            slide = {
+                "title": _clean_str(row.get("title"), 120),
+                "meta": _clean_str(row.get("meta"), 160),
+                "desc": _clean_str(row.get("desc"), 2000),
+                "label": _clean_str(row.get("label"), 80),
+                "src": _clean_url(row.get("src")) or fallback.get("src", ""),
+                "alt": _clean_str(row.get("alt"), 160) or fallback.get("alt", ""),
+                "cta": _clean_str(row.get("cta"), 80),
+                "cta_href": _clean_str(row.get("cta_href"), 80) or "action-360-register.html",
+            }
+            maps_url = _clean_maps_url(row.get("maps_url")) or _clean_maps_url(fallback.get("maps_url"))
+            if maps_url:
+                slide["maps_url"] = maps_url
+            slides.append(slide)
         if slides:
             base["about"]["slides"] = slides
     if _is_legacy_about(base["about"]["slides"]):

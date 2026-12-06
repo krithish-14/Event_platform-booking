@@ -733,6 +733,30 @@ button, a { -webkit-tap-highlight-color: transparent; }
 .about-prog-block li {
 	margin: 0 0 3px;
 }
+.about-maps {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	width: max-content;
+	min-height: 42px;
+	margin: 0 0 14px;
+	padding: 0 22px;
+	border-radius: 999px;
+	background: #edb958;
+	color: #0A1E49;
+	box-shadow: 0 8px 18px rgba(10, 30, 73, .14);
+	font-family: "Outfit", "DM Sans", sans-serif;
+	font-size: 12px;
+	font-weight: 700;
+	letter-spacing: .08em;
+	text-transform: uppercase;
+	transition: transform .25s ease, filter .25s ease;
+}
+.about-maps:hover {
+	transform: translateY(-2px);
+	filter: brightness(1.05);
+	color: #0A1E49;
+}
 .about-cta {
 	display: inline-flex;
 	align-items: center;
@@ -1262,46 +1286,31 @@ button, a { -webkit-tap-highlight-color: transparent; }
 	margin: 0 auto;
 }
 .footer-top {
-	display: grid;
-	grid-template-columns: minmax(0, 1.15fr) minmax(220px, 0.7fr);
-	gap: clamp(36px, 8vw, 120px);
-	align-items: start;
-	padding-bottom: 48px;
+	display: block;
+	padding-bottom: 36px;
 }
-.footer-headline,
-.footer-brand-title {
-	margin: 0 0 22px;
-	color: #fff;
-	font-family: "Outfit", "DM Sans", sans-serif;
-	font-size: clamp(40px, 5vw, 64px);
-	font-weight: 600;
-	letter-spacing: -.04em;
-	line-height: .95;
-}
-.footer-brand-copy {
-	margin: 0;
-	max-width: 36ch;
-	color: rgba(255, 255, 255, .72);
-	font-size: 14px;
-	font-weight: 400;
-	line-height: 1.7;
+.footer-brand {
+	display: none;
 }
 .footer-menu {
 	display: flex;
 	flex-direction: column;
-	gap: 11px;
-	padding-top: 8px;
+	align-items: flex-start;
+	gap: 10px;
+	padding-top: 0;
 }
 .footer-menu a {
-	color: #fff;
-	font-size: clamp(22px, 2.4vw, 32px);
-	font-weight: 400;
-	line-height: 1.15;
+	color: rgba(255, 255, 255, .9);
+	font-size: 15px;
+	font-weight: 500;
+	letter-spacing: .02em;
+	line-height: 1.4;
 	width: fit-content;
-	transition: opacity .2s ease;
+	transition: opacity .2s ease, color .2s ease;
 }
 .footer-menu a:hover {
-	opacity: .72;
+	opacity: 1;
+	color: #fff;
 }
 .footer-legal {
 	display: flex;
@@ -1332,7 +1341,6 @@ button, a { -webkit-tap-highlight-color: transparent; }
 	z-index: 1;
 	margin: 8px 0 0;
 	padding: 0 4vw 8px;
-	color: #d4b15a;
 	font-family: "Outfit", "DM Sans", sans-serif;
 	font-size: clamp(80px, 19vw, 280px);
 	font-weight: 700;
@@ -1342,32 +1350,14 @@ button, a { -webkit-tap-highlight-color: transparent; }
 	text-transform: uppercase;
 	user-select: none;
 	pointer-events: none;
-}
-.footer-giant-muted {
-	color: #b89543;
-	opacity: .55;
+	background: linear-gradient(100deg, #1a6cff 0%, #7b5cff 32%, #e84bb5 66%, #ff8a3d 100%);
+	-webkit-background-clip: text;
+	background-clip: text;
+	color: transparent;
+	-webkit-text-fill-color: transparent;
 }
 .footer-top-btn {
-	position: absolute;
-	right: clamp(18px, 3vw, 42px);
-	bottom: clamp(28px, 6vw, 72px);
-	z-index: 3;
-	width: 52px;
-	height: 52px;
-	display: inline-flex;
-	align-items: center;
-	justify-content: center;
-	border-radius: 50%;
-	background: #f08a2a;
-	color: #fff;
-	font-size: 22px;
-	line-height: 1;
-	box-shadow: 0 10px 24px rgba(0, 0, 0, .22);
-	transition: transform .25s ease, filter .25s ease;
-}
-.footer-top-btn:hover {
-	transform: translateY(-3px);
-	filter: brightness(1.06);
+	display: none;
 }
 
 /* ===================== REGISTER FLOW ===================== */
@@ -2556,10 +2546,8 @@ html.a360-preview-frame body::before {
 	.ticket-card { padding: 22px 18px 20px; }
 	.site-footer { padding: 48px 0 0; }
 	.site-footer-inner { width: calc(100% - 36px); }
-	.footer-top { grid-template-columns: 1fr; gap: 28px; padding-bottom: 28px; }
-	.footer-headline,
-	.footer-brand-title { font-size: clamp(32px, 10vw, 44px); }
-	.footer-menu a { font-size: 22px; }
+	.footer-top { padding-bottom: 24px; }
+	.footer-menu a { font-size: 15px; }
 	.footer-legal { flex-direction: column; align-items: flex-start; gap: 12px; }
 	.footer-giant { font-size: clamp(56px, 18vw, 96px); padding: 0 18px 12px; }
 	.footer-top-btn { right: 16px; bottom: 22px; width: 44px; height: 44px; }
