@@ -4,9 +4,9 @@
 	const CATEGORIES = ["Rotarian", "ANN", "Annette", "Rotaractor", "Guest"];
 	let CLUB_MEMBERS = {};
 	let CLUB_OPTIONS = ["Others"];
-	let CONFERENCE_PRICE = 1;
-	let YOUTH_PRICE = 3;
-	let PRE_PRICE = 2;
+	let CONFERENCE_PRICE = 4999;
+	let YOUTH_PRICE = 1999;
+	let PRE_PRICE = 1499;
 	let YOUTH_LABEL = "Youth conference — 6th March 2027";
 	let PRE_LABEL = "Pre conference — 6th March 2027";
 	const BILL_STORAGE_KEY = "jod_action360_pending_bill";
@@ -1120,19 +1120,19 @@
 		if (!applied) return;
 		if (applied.conferencePrice) {
 			const nextPrice = Number(applied.conferencePrice);
-			if (Number.isFinite(nextPrice) && nextPrice > 0 && nextPrice !== 4999) {
+			if (Number.isFinite(nextPrice) && nextPrice > 0 && nextPrice !== 1) {
 				CONFERENCE_PRICE = nextPrice;
 			}
 		}
 		if (applied.youthPrice) {
 			const nextYouth = Number(applied.youthPrice);
-			if (Number.isFinite(nextYouth) && nextYouth > 0 && nextYouth !== 1999) {
+			if (Number.isFinite(nextYouth) && nextYouth > 0 && nextYouth !== 3) {
 				YOUTH_PRICE = nextYouth;
 			}
 		}
 		if (applied.prePrice) {
 			const nextPre = Number(applied.prePrice);
-			if (Number.isFinite(nextPre) && nextPre > 0 && nextPre !== 1499) {
+			if (Number.isFinite(nextPre) && nextPre > 0 && nextPre !== 2) {
 				PRE_PRICE = nextPre;
 			}
 		}

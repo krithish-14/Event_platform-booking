@@ -167,19 +167,19 @@
 
 	function conferencePriceValue(value) {
 		var n = Number(value);
-		if (!Number.isFinite(n) || n <= 0 || n === 4999) return 1;
+		if (!Number.isFinite(n) || n <= 0 || n === 1) return 4999;
 		return n;
 	}
 
 	function youthPriceValue(value) {
 		var n = Number(value);
-		if (!Number.isFinite(n) || n <= 0 || n === 1999) return 3;
+		if (!Number.isFinite(n) || n <= 0 || n === 3) return 1999;
 		return n;
 	}
 
 	function prePriceValue(value) {
 		var n = Number(value);
-		if (!Number.isFinite(n) || n <= 0 || n === 1499) return 2;
+		if (!Number.isFinite(n) || n <= 0 || n === 2) return 1499;
 		return n;
 	}
 
@@ -371,11 +371,11 @@
 			if (el && value != null) el.textContent = moneyInr(value);
 		}
 		reg.conference_price = conferencePriceValue(reg.conference_price);
+		reg.youth_price = youthPriceValue(reg.youth_price);
+		reg.pre_price = prePriceValue(reg.pre_price);
 		setPriceRow("conference", reg.conference_price);
-		var youthRow = document.querySelector('[data-price-row="youth"]');
-		var preRow = document.querySelector('[data-price-row="pre"]');
-		if (youthRow) youthRow.remove();
-		if (preRow) preRow.remove();
+		setPriceRow("youth", reg.youth_price);
+		setPriceRow("pre", reg.pre_price);
 		var priceEl = document.querySelector(".ticket-price-total strong");
 		if (priceEl && !document.querySelector("[data-price-row]")) {
 			priceEl.textContent = moneyInr(reg.conference_price);

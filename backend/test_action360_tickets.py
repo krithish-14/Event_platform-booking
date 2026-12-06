@@ -128,6 +128,20 @@ class Action360TicketFields(unittest.TestCase):
         self.assertEqual(arun["club"], "Guest")
         self.assertFalse(arun.get("gstin"))
 
+    def test_published_prices_are_conference_rates(self):
+        from APIs.admin_landing import DEFAULT_CONTENT, _sanitize_content
+
+        reg = DEFAULT_CONTENT["registration"]
+        self.assertEqual(reg["conference_price"], 4999)
+        self.assertEqual(reg["youth_price"], 1999)
+        self.assertEqual(reg["pre_price"], 1499)
+        cleaned = _sanitize_content({
+            "registration": {"conference_price": 1, "youth_price": 3, "pre_price": 2},
+        })
+        self.assertEqual(cleaned["registration"]["conference_price"], 4999)
+        self.assertEqual(cleaned["registration"]["youth_price"], 1999)
+        self.assertEqual(cleaned["registration"]["pre_price"], 1499)
+
     def test_about_redesign_replaces_legacy_slides(self):
         from APIs.admin_landing import DEFAULT_CONTENT, _is_legacy_about, _sanitize_content
 
