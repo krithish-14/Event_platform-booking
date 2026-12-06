@@ -86,7 +86,10 @@ def _clean_text(value: Any, limit: int) -> str:
 
 
 def _ticket_type_key(value: Any) -> str:
-    return _clean_text(value, 200).lower()
+    """Compare ticket types ignoring case, extra spaces, and hyphen/dash spelling."""
+    text = str(value or "").strip().lower()
+    text = re.sub(r"[-–—_/]+", " ", text)
+    return re.sub(r"\s+", " ", text).strip()[:200]
 
 
 def validate_session_input(data: Dict[str, Any], *, partial_base: Optional[EventSession] = None) -> Dict[str, Any]:

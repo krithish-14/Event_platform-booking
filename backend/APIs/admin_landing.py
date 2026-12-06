@@ -53,7 +53,13 @@ A360_SESSIONS = (
         "session_date": date(2027, 3, 6),
         "start_time": "09:00",
         "end_time": "17:00",
-        "eligible_ticket_types": [A360_TICKET_YOUTH, "Youth conference", "Youth conference — 6th March 2027"],
+        "eligible_ticket_types": [
+            A360_TICKET_YOUTH,
+            "Youth conference",
+            "Youth Conference",
+            "Youth conference — 6th March 2027",
+            "Youth Conference — 6th March 2027",
+        ],
     },
     {
         "session_name": "Pre-conference",
@@ -61,7 +67,14 @@ A360_SESSIONS = (
         "session_date": date(2027, 3, 6),
         "start_time": "18:00",
         "end_time": "22:30",
-        "eligible_ticket_types": [A360_TICKET_PRE, "Pre conference", "Pre-conference", "Pre conference — 6th March 2027"],
+        "eligible_ticket_types": [
+            A360_TICKET_PRE,
+            "Pre conference",
+            "Pre-conference",
+            "Pre-Conference",
+            "Pre conference — 6th March 2027",
+            "Pre-conference — 6th March 2027",
+        ],
     },
     {
         "session_name": "Main Conference",
@@ -69,7 +82,7 @@ A360_SESSIONS = (
         "session_date": date(2027, 3, 7),
         "start_time": "08:30",
         "end_time": "20:30",
-        "eligible_ticket_types": [A360_TICKET_MAIN, "Conference"],
+        "eligible_ticket_types": [A360_TICKET_MAIN, "Conference", "Main conference"],
     },
 )
 MAX_STR = 4000
@@ -738,6 +751,8 @@ def put_admin_landing(
         row.published_at = datetime.utcnow()
     db.commit()
     db.refresh(row)
+    if slug == "action-360":
+        _ensure_a360_sessions(db, _find_a360_host_event(db))
     published = _sanitize_content(row.published_json) if row.published_json else None
     return _payload(
         slug=slug,
@@ -766,6 +781,8 @@ def publish_admin_landing(
     row.updated_at = datetime.utcnow()
     db.commit()
     db.refresh(row)
+    if slug == "action-360":
+        _ensure_a360_sessions(db, _find_a360_host_event(db))
     return _payload(
         slug=slug,
         content=content,
@@ -1051,7 +1068,7 @@ def _ensure_a360_sessions(db: Session, host_event) -> None:
         return
     from Models.event_session import EventSession
 
-    venue = _clean_str(getattr(host_event, "venue", None), 300) or "ITC Hotel"
+    venue = _clean_str(getattr(host_event, "venue", None), 300) or "ITC Grand Chola"
     address = _clean_str(getattr(host_event, "address", None), 400) or venue
     try:
         existing = (
