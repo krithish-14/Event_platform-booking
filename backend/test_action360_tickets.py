@@ -144,8 +144,9 @@ class Action360TicketFields(unittest.TestCase):
         self.assertEqual(cleaned["venue"]["maps_url"], "https://maps.app.goo.gl/3VsAEMbGWnXndu5C8")
         self.assertEqual(cleaned["registration"]["ticket_title"], "Action 360 Rotary International District 3234")
         self.assertEqual(cleaned["registration"]["date_line"], "7th · March · 2027")
-        self.assertEqual(cleaned["footer"]["title"], "")
-        self.assertEqual(cleaned["footer"]["copy"], "")
+        self.assertEqual(cleaned["footer"]["title"], "Rotary Office Address")
+        self.assertIn("Thousand Lights", cleaned["footer"]["copy"])
+        self.assertIn("Sire Mansion", cleaned["footer"]["copy"])
         self.assertEqual(cleaned["registration"]["points"], ["Main Conference — 7th March 2027"])
 
     def test_checkin_sessions_match_action_360_schedule(self):

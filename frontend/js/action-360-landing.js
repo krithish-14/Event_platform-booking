@@ -362,10 +362,21 @@
 		setText(document.querySelector(".ticket-breakdown-note"), note);
 
 		var footer = content.footer || {};
+		var footerName = document.querySelector(".footer-brand-name");
 		var footerCopy = document.querySelector(".footer-brand-copy");
+		if (footerName) {
+			setText(footerName, footer.title || "Rotary Office Address");
+		}
 		if (footerCopy) {
-			footerCopy.innerHTML = "";
-			footerCopy.hidden = true;
+			footerCopy.hidden = false;
+			var footerAddress =
+				footer.copy ||
+				"621, Sire Mansion, 2nd Floor,\nModel School Road, Thousand Lights,\nChennai - 600006, India";
+			if (/R\.A\.\s*Puram|Old No\.\s*23|1st Cross Road/i.test(String(footer.copy || ""))) {
+				footerAddress =
+					"621, Sire Mansion, 2nd Floor,\nModel School Road, Thousand Lights,\nChennai - 600006, India";
+			}
+			setText(footerCopy, footerAddress);
 		}
 		var phoneLink = document.querySelector('.footer-menu a[href^="tel:"], .footer-contact-item[href^="tel:"]');
 		if (phoneLink && footer.phone) {

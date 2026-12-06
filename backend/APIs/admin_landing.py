@@ -230,8 +230,8 @@ DEFAULT_CONTENT: Dict[str, Any] = {
         "images": [],
     },
     "footer": {
-        "title": "",
-        "copy": "",
+        "title": "Rotary Office Address",
+        "copy": "621, Sire Mansion, 2nd Floor,\nModel School Road, Thousand Lights,\nChennai - 600006, India",
         "phone": "9150904455",
         "email": "contact@jodevents.com",
     },
@@ -402,10 +402,24 @@ def _strip_goa_locations(content: Dict[str, Any]) -> Dict[str, Any]:
     if isinstance(footer, dict):
         copy = str(footer.get("copy") or "")
         title = str(footer.get("title") or "")
-        if title.strip() in {"Leadership & Service", "Action 360 Conference"}:
-            footer["title"] = ""
-        if copy.strip():
-            footer["copy"] = ""
+        if title.strip() in {
+            "",
+            "Leadership & Service",
+            "Action 360 Conference",
+            "Rotary District 3234",
+        }:
+            footer["title"] = defaults["footer"]["title"]
+        if (
+            not copy.strip()
+            or _mentions_goa(copy)
+            or "hosted with JOD Events" in copy
+            or "ITC Grand Chola" in copy
+            or "6 & 7" in copy
+            or "R.A. Puram" in copy
+            or "Old No. 23" in copy
+            or "1st Cross Road" in copy
+        ):
+            footer["copy"] = defaults["footer"]["copy"]
     venue = content.get("venue")
     if isinstance(venue, dict):
         maps_url = _clean_maps_url(venue.get("maps_url"))
