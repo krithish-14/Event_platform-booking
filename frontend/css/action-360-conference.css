@@ -1290,22 +1290,14 @@ button, a { -webkit-tap-highlight-color: transparent; }
 	margin-bottom: 36px;
 }
 .sponsors-eyebrow {
-	margin: 0 0 10px;
+	margin: 0;
 	color: #9a7b2f;
 	font-family: "Outfit", "DM Sans", sans-serif;
 	font-size: 12px;
 	font-weight: 700;
 	letter-spacing: .2em;
 	text-transform: uppercase;
-}
-.sponsors-head h2 {
-	margin: 0;
-	color: #0A1E49;
-	font-family: "Outfit", "DM Sans", sans-serif;
-	font-size: clamp(32px, 4vw, 44px);
-	font-weight: 700;
-	letter-spacing: -.02em;
-	line-height: 1.1;
+	line-height: 1.2;
 }
 .sponsors-grid {
 	display: flex;
@@ -1318,9 +1310,8 @@ button, a { -webkit-tap-highlight-color: transparent; }
 	flex-direction: column;
 	align-items: center;
 	justify-content: center;
-	gap: 18px;
 	width: min(100%, 340px);
-	padding: 36px 32px 28px;
+	padding: 28px 32px;
 	background: #ffffff;
 	border: 1px solid rgba(10, 30, 73, .08);
 	border-radius: 18px;
@@ -1334,15 +1325,6 @@ button, a { -webkit-tap-highlight-color: transparent; }
 	height: auto;
 	max-height: 220px;
 	object-fit: contain;
-}
-.sponsor-name {
-	margin: 0;
-	color: #0A1E49;
-	font-family: "Outfit", "DM Sans", sans-serif;
-	font-size: 16px;
-	font-weight: 600;
-	letter-spacing: .04em;
-	text-align: center;
 }
 
 /* ===================== FOOTER ===================== */
@@ -2692,7 +2674,7 @@ html.a360-preview-frame body::before {
 	}
 	.sponsors { padding: 48px 0 64px; }
 	.sponsors-inner { width: calc(100% - 36px); }
-	.sponsor-card { width: 100%; padding: 28px 22px 22px; }
+	.sponsor-card { width: 100%; padding: 22px; }
 	.about-copy { grid-template-columns: auto minmax(0, 1fr); gap: 12px; }
 	.about-num { font-size: 44px; line-height: 1; letter-spacing: -2px; color: var(--slide-ink); }
 	.about-copy-main h2 { font-size: clamp(24px, 8vw, 34px); color: var(--slide-ink); }
