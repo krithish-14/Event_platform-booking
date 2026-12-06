@@ -799,10 +799,10 @@ button, a { -webkit-tap-highlight-color: transparent; }
 }
 .about-visual-card {
 	position: relative;
-	width: 100%;
-	height: min(100%, 820px);
-	aspect-ratio: 16 / 11;
-	max-height: min(820px, calc(100vh - 150px));
+	width: min(720px, 100%);
+	height: 495px;
+	max-height: min(495px, calc(100vh - 150px));
+	aspect-ratio: 720 / 495;
 	border-radius: 28px;
 	overflow: hidden;
 	box-shadow: 0 18px 40px rgba(10, 30, 73, .16);
@@ -1378,9 +1378,10 @@ button, a { -webkit-tap-highlight-color: transparent; }
 .footer-rotary-logo {
 	display: block;
 	width: auto;
-	height: 64px;
+	height: 120px;
+	max-width: 280px;
 	object-fit: contain;
-	filter: brightness(0) invert(1);
+	filter: none;
 }
 .footer-brand-name {
 	margin: 4px 0 0;
@@ -2445,13 +2446,16 @@ html.a360-preview-frame body::before {
 		font-weight: 700;
 	}
 	.hero-banner-cta {
-		left: 7%;
+		left: 50%;
 		top: auto;
 		bottom: 10%;
-		transform: none;
+		transform: translateX(-50%);
 		min-height: 40px;
 		padding: 0 18px;
 		font-size: 11px;
+	}
+	.hero-banner-cta:hover {
+		transform: translateX(-50%) translateY(-2px);
 	}
 	.stair-arch { width: min(30vw, 240px); height: min(62%, 420px); }
 	.about-pin {
@@ -2493,9 +2497,9 @@ html.a360-preview-frame body::before {
 	}
 	.about-visual-card {
 		width: 100%;
-		height: auto;
-		max-height: min(58vw, 360px);
-		aspect-ratio: 16 / 11;
+		height: 280px;
+		max-height: 280px;
+		aspect-ratio: auto;
 		border-radius: 22px;
 		flex: 0 0 auto;
 	}
@@ -2505,7 +2509,8 @@ html.a360-preview-frame body::before {
 		grid-template-rows: auto minmax(0, 1fr);
 	}
 	.about-slide[data-index="3"] .about-visual-card {
-		max-height: min(48vw, 280px);
+		height: 220px;
+		max-height: 220px;
 	}
 	.about-slide[data-index="3"] .about-copy-main h2 {
 		font-size: clamp(20px, 6vw, 26px);
@@ -2556,10 +2561,10 @@ html.a360-preview-frame body::before {
 		object-position: left center;
 	}
 	.hero-banner-cta {
-		left: 5%;
+		left: 50%;
 		top: auto;
 		bottom: 11%;
-		transform: none;
+		transform: translateX(-50%);
 		min-height: 36px;
 		padding: 0 16px;
 		font-size: 11px;
@@ -2668,17 +2673,19 @@ html.a360-preview-frame body::before {
 	}
 	.about-visual-card {
 		width: 100%;
-		max-height: min(62vw, 320px);
+		height: 260px;
+		max-height: 260px;
 	}
 	.about-slide[data-index="3"] { padding: 14px 16px 16px; }
 	.about-slide[data-index="3"] .about-visual-card {
-		max-height: min(50vw, 240px);
+		height: 200px;
+		max-height: 200px;
 	}
 	.hero-banner-cta {
-		left: 4%;
+		left: 50%;
 		top: auto;
 		bottom: 10%;
-		transform: none;
+		transform: translateX(-50%);
 		min-height: 34px;
 		padding: 0 14px;
 		font-size: 10px;
@@ -2708,7 +2715,7 @@ html.a360-preview-frame body::before {
 		padding-bottom: 24px;
 	}
 	.footer-brand { max-width: none; }
-	.footer-rotary-logo { height: 56px; }
+	.footer-rotary-logo { height: 96px; max-width: 220px; }
 	.footer-menu {
 		align-items: flex-start;
 		text-align: left;
