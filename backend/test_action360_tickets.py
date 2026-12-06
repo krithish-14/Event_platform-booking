@@ -2,7 +2,12 @@
 import unittest
 
 from Services.ticket_pdf import _answer_for_form_field, build_mticket_pdf_bytes
-from Utils.action360_registration import enrich_ticket_answers, field_answers, is_action360_title
+from Utils.action360_registration import (
+    club_display_value,
+    enrich_ticket_answers,
+    field_answers,
+    is_action360_title,
+)
 
 
 class Action360TicketFields(unittest.TestCase):
@@ -24,6 +29,28 @@ class Action360TicketFields(unittest.TestCase):
         self.assertEqual(answers["Club Name"], "Rotary Club of Panaji")
         self.assertEqual(answers["Name"], "Priya Shah")
         self.assertEqual(answers["_ticket_type"], "Youth conference")
+
+    def test_ann_and_guest_print_category_when_club_is_empty(self):
+        self.assertEqual(club_display_value("", "ANN"), "ANN")
+        self.assertEqual(club_display_value("", "Guest"), "Guest")
+        self.assertEqual(club_display_value("Rotary Club of Margao", "ANN"), "Rotary Club of Margao")
+        self.assertEqual(club_display_value("", "Rotarian"), "")
+        self.assertEqual(club_display_value("", "Annette"), "")
+
+        ann = field_answers(name="Asha Rao", position="ANN")
+        self.assertEqual(ann["a360_club"], "ANN")
+        self.assertEqual(ann["Club Name"], "ANN")
+        self.assertNotIn("Rotary Club of Panaji", ann.values())
+
+        guest = field_answers(name="Ravi Kumar", position="Guest")
+        self.assertEqual(guest["a360_club"], "Guest")
+        self.assertEqual(guest["Club"], "Guest")
+
+        rotarian = field_answers(name="Priya Shah", position="Rotarian")
+        self.assertNotIn("a360_club", rotarian)
+
+        reprinted = enrich_ticket_answers({"a360_position": "ANN", "Position": "ANN"}, name="Asha Rao")
+        self.assertEqual(reprinted["a360_club"], "ANN")
 
     def test_enrich_does_not_overwrite_real_answers(self):
         merged = enrich_ticket_answers(
@@ -98,6 +125,7 @@ class Action360TicketFields(unittest.TestCase):
         self.assertEqual(arun["email"], "arun@example.com")
         self.assertEqual(arun["phone"], "9123456789")
         self.assertEqual(arun["position"], "Guest")
+        self.assertEqual(arun["club"], "Guest")
         self.assertFalse(arun.get("gstin"))
 
     def test_about_redesign_replaces_legacy_slides(self):
@@ -190,6 +218,21 @@ class Action360TicketFields(unittest.TestCase):
         answers = field_answers(name="Priya Shah", club="Rotary Club of Margao")
         self.assertEqual(_answer_for_form_field(answers, el), "Rotary Club of Margao")
 
+    def test_canvas_club_field_uses_category_when_club_missing(self):
+        el = {
+            "type": "text",
+            "id": "form_a360_club",
+            "form_question_id": "a360_club",
+            "form_label": "Club",
+            "text": "Rotary Club of Panaji",
+        }
+        guest = field_answers(name="Ravi Kumar", position="Guest")
+        self.assertEqual(_answer_for_form_field(guest, el), "Guest")
+        ann = field_answers(name="Asha Rao", position="ANN")
+        self.assertEqual(_answer_for_form_field(ann, el), "ANN")
+        old_ann = {"a360_position": "ANN", "Position": "ANN", "Name": "Asha Rao"}
+        self.assertEqual(_answer_for_form_field(old_ann, el), "ANN")
+
     def test_custom_canvas_prints_name_and_type_even_if_flags_off(self):
         layout = {
             "canvas_mode": "custom",
@@ -231,6 +274,56 @@ class Action360TicketFields(unittest.TestCase):
         self.assertIn("(Youth conference)", text)
         self.assertIn("(Rotary Club of Panaji)", text)
         self.assertNotIn("(Sample)", text)
+
+    def test_custom_canvas_prints_ann_and_guest_not_sample_club(self):
+        layout = {
+            "canvas_mode": "custom",
+            "orientation": "portrait",
+            "layout_version": 11,
+            "frame": "edited",
+            "show_jod_logo": False,
+            "show_qr": False,
+            "show_attendee_name": False,
+            "show_ticket_type": False,
+            "canvas_elements": [
+                {
+                    "id": "form_a360_club",
+                    "type": "text",
+                    "x": 8,
+                    "y": 88,
+                    "w": 40,
+                    "h": 6,
+                    "form_question_id": "a360_club",
+                    "form_label": "Club",
+                    "text": "Rotary Club of Panaji",
+                    "showLabel": False,
+                },
+            ],
+        }
+        guest_pdf = build_mticket_pdf_bytes(
+            booking_id="a360-guest",
+            event_name="Action 360",
+            ticket_layout=layout,
+            include_qr=False,
+            attendee_name="Ravi Kumar",
+            ticket_type="Main Conference",
+            form_answers=field_answers(name="Ravi Kumar", position="Guest"),
+        ).decode("latin-1")
+        self.assertIn("(Guest)", guest_pdf)
+        self.assertNotIn("(Rotary Club of Panaji)", guest_pdf)
+        self.assertNotIn("(Sample)", guest_pdf)
+
+        ann_pdf = build_mticket_pdf_bytes(
+            booking_id="a360-ann",
+            event_name="Action 360",
+            ticket_layout=layout,
+            include_qr=False,
+            attendee_name="Asha Rao",
+            ticket_type="Main Conference",
+            form_answers=field_answers(name="Asha Rao", position="ANN"),
+        ).decode("latin-1")
+        self.assertIn("(ANN)", ann_pdf)
+        self.assertNotIn("(Rotary Club of Panaji)", ann_pdf)
 
     def test_website_follows_new_canvas_saved_on_other_host_row(self):
         from datetime import datetime

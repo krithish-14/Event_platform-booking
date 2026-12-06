@@ -34,6 +34,21 @@ _POSITION_ALIASES = ("a360_position", "Position", "position", "Designation")
 _FOOD_ALIASES = ("a360_food", "Food preference", "Food", "food", "Meal")
 _TICKET_TYPE_ALIASES = ("_ticket_type", "Ticket Type", "ticket_type", "Ticket")
 
+# These categories have no club input on register. Print the category on the
+# ticket club field instead of the canvas sample ("Rotary Club of Panaji").
+CATEGORIES_WITHOUT_CLUB = frozenset({"ann", "guest", "interactor"})
+
+
+def club_display_value(club: str = "", position: str = "") -> str:
+    """Club name for the ticket, or ANN / Guest when that category has no club field."""
+    text = str(club or "").strip()
+    if text:
+        return text
+    cat = str(position or "").strip()
+    if cat.lower() in CATEGORIES_WITHOUT_CLUB:
+        return cat
+    return ""
+
 
 def field_answers(
     *,
@@ -77,9 +92,10 @@ def field_answers(
         _put("a360_phone", "Phone", phone)
         out["Number"] = str(phone).strip()
         out["Mobile"] = str(phone).strip()
-    if club:
-        _put("a360_club", "Club", club)
-        _alias(_CLUB_ALIASES, club)
+    club_value = club_display_value(club, position)
+    if club_value:
+        _put("a360_club", "Club", club_value)
+        _alias(_CLUB_ALIASES, club_value)
     if position:
         _put("a360_position", "Position", position)
         _alias(_POSITION_ALIASES, position)
@@ -113,12 +129,16 @@ def enrich_ticket_answers(
 ) -> Dict[str, Any]:
     """Fill canvas aliases without overwriting a real registration answer."""
     merged: Dict[str, Any] = dict(answers) if isinstance(answers, dict) else {}
+    resolved_position = position or str(merged.get("Position") or merged.get("a360_position") or "")
     extra = field_answers(
         name=name or str(merged.get("Name") or merged.get("a360_name") or ""),
         email=email or str(merged.get("Email") or merged.get("a360_email") or ""),
         phone=phone or str(merged.get("Phone") or merged.get("a360_phone") or ""),
-        club=club or str(merged.get("Club") or merged.get("a360_club") or ""),
-        position=position or str(merged.get("Position") or merged.get("a360_position") or ""),
+        club=club_display_value(
+            club or str(merged.get("Club") or merged.get("a360_club") or ""),
+            resolved_position,
+        ),
+        position=resolved_position,
         food=food or str(merged.get("Food preference") or merged.get("a360_food") or ""),
         ticket_type=ticket_type or str(merged.get("_ticket_type") or merged.get("Ticket Type") or ""),
     )

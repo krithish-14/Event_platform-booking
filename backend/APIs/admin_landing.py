@@ -36,6 +36,7 @@ from Utils.categories import (
     is_allowed_image_bytes,
     is_allowed_image_filename,
 )
+from Utils.action360_registration import club_display_value as a360_club_display
 from Utils.action360_registration import field_answers as a360_field_answers
 from Utils.datetimes import utc_now
 
@@ -1245,6 +1246,7 @@ def _record_a360_attendee(
     """
     submission_id = None
     account_email = _guest_email(buyer_email) or email
+    club_on_ticket = a360_club_display(club, position)
     try:
         from APIs.forms import _insert_form_submission
 
@@ -1252,7 +1254,7 @@ def _record_a360_attendee(
             name=attendee_name,
             email=email,
             phone=phone,
-            club=club,
+            club=club_on_ticket,
             position=position,
             food=food,
             ticket_type=ticket_type,
@@ -1268,8 +1270,8 @@ def _record_a360_attendee(
             "Name": attendee_name,
             "a360_name": attendee_name,
             "Email": email,
-            "Club": club,
-            "a360_club": club,
+            "Club": club_on_ticket,
+            "a360_club": club_on_ticket,
             "Position": position,
             "a360_position": position,
             "Food preference": food,
@@ -1320,8 +1322,8 @@ def _record_a360_attendee(
             from Models.event_registrations import EventRegistration
 
             note_bits = ["web", ticket_type]
-            if club:
-                note_bits.append("Club: " + club)
+            if club_on_ticket:
+                note_bits.append("Club: " + club_on_ticket)
             if position:
                 note_bits.append("Position: " + position)
             if food:
@@ -1532,7 +1534,10 @@ def _a360_ticket_lines(
             "ticket_type": conference_name,
             "quantity": 1,
             "attendee_name": attendee,
-            "club": _clean_str(person.get("club"), 200),
+            "club": a360_club_display(
+                _clean_str(person.get("club"), 200),
+                _clean_str(person.get("position"), 80),
+            ),
             "position": _clean_str(person.get("position"), 80),
             "food": _clean_str(person.get("food"), 80),
             "email": _clean_str(person.get("email"), 255),

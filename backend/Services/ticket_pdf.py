@@ -1458,9 +1458,53 @@ def _normalize_answer_key(value: str) -> str:
     return re.sub(r"[^a-z0-9]+", "", str(value or "").strip().lower())
 
 
-def _is_placeholder_answer(value: str) -> bool:
+def _is_placeholder_answer(value: str, *, keep_categories: bool = False) -> bool:
     text = str(value or "").strip().lower()
+    if keep_categories:
+        try:
+            from Utils.action360_registration import CATEGORIES_WITHOUT_CLUB
+
+            if text in CATEGORIES_WITHOUT_CLUB:
+                return False
+        except Exception:
+            if text in {"ann", "guest", "interactor"}:
+                return False
     return text in {"", "sample", "your text", "field", "attendee name", "guest", "n/a", "-", "none", "null"}
+
+
+def _is_club_canvas_element(el: dict) -> bool:
+    if not isinstance(el, dict):
+        return False
+    blob = _normalize_answer_key(
+        " ".join(
+            [
+                _form_question_id_from_element(el),
+                str(el.get("form_label") or el.get("formLabel") or ""),
+                str(el.get("id") or ""),
+            ]
+        )
+    )
+    return "club" in blob
+
+
+def _club_fallback_from_answers(answers: Optional[dict]) -> str:
+    if not isinstance(answers, dict):
+        return ""
+    try:
+        from Utils.action360_registration import club_display_value
+    except Exception:
+        return ""
+    club = ""
+    position = ""
+    for key in ("a360_club", "Club", "Club Name", "club", "Rotary Club"):
+        club = _coerce_pdf_answer(answers.get(key))
+        if club:
+            break
+    for key in ("a360_position", "Position", "position", "Designation"):
+        position = _coerce_pdf_answer(answers.get(key))
+        if position:
+            break
+    return club_display_value(club, position)
 
 
 def _label_lookup_variants(label: str) -> list:
@@ -1526,10 +1570,15 @@ def _semantic_form_answer(answers: Optional[dict], el: dict) -> str:
     for token, keys in groups:
         if token not in blob:
             continue
+        keep_categories = token == "club"
         for key in keys:
             text = _coerce_pdf_answer(answers.get(key))
-            if text and not _is_placeholder_answer(text):
+            if text and not _is_placeholder_answer(text, keep_categories=keep_categories):
                 return text
+        if token == "club":
+            fallback = _club_fallback_from_answers(answers)
+            if fallback and not _is_placeholder_answer(fallback, keep_categories=True):
+                return fallback
     return ""
 
 
@@ -1545,18 +1594,19 @@ def _answer_for_form_field(answers: Optional[dict], el: dict) -> str:
         bare = qid[2:] if qid.startswith("q_") else qid
         keys.extend([qid, bare, f"q_{bare}", _normalize_answer_key(qid)])
     keys.extend(label_variants)
+    keep_categories = _is_club_canvas_element(el)
     for key in keys:
         if not key:
             continue
         text = _coerce_pdf_answer(answers.get(key))
-        if text and not _is_placeholder_answer(text):
+        if text and not _is_placeholder_answer(text, keep_categories=keep_categories):
             return text
     label_norms = [_normalize_answer_key(v) for v in label_variants if v]
     for key, val in answers.items():
         if str(key).startswith("_"):
             continue
         text = _coerce_pdf_answer(val)
-        if not text or _is_placeholder_answer(text):
+        if not text or _is_placeholder_answer(text, keep_categories=keep_categories):
             continue
         key_s = str(key).strip()
         key_norm = _normalize_answer_key(key_s)
@@ -1900,7 +1950,13 @@ def _render_canvas_ticket(
             raw_text = str(el.get("text") or "").strip()
             if form_qid or form_label:
                 label = form_label
+                club_field = _is_club_canvas_element(el)
                 answered = _answer_for_form_field(form_answers, el)
+                if club_field and (
+                    not answered
+                    or _is_placeholder_answer(answered, keep_categories=True)
+                ):
+                    answered = _club_fallback_from_answers(form_answers) or answered
                 value = answered or ""
                 if label and value.lower().startswith(label.lower() + ":"):
                     value = value[len(label) + 1 :].strip()
@@ -1909,7 +1965,7 @@ def _render_canvas_ticket(
                     if 0 < len(left.strip()) < 48:
                         label = left.strip()
                         value = right.strip()
-                if _is_placeholder_answer(value):
+                if _is_placeholder_answer(value, keep_categories=club_field):
                     value = answered or ""
                 value = _ascii_text(value, "")
                 label = _ascii_text(label, "")
