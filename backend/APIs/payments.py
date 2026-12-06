@@ -37,6 +37,7 @@ def _auto_issue_and_deliver(
     row: PaymentProof,
     submission_id: Optional[int] = None,
     also_emails: Optional[list] = None,
+    notify_emails: Optional[list] = None,
 ) -> dict:
     """
     Mint unique QR tickets, then deliver via email / WhatsApp / website.
@@ -79,6 +80,7 @@ def _auto_issue_and_deliver(
             row.attendee_phone or getattr(booking, "receiver_phone", None) or "",
             db=db,
             also_emails=also_emails,
+            notify_emails=notify_emails,
         )
         token = token or delivery.get("qr_token")
     except Exception:

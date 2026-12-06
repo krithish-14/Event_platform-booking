@@ -1231,9 +1231,15 @@ def _record_a360_attendee(
     payment_ref: str,
     gstin: str = "",
     company: str = "",
+    buyer_email: str = "",
 ) -> Optional[int]:
-    """Store Admin attendees (FormSubmission) and Hosting attendees (EventRegistration)."""
+    """Store Admin attendees (FormSubmission) and Hosting attendees (EventRegistration).
+
+    Extra attendees keep their own name/email on the ticket, but the form row
+    stays on the primary buyer's account so we never create a login for them.
+    """
     submission_id = None
+    account_email = _guest_email(buyer_email) or email
     try:
         from APIs.forms import _insert_form_submission
 
@@ -1256,6 +1262,7 @@ def _record_a360_attendee(
         answers["_attendee_answers"] = {
             "Name": attendee_name,
             "a360_name": attendee_name,
+            "Email": email,
             "Club": club,
             "a360_club": club,
             "Position": position,
@@ -1283,7 +1290,7 @@ def _record_a360_attendee(
                 "form_id": form_id,
                 "event_id": form_event_id or event_id,
                 "customer_id": guest.customer_id,
-                "user_email": email,
+                "user_email": account_email,
                 "ticket_type": ticket_type,
                 "ticket_price": ticket_price,
                 "form_version": 1,
@@ -1323,7 +1330,7 @@ def _record_a360_attendee(
                     event_id=host_event.event_id,
                     customer_id=host_event.customer_id or guest.customer_id,
                     host_id=host_event.host_id,
-                    created_by=email,
+                    created_by=account_email,
                     attendee_name=attendee_name,
                     attendee_email=email,
                     attendee_phone=phone,
@@ -1351,13 +1358,16 @@ def _truthy_flag(value: Any) -> bool:
     return text in {"1", "true", "yes", "y"}
 
 
-def _a360_copy_emails(*, attendee_email: str, buyer_email: str) -> List[str]:
-    """If an additional attendee has their own email, also send that ticket to the buyer."""
-    extra = _guest_email(attendee_email)
+def _a360_notify_emails(*, extra_email: str, buyer_email: str) -> List[str]:
+    """Always email the primary buyer. Also email the extra attendee when they typed an address."""
+    out: List[str] = []
+    extra = _guest_email(extra_email)
     buyer = _guest_email(buyer_email)
-    if extra and buyer and extra != buyer:
-        return [buyer]
-    return []
+    if extra:
+        out.append(extra)
+    if buyer and buyer not in out:
+        out.append(buyer)
+    return out
 
 
 def _extra_attendees(extras: Any) -> List[Dict[str, Any]]:
@@ -1392,6 +1402,7 @@ def _extra_attendees(extras: Any) -> List[Dict[str, Any]]:
             "food": food,
             "email": extra_email,
             "phone": extra_phone,
+            "is_extra": True,
         })
     return people
 
@@ -1430,6 +1441,7 @@ def _a360_ticket_lines(
         "phone": _clean_str(phone, 20),
         "gstin": _clean_str(gstin, 20),
         "company": _clean_str(company, 120),
+        "is_extra": False,
     }] + _extra_attendees(extras)
     wanted = max(1, min(int(qty or 1), 40))
     while len(people) < wanted:
@@ -1458,6 +1470,7 @@ def _a360_ticket_lines(
             "phone": _clean_str(person.get("phone"), 20),
             "gstin": _clean_str(person.get("gstin"), 20),
             "company": _clean_str(person.get("company"), 120),
+            "is_extra": bool(person.get("is_extra")),
         }
         lines.append(line)
         if person.get("youth"):
@@ -1714,7 +1727,8 @@ async def a360_verify_payment(
         line_club = _clean_str(line.get("club"), 200)
         line_position = _clean_str(line.get("position"), 80)
         line_food = _clean_str(line.get("food"), 80)
-        line_email = _guest_email(line.get("email")) or email
+        typed_email = _guest_email(line.get("email")) if line.get("is_extra") else ""
+        line_email = typed_email or email
         line_phone = _in_phone(str(line.get("phone") or "")) or phone
         line_gstin = _clean_str(line.get("gstin"), 20)
         line_company = _clean_str(line.get("company"), 120)
@@ -1759,8 +1773,9 @@ async def a360_verify_payment(
             company=line_company,
             group_id=line_group_id,
             attendee_index=index,
-            is_buyer=index == 0,
+            is_buyer=not bool(line.get("is_extra")),
             payment_ref=payment_id,
+            buyer_email=email,
         )
         proof_kwargs = {
             "customer_id": guest.customer_id,
@@ -1784,16 +1799,27 @@ async def a360_verify_payment(
         db.commit()
         db.refresh(proof)
         issued = None
+        notify_emails = _a360_notify_emails(extra_email=typed_email, buyer_email=email)
         if event_id:
             try:
                 issued = _auto_issue_and_deliver(
                     db,
                     proof,
                     submission_id=submission_id,
-                    also_emails=_a360_copy_emails(attendee_email=line_email, buyer_email=email),
+                    notify_emails=notify_emails,
                 )
             except Exception:
                 logger.exception("Action 360 ticket issue failed for %s", ticket_type)
+            if not issued or not issued.get("qr_token"):
+                try:
+                    issued = _auto_issue_and_deliver(
+                        db,
+                        proof,
+                        submission_id=None,
+                        notify_emails=notify_emails,
+                    )
+                except Exception:
+                    logger.exception("Action 360 ticket retry failed for %s", ticket_type)
         if issued:
             if issued.get("qr_token") and not issued.get("ticket_url"):
                 issued["ticket_url"] = public_ticket_url(issued["qr_token"])

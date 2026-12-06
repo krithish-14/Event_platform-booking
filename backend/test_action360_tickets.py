@@ -346,24 +346,38 @@ class Action360TicketFields(unittest.TestCase):
         self.assertEqual(saved.get("linked_event_id"), "public-event-id")
 
     def test_additional_ticket_email_also_copies_primary(self):
-        from APIs.admin_landing import _a360_copy_emails
+        from APIs.admin_landing import DEFAULT_CONTENT, _a360_notify_emails, _a360_ticket_lines
 
         self.assertEqual(
-            _a360_copy_emails(attendee_email="arun@example.com", buyer_email="priya@example.com"),
+            _a360_notify_emails(extra_email="arun@example.com", buyer_email="priya@example.com"),
+            ["arun@example.com", "priya@example.com"],
+        )
+        self.assertEqual(
+            _a360_notify_emails(extra_email="priya@example.com", buyer_email="priya@example.com"),
             ["priya@example.com"],
         )
         self.assertEqual(
-            _a360_copy_emails(attendee_email="priya@example.com", buyer_email="priya@example.com"),
-            [],
+            _a360_notify_emails(extra_email="", buyer_email="priya@example.com"),
+            ["priya@example.com"],
         )
         self.assertEqual(
-            _a360_copy_emails(attendee_email="", buyer_email="priya@example.com"),
-            [],
+            _a360_notify_emails(extra_email="not-an-email", buyer_email="priya@example.com"),
+            ["priya@example.com"],
         )
-        self.assertEqual(
-            _a360_copy_emails(attendee_email="not-an-email", buyer_email="priya@example.com"),
-            [],
+        lines = _a360_ticket_lines(
+            DEFAULT_CONTENT,
+            qty=2,
+            youth=False,
+            pre=False,
+            primary_name="Priya Shah",
+            email="priya@example.com",
+            extras=[{"name": "Guest Friend", "position": "Guest", "email": "arun@example.com"}],
         )
+        extra = [row for row in lines if row.get("is_extra")]
+        self.assertEqual(len(extra), 1)
+        self.assertEqual(extra[0]["email"], "arun@example.com")
+        self.assertEqual(extra[0]["position"], "Guest")
+        self.assertFalse(lines[0].get("is_extra"))
 
     def test_gstin_requires_company_name(self):
         from fastapi import HTTPException
