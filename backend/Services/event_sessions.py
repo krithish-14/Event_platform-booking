@@ -392,7 +392,12 @@ def checkin_map(db: Session, session_ids: List[Any]) -> Dict[str, Dict[str, Even
     )
     out: Dict[str, Dict[str, EventSessionCheckin]] = {}
     for row in rows:
-        out.setdefault(str(row.session_id), {})[str(row.ticket_id)] = row
+        bucket = out.setdefault(str(row.session_id), {})
+        tid = str(row.ticket_id)
+        bucket[tid] = row
+        compact = _compact(tid)
+        if compact and compact not in bucket:
+            bucket[compact] = row
     return out
 
 
@@ -444,7 +449,7 @@ def sessions_overview(db: Session, event_mgt, sessions: Optional[List[EventSessi
         for ticket in tickets:
             tid = str(ticket.ticket_id)
             ok = is_eligible(session, ticket, session_regs.get(tid))
-            is_checked = tid in session_checks or (ok and _single_session_legacy_used(ticket, session_count))
+            is_checked = tid in session_checks or _compact(tid) in session_checks or (ok and _single_session_legacy_used(ticket, session_count))
             if ok:
                 eligible += 1
                 if (session.status or "") != "cancelled":
@@ -477,34 +482,60 @@ def sessions_overview(db: Session, event_mgt, sessions: Optional[List[EventSessi
     }
 
 
+def _ticket_checkin(checks: Dict[str, EventSessionCheckin], ticket: Ticket):
+    tid = str(ticket.ticket_id)
+    return checks.get(tid) or checks.get(_compact(tid))
+
+
 def session_attendee_rows(db: Session, event_mgt, session: EventSession, *, include_ineligible: bool = False) -> List[Dict[str, Any]]:
     tickets = event_tickets(db, event_mgt)
     names = attendee_names(tickets)
     regs = registration_map(db, [session.session_id]).get(str(session.session_id), {})
     checks = checkin_map(db, [session.session_id]).get(str(session.session_id), {})
+    have = {_compact(ticket.ticket_id) for ticket in tickets}
+    extra_ids = []
+    seen_extra = set()
+    for key in checks.keys():
+        compact = _compact(key)
+        if compact and compact not in have and compact not in seen_extra:
+            seen_extra.add(compact)
+            extra_ids.append(key)
+    if extra_ids:
+        from sqlalchemy.orm import joinedload
+        extra_rows = (
+            db.query(Ticket)
+            .options(joinedload(Ticket.booking))
+            .filter(Ticket.ticket_id.in_(extra_ids))
+            .all()
+        )
+        for ticket in extra_rows:
+            if _compact(ticket.ticket_id) not in have:
+                tickets.append(ticket)
+                have.add(_compact(ticket.ticket_id))
+                names[str(ticket.ticket_id)] = attendee_names([ticket]).get(str(ticket.ticket_id), "Guest")
     session_count = len(bookable_sessions(db, event_mgt.event_id))
     rows = []
     for ticket in tickets:
         tid = str(ticket.ticket_id)
-        ok = is_eligible(session, ticket, regs.get(tid))
-        if not ok and not include_ineligible:
+        ok = is_eligible(session, ticket, regs.get(tid) or regs.get(_compact(tid)))
+        if not ok and not include_ineligible and tid not in checks and _compact(tid) not in checks:
             continue
-        check = checks.get(tid)
+        check = _ticket_checkin(checks, ticket)
         legacy = ok and _single_session_legacy_used(ticket, session_count)
         booking = getattr(ticket, "booking", None)
         rows.append({
             "ticket_id": tid,
             "attendee_ref": ticket_ref(ticket),
-            "attendee_name": names.get(tid, "Guest"),
+            "attendee_name": names.get(tid) or names.get(_compact(tid), "Guest"),
             "attendee_email": (booking.receiver_email if booking else None) or "",
             "ticket_type": ticket.ticket_type or "",
-            "eligible": ok,
-            "registration_status": regs.get(tid) or ("rule" if ok else ""),
+            "eligible": ok or bool(check),
+            "registration_status": regs.get(tid) or regs.get(_compact(tid)) or ("rule" if ok else ""),
             "checked_in": bool(check) or legacy,
             "checked_in_at": (check.checkin_time.isoformat() if check and check.checkin_time else (ticket.used_at.isoformat() if legacy and ticket.used_at else None)),
             "checked_in_by": (check.checked_in_by if check else (ticket.scanned_by if legacy else None)) or "",
         })
-    rows.sort(key=lambda r: (not r["eligible"], r["attendee_name"].lower(), r["attendee_ref"]))
+    rows.sort(key=lambda r: (not r["checked_in"], not r["eligible"], r["attendee_name"].lower(), r["attendee_ref"]))
     return rows
 
 
@@ -788,6 +819,45 @@ def perform_session_checkin(
             already_checked_in=True,
             **public,
         )
+
+    try:
+        from Models.event_attendance_checkins import EventAttendanceCheckin
+        from Utils.form_contact import ticket_holder_name
+        import uuid as uuid_mod
+
+        with db.begin_nested():
+            booking = getattr(ticket, "booking", None)
+            email = (
+                (getattr(ticket, "attendee_email", None) or "")
+                or ((booking.receiver_email if booking else "") or "")
+            ).lower().strip() or None
+            existing_att = None
+            if email:
+                existing_att = (
+                    db.query(EventAttendanceCheckin)
+                    .filter(
+                        EventAttendanceCheckin.event_id == event_mgt.event_id,
+                        EventAttendanceCheckin.attendee_email == email,
+                        EventAttendanceCheckin.deleted_at.is_(None),
+                    )
+                    .first()
+                )
+            if existing_att is None:
+                db.add(EventAttendanceCheckin(
+                    id=uuid_mod.uuid4(),
+                    event_id=event_mgt.event_id,
+                    customer_id=getattr(event_mgt, "customer_id", None),
+                    host_id=getattr(event_mgt, "host_id", None),
+                    created_by=(checked_in_by or "")[:255] or None,
+                    attendee_name=ticket_holder_name(ticket),
+                    attendee_email=email,
+                    scan_method=(method or "QR")[:50],
+                    status="checked_in",
+                    notes=f"Ticket {ticket.ticket_id} · {session.session_name}",
+                    created_at=stamp,
+                ))
+    except Exception:
+        pass
 
     # First check-in anywhere marks the ticket used so unique-attendance reports stay correct.
     status_u = func.upper(func.coalesce(Ticket.ticket_status, ""))

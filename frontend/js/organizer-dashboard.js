@@ -3272,7 +3272,7 @@ async function initOrganizerDashboard() {
 		if (attKpiYetToCheckIn) attKpiYetToCheckIn.textContent = yetCheck.toLocaleString();
 		if (attKpiSold) attKpiSold.textContent = sold.toLocaleString();
 
-		if (Array.isArray(d.checked_in_attendees) && d.checked_in_attendees.length) {
+		if (Array.isArray(d.checked_in_attendees)) {
 			renderAttendanceTable(d.checked_in_attendees);
 		} else if (Array.isArray(d.attendees)) {
 			renderAttendanceTable(d.attendees.filter((row) => row && row.status === "checked_in"));
@@ -3295,7 +3295,7 @@ async function initOrganizerDashboard() {
 			const checked = row.status === "checked_in";
 			const when = row.checked_in_at ? new Date(row.checked_in_at).toLocaleString() : "\u2014";
 			const volunteer = checked ? (row.volunteer_name || row.scanned_by || "\u2014") : "\u2014";
-			const ticketBits = [row.booking_ref, row.ticket_type].filter((bit) => String(bit || "").trim());
+			const ticketBits = [row.booking_ref, row.ticket_type, row.session_name].filter((bit) => String(bit || "").trim());
 			const ticketLabel = ticketBits.length ? ticketBits.join(" \u00b7 ") : "Ticket";
 			const badge = checked
 				? `<span style="background:#dcfce7;color:#166534;border:1px solid #bbf7d0;padding:0.15rem 0.6rem;border-radius:999px;font-size:0.75rem;font-weight:700;">Checked-in</span>`

@@ -1479,6 +1479,71 @@ def compute_live_event_stats(db: Session, event_mgt: EventManagement) -> Dict[st
         if tid:
             listed_ticket_ids.add(tid)
 
+    try:
+        from Models.event_session import EventSession, EventSessionCheckin
+        from Utils.form_contact import ticket_holder_name as _holder_name
+        session_clauses = []
+        for eid in _event_public_ids(db, event_mgt):
+            session_clauses.extend(_guid_equals_clauses(EventSession.event_id, eid))
+        session_clauses.extend(_guid_equals_clauses(EventSession.event_id, event_mgt.event_id))
+        session_rows = db.query(EventSession).filter(
+            or_(*session_clauses) if session_clauses else EventSession.event_id == event_mgt.event_id,
+            EventSession.deleted_at.is_(None),
+        ).all() if session_clauses else []
+        if session_rows:
+            sid_list = [s.session_id for s in session_rows]
+            session_name_by_id = {str(s.session_id): s.session_name for s in session_rows}
+            sc_rows = (
+                db.query(EventSessionCheckin)
+                .filter(
+                    EventSessionCheckin.session_id.in_(sid_list),
+                    EventSessionCheckin.checkin_status == "checked_in",
+                )
+                .all()
+            )
+            from Models.ticket import Ticket as TicketModel
+            for sc in sc_rows:
+                tid = str(sc.ticket_id or "")
+                compact = _compact_id(tid)
+                matched = None
+                for item in attendees:
+                    item_tid = str(item.get("ticket_id") or "")
+                    if item_tid == tid or (compact and _compact_id(item_tid) == compact):
+                        matched = item
+                        break
+                session_name = session_name_by_id.get(str(sc.session_id)) or ""
+                if matched is not None:
+                    matched["status"] = "checked_in"
+                    matched["checked_in_at"] = matched.get("checked_in_at") or (
+                        sc.checkin_time.isoformat() if sc.checkin_time else None
+                    )
+                    matched["scanned_by"] = matched.get("scanned_by") or sc.checked_in_by
+                    matched["volunteer_name"] = matched.get("volunteer_name") or sc.checked_in_by
+                    if session_name:
+                        matched["session_name"] = session_name
+                    continue
+                ticket_row = None
+                if tid:
+                    ticket_row = db.query(TicketModel).filter(TicketModel.ticket_id == sc.ticket_id).first()
+                booking = getattr(ticket_row, "booking", None) if ticket_row is not None else None
+                attendees.append({
+                    "ticket_id": tid or None,
+                    "booking_id": str(ticket_row.booking_id) if ticket_row is not None and ticket_row.booking_id else None,
+                    "booking_ref": _booking_ref_from_ticket(ticket_row) if ticket_row is not None else None,
+                    "attendee_name": (_holder_name(ticket_row) if ticket_row is not None else None) or "Attendee",
+                    "attendee_email": ((booking.receiver_email if booking else None) or getattr(ticket_row, "attendee_email", None) or "") if ticket_row is not None else "",
+                    "ticket_type": (ticket_row.ticket_type if ticket_row is not None else "") or "",
+                    "session_name": session_name,
+                    "status": "checked_in",
+                    "checked_in_at": sc.checkin_time.isoformat() if sc.checkin_time else None,
+                    "scanned_by": sc.checked_in_by,
+                    "volunteer_name": sc.checked_in_by,
+                })
+                if tid:
+                    listed_ticket_ids.add(tid)
+    except Exception:
+        db.rollback()
+
     checked_in = len([a for a in attendees if a.get("status") == "checked_in"])
     if sold and checked_in > sold:
         checked_in = sold
@@ -3257,16 +3322,6 @@ def save_registration_checkin(
     now_utc = datetime.utcnow()
 
     ticket = _find_event_ticket(db, event, scan_code, current_user=current_user)
-    if ticket and _ticket_is_official_a360(db, ticket):
-        try:
-            from APIs.admin_landing import _find_a360_host_event
-            a360_host = _find_a360_host_event(db)
-            if a360_host is not None:
-                event = a360_host
-                customer_id = a360_host.customer_id
-                host_id = a360_host.host_id
-        except Exception:
-            db.rollback()
     if not ticket and scan_code:
         from Services import event_links as link_svc
         from Services import event_sessions as session_svc

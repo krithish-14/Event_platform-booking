@@ -21,7 +21,8 @@ from Models.base import Base, get_db
 from Models.booking import Booking
 from Models.event import Event
 from Models.event_management import EventManagement
-from Models.event_session import EventSession
+from Models.event_session import EventSession, EventSessionCheckin
+from Models.event_attendance_checkins import EventAttendanceCheckin
 from Models.ticket import Ticket
 from Models.user import User
 from APIs.tickets import extract_scan_token
@@ -324,6 +325,31 @@ class HostScanLookupTests(unittest.TestCase):
         body = res.json()
         self.assertTrue(body.get("valid"), body)
         self.assertEqual(body.get("session_name"), "Youth Conference", body)
+
+    def test_checkin_saves_to_attendance_and_session_list(self):
+        youth = self.add_session("Youth Conference", ["Youth Conference"], position=1)
+        token = self.add_ticket(
+            event_id=self.public_event_id,
+            token="JOD-TKT-ATTENDLISTSAVE01",
+            ticket_type="Youth Conference",
+        )
+        res = self.scan(token, session_id=youth)
+        self.assertEqual(res.status_code, 200, res.text)
+        self.assertTrue(res.json().get("valid"), res.json())
+
+        att = self.client.get(
+            f"/api/host-events/attendance?email={HOST_EMAIL}&event_id={self.host_event_id}"
+        )
+        self.assertEqual(att.status_code, 200, att.text)
+        people = att.json().get("checked_in_attendees") or []
+        names = " ".join((row.get("attendee_name") or "") for row in people)
+        self.assertTrue(people, att.json())
+        self.assertIn("Old Attendee", names)
+
+        db = self.Session()
+        self.assertEqual(db.query(EventSessionCheckin).count(), 1)
+        self.assertGreaterEqual(db.query(EventAttendanceCheckin).count(), 1)
+        db.close()
 
     def test_unique_session_match_is_returned_on_scan(self):
         self.add_session("Youth Conference", ["Youth Conference", "Youth conference"], position=1)
