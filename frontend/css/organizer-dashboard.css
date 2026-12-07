@@ -8043,6 +8043,16 @@ html.admin-embed body.dashboard-body {
 	background: #f8fafc !important;
 	box-sizing: border-box !important;
 }
+html.admin-embed #a360EvsessMount .evsess-manage-intro { display: none; }
+html.admin-embed #a360EvsessMount .evsess-top {
+	margin: 0;
+	padding: 0;
+	border: 0;
+	background: transparent;
+	border-radius: 0;
+}
+html.admin-embed #a360EvsessMount .evsess-card { background: #f8fafc; }
+
 html.admin-embed .dash-topbar,
 html.admin-embed .host-toolkit-toggle,
 html.admin-embed .dash-tabs-arrow {

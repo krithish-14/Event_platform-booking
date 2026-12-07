@@ -95,9 +95,46 @@
 		cur[parts[parts.length - 1]] = value;
 	}
 
+	function sessionPark() {
+		var park = document.getElementById("evsessPark");
+		if (park) return park;
+		park = document.createElement("div");
+		park.id = "evsessPark";
+		park.hidden = true;
+		document.body.appendChild(park);
+		return park;
+	}
+
+	function parkSessionBuilder() {
+		var builder = document.getElementById("evsessBuilder");
+		var intro = document.querySelector(".evsess-manage-intro");
+		var park = sessionPark();
+		if (intro) park.appendChild(intro);
+		if (builder) park.appendChild(builder);
+	}
+
+	function placeSessionBuilder() {
+		var mount = document.getElementById("a360EvsessMount");
+		var builder = document.getElementById("evsessBuilder");
+		var intro = document.querySelector(".evsess-manage-intro");
+		if (!builder) return;
+		if (mount) {
+			if (intro) mount.appendChild(intro);
+			mount.appendChild(builder);
+			builder.hidden = false;
+			if (intro) intro.hidden = false;
+			return;
+		}
+		var section = document.getElementById("sectionManage");
+		if (!section) return;
+		if (intro) section.insertBefore(intro, section.firstChild);
+		section.insertBefore(builder, intro ? intro.nextSibling : section.firstChild);
+	}
+
 	function wrapSection(section) {
 		if (!section) return null;
 		if (section.dataset.a360Studio === "1") return section.querySelector(".a360-studio");
+		parkSessionBuilder();
 		var wrap = document.createElement("div");
 		wrap.className = "host-classic-flow";
 		wrap.hidden = true;
@@ -418,6 +455,7 @@
 	}
 
 	function renderManage(root) {
+		parkSessionBuilder();
 		var slides = ((state.draft.about && state.draft.about.slides) || []);
 		var slideHtml = slides.map(function (slide, i) {
 			return (
@@ -434,6 +472,10 @@
 		root.innerHTML =
 			headHtml("Page content", "Update the words on the conference page. Save a draft, then publish when it should go live.") +
 			barHtml() +
+			'<div class="a360-card" id="a360EvsessCard">' +
+			"<h3>Event Day sessions</h3>" +
+			'<p class="a360-empty" style="padding:0 0 0.85rem">Add each session with a name, date, start time and end time, then click Save sessions. Event Day lists them so you can scan that session.</p>' +
+			'<div id="a360EvsessMount"></div></div>' +
 			'<div class="a360-card"><h3>Hero</h3><div class="a360-grid">' +
 			field("Eyebrow", "hero.eyebrow") +
 			field("Lead line", "hero.lead") +
@@ -578,6 +620,7 @@
 		if (manage) renderManage(manage);
 		if (design) renderDesign(design);
 		if (regs) renderRegistrations(regs);
+		placeSessionBuilder();
 		schedulePreview();
 	}
 
@@ -849,6 +892,7 @@
 				root.innerHTML = '<div class="a360-card"><p>' + esc(state.status) + "</p></div>";
 			});
 		}
+		placeSessionBuilder();
 	}
 
 	global.JodAdminLandingStudio = { mount: mount };
