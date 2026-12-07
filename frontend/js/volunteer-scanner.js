@@ -266,12 +266,14 @@
  return;
  }
  if (errorCode === "SESSION_NOT_ELIGIBLE") {
+ const ticketType = V.escapeHtml((data && data.ticket_type) || "");
  showResult("bad", `
  <div class="res-icon">✕</div>
- <h3>NOT REGISTERED FOR THIS SESSION</h3>
+ <h3>WRONG SESSION</h3>
  ${sessionRow}
+ ${ticketType ? `<div class="res-row"><span>Ticket</span><strong>${ticketType}</strong></div>` : ""}
  <p class="res-name">${V.escapeHtml((data && (data.customer_name || data.attendee_name)) || "Guest")}</p>
- <p>This attendee is not registered for this session. Do not admit.</p>
+ <p>${V.escapeHtml((data && data.message) || "This ticket does not match the selected session. Do not admit.")}</p>
  `);
  return;
  }

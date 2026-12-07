@@ -295,6 +295,36 @@ class HostScanLookupTests(unittest.TestCase):
         self.assertNotEqual(res.status_code, 404, res.text)
         self.assertTrue(res.json().get("valid"), res.json())
 
+    def test_selected_youth_session_rejects_main_ticket(self):
+        youth = self.add_session("Youth Conference", ["Youth Conference"], position=1)
+        self.add_session("Main Conference", ["Main Conference"], position=2)
+        token = self.add_ticket(
+            event_id=self.public_event_id,
+            token="JOD-TKT-MAININTOYOUTH01",
+            ticket_type="Main Conference",
+        )
+        res = self.scan(token, session_id=youth)
+        self.assertNotEqual(res.status_code, 404, res.text)
+        body = res.json()
+        self.assertFalse(body.get("valid"), body)
+        self.assertEqual(body.get("error_code"), "SESSION_NOT_ELIGIBLE", body)
+        self.assertEqual(body.get("session_name"), "Youth Conference", body)
+        self.assertIn("Main Conference", body.get("message") or "")
+
+    def test_selected_youth_session_checks_in_youth_ticket(self):
+        youth = self.add_session("Youth Conference", ["Youth Conference"], position=1)
+        self.add_session("Main Conference", ["Main Conference"], position=2)
+        token = self.add_ticket(
+            event_id=self.public_event_id,
+            token="JOD-TKT-YOUTHINTOYOUTH01",
+            ticket_type="Youth Conference",
+        )
+        res = self.scan(token, session_id=youth)
+        self.assertEqual(res.status_code, 200, res.text)
+        body = res.json()
+        self.assertTrue(body.get("valid"), body)
+        self.assertEqual(body.get("session_name"), "Youth Conference", body)
+
     def test_unique_session_match_is_returned_on_scan(self):
         self.add_session("Youth Conference", ["Youth Conference", "Youth conference"], position=1)
         self.add_session("Main Conference", ["Main Conference", "Conference"], position=2)

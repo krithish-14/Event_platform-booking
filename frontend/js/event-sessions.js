@@ -842,7 +842,7 @@
 		return ov && ov.sessions ? ov.sessions.filter(function (s) { return !s.deleted && s.status !== "cancelled"; }) : [];
 	}
 	function scanSessionId() {
-		var el = byId("evsessScanSelect");
+		var el = byId("evsessScanSelect") || byId("cameraScanSessionSelect");
 		return el && el.value ? el.value : null;
 	}
 	function prettyDate(iso) {
@@ -852,11 +852,14 @@
 		return d.toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" });
 	}
 	function setScanSession(id) {
-		var sel = byId("evsessScanSelect");
-		if (sel) sel.value = id || "";
+		["evsessScanSelect", "cameraScanSessionSelect"].forEach(function (nid) {
+			var sel = byId(nid);
+			if (sel) sel.value = id || "";
+		});
 		try { sessionStorage.setItem(SCAN_KEY + cfg.eventId(), id || ""); } catch (_) {}
 		paintScanInfo();
 		paintDayCards();
+		paintCameraSession();
 	}
 	function paintDayCards() {
 		var list = byId("evsessDayList");
@@ -877,29 +880,34 @@
 				"</button>";
 		}).join("");
 	}
+	function fillSessionSelect(sel, cards, current) {
+		if (!sel) return;
+		sel.innerHTML = !cards.length
+			? '<option value="">No sessions saved</option>'
+			: (cards.length > 1 ? '<option value="">Select a session…</option>' : "") + cards.map(function (s) {
+				return '<option value="' + esc(s.session_id) + '">' + esc(s.session_name) + " · " + esc(prettyDate(s.session_date)) + " · " + esc(s.time_label || "") + "</option>";
+			}).join("");
+		if (current && cards.some(function (s) { return s.session_id === current; })) sel.value = current;
+		else if (cards.length === 1) sel.value = cards[0].session_id;
+	}
 	function syncPickers() {
 		var cards = activeCards();
 		var eventId = cfg.eventId();
+		var stored = "";
+		try { stored = sessionStorage.getItem(SCAN_KEY + eventId) || ""; } catch (_) {}
 		var wrap = byId("evsessScanWrap");
 		var sel = byId("evsessScanSelect");
-		if (wrap && sel) {
+		var camSel = byId("cameraScanSessionSelect");
+		var current = (sel && sel.value) || (camSel && camSel.value) || stored;
+		if (wrap) {
 			wrap.hidden = false;
 			wrap.classList.toggle("is-empty", cards.length === 0);
-			var stored = "";
-			try { stored = sessionStorage.getItem(SCAN_KEY + eventId) || ""; } catch (_) {}
-			var current = sel.value || stored;
-			sel.innerHTML = !cards.length
-				? '<option value="">No sessions saved</option>'
-				: (cards.length > 1 ? '<option value="">Select a session…</option>' : "") + cards.map(function (s) {
-					return '<option value="' + esc(s.session_id) + '">' + esc(s.session_name) + " · " + esc(prettyDate(s.session_date)) + " · " + esc(s.time_label || "") + "</option>";
-				}).join("");
-			if (current && cards.some(function (s) { return s.session_id === current; })) sel.value = current;
-			else if (cards.length === 1) sel.value = cards[0].session_id;
-			paintScanInfo();
-			paintDayCards();
-		} else {
-			paintDayCards();
 		}
+		fillSessionSelect(sel, cards, current);
+		fillSessionSelect(camSel, cards, current);
+		paintScanInfo();
+		paintDayCards();
+		paintCameraSession();
 		var picks = byId("volunteerSessionPicks");
 		if (picks) {
 			var field = byId("volunteerSessionField");
@@ -911,6 +919,20 @@
 			}).join("");
 		}
 	}
+	function paintCameraSession() {
+		var info = byId("cameraScanSessionInfo");
+		var wrap = byId("cameraScanSession");
+		if (wrap) wrap.hidden = activeCards().length === 0;
+		if (!info) return;
+		var id = scanSessionId();
+		var s = activeCards().filter(function (c) { return c.session_id === id; })[0];
+		info.innerHTML = s
+			? "Checking in to <strong>" + esc(s.session_name) + "</strong> · " + esc(prettyDate(s.session_date) || "") + " · " + esc(s.time_label || "") +
+			  "<br/>Only " + esc(s.session_name) + " tickets will be admitted."
+			: (activeCards().length > 1
+				? "Select a session. A Main Conference ticket will not check in to Youth Conference."
+				: "");
+	}
 	function paintScanInfo() {
 		var info = byId("evsessScanInfo");
 		if (!info) return;
@@ -919,8 +941,8 @@
 		info.innerHTML = s
 			? "<strong>" + esc(s.session_name) + "</strong> · " + esc(prettyDate(s.session_date) || "") + " · " + esc(s.time_label || "") + " · " + esc(s.venue_name || "") +
 			  "<br/>Eligible " + s.eligible_count + " · Checked in " + s.checked_in_count +
-			  '<div class="evsess-day-note">Tickets follow this session by ticket type. Time is for reference only and does not expire a valid ticket.</div>'
-			: (activeCards().length > 1 ? "Scan a ticket to match it to a session by ticket type. Time is for reference only." : "");
+			  '<div class="evsess-day-note">Only ' + esc(s.session_name) + " tickets check in here. Time is for reference and does not expire a valid ticket.</div>"
+			: (activeCards().length > 1 ? "Select a session before scanning. A ticket for a different session will be refused." : "");
 	}
 	function volunteerSessionIds() {
 		var picks = byId("volunteerSessionPicks");
@@ -940,7 +962,7 @@
 		document.addEventListener("click", onBuilderClick, true);
 		["input", "change", "click"].forEach(function (type) { document.addEventListener(type, onOverviewEvent); });
 		document.addEventListener("change", function (ev) {
-			if (ev.target && ev.target.id === "evsessScanSelect") {
+			if (ev.target && (ev.target.id === "evsessScanSelect" || ev.target.id === "cameraScanSessionSelect")) {
 				setScanSession(ev.target.value || "");
 			}
 		});
@@ -965,6 +987,7 @@
 		refreshOverview: refreshOverview,
 		scanSessionId: scanSessionId,
 		setScanSession: setScanSession,
+		paintCameraSession: paintCameraSession,
 		volunteerSessionIds: volunteerSessionIds,
 		hasSessions: function () { return activeCards().length > 0; }
 	}, helpers);

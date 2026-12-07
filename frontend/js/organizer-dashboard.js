@@ -3457,9 +3457,6 @@ async function initOrganizerDashboard() {
 				const label = data.session_name ? `${data.session_name}: ` : "";
 				paintCheckinResult(resultEl, false, label + (data.message || "Check-in was not recorded."), false, data.result_tone, data);
 				if (window.JodEventSessions) {
-					if (data.session_id && window.JodEventSessions.setScanSession) {
-						window.JodEventSessions.setScanSession(data.session_id);
-					}
 					window.JodEventSessions.refreshOverview();
 				}
 				return data;
@@ -3488,7 +3485,7 @@ async function initOrganizerDashboard() {
 			await loadDashboardData();
 			await loadAttendanceData();
 			if (window.JodEventSessions) {
-				if (data && data.session_id && window.JodEventSessions.setScanSession) {
+				if (data && data.session_id && window.JodEventSessions.setScanSession && !window.JodEventSessions.scanSessionId()) {
 					window.JodEventSessions.setScanSession(data.session_id);
 				}
 				window.JodEventSessions.refreshOverview();
@@ -8450,6 +8447,9 @@ async function initOrganizerDashboard() {
 			cameraScannerModal.style.display = "flex";
 			if (modalScanResult) modalScanResult.style.display = "none";
 			_lastDetectedCode = null;
+			if (window.JodEventSessions && window.JodEventSessions.paintCameraSession) {
+				window.JodEventSessions.paintCameraSession();
+			}
 			await _startCamera();
 		});
 	}

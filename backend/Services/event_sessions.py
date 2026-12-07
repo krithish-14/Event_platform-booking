@@ -586,6 +586,16 @@ def _fail(code: str, message: str, http_hint: str = "red", **extra) -> Dict[str,
     return body
 
 
+def _ticket_fits_session(db: Session, session: EventSession, ticket: Optional[Ticket]) -> bool:
+    if ticket is None:
+        return True
+    if session_name_matches_ticket(session, ticket):
+        return True
+    regs = registration_map(db, [session.session_id])
+    tid = str(ticket.ticket_id)
+    return is_eligible(session, ticket, regs.get(str(session.session_id), {}).get(tid))
+
+
 def resolve_scan_session(
     db: Session,
     event_mgt,
@@ -593,29 +603,47 @@ def resolve_scan_session(
     ticket: Optional[Ticket] = None,
     require_session: bool = True,
 ) -> Tuple[Optional[EventSession], Optional[Dict[str, Any]]]:
-    """Pick the session a scan applies to. No sessions → (None, None) keeps the legacy single check-in.
+    """Honor the selected session. Ticket type must match that session.
 
-    Ticket type is matched to session name first, so a later time edit does not
-    change which session the ticket belongs to. Host Event Day can pass
-    require_session=False to fall back to ordinary dashboard check-in.
+    If no session is selected, pick the unique session whose name matches the
+    ticket type. Time is reference only. No sessions → (None, None) keeps
+    ordinary dashboard check-in. Host Event Day can pass require_session=False
+    when a session is not selected yet.
     """
     sessions = bookable_sessions(db, event_mgt.event_id)
     named = [
         session for session in sessions
         if ticket is not None and session_name_matches_ticket(session, ticket)
     ]
-    if len(named) == 1:
-        return named[0], None
+
+    def mismatch(session: EventSession):
+        ticket_type = (getattr(ticket, "ticket_type", None) or "").strip() or "this ticket"
+        return None, _fail(
+            "SESSION_NOT_ELIGIBLE",
+            f"This ticket is {ticket_type}. {session.session_name} is selected — "
+            f"scan a {session.session_name} ticket, or select {ticket_type}.",
+            "red",
+            session_id=str(session.session_id),
+            session_name=session.session_name,
+            ticket_type=ticket_type,
+        )
+
     if session_id:
         match = next((s for s in sessions if _compact(s.session_id) == _compact(session_id)), None)
         if not match:
-            if not require_session:
-                return (named[0], None) if len(named) == 1 else (None, None)
-            return None, _fail("SESSION_NOT_FOUND", "That session does not belong to this event.")
-        return match, None
+            if require_session:
+                return None, _fail("SESSION_NOT_FOUND", "That session does not belong to this event.")
+        else:
+            if ticket is not None and not _ticket_fits_session(db, match, ticket):
+                return mismatch(match)
+            return match, None
+    if len(named) == 1:
+        return named[0], None
     if not sessions:
         return None, None
     if len(sessions) == 1:
+        if ticket is not None and not _ticket_fits_session(db, sessions[0], ticket):
+            return mismatch(sessions[0])
         return sessions[0], None
     if ticket is not None:
         regs = registration_map(db, [s.session_id for s in sessions])

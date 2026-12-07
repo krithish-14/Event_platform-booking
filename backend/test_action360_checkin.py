@@ -284,6 +284,13 @@ class Action360CheckinTests(unittest.TestCase):
         self.assertEqual(overview["unique_checked_in"], 3)
         self.assertEqual(overview["total_session_checkins"], 3)
 
+    def test_volunteer_selected_youth_rejects_main_ticket(self):
+        token = self.issue_ticket(A360_TICKET_MAIN)
+        body = self.checkin("Youth Conference", token, YOUTH_OPEN, as_volunteer=True)
+        self.assertFalse(body.get("success"), body)
+        self.assertEqual(body.get("error_code"), "SESSION_NOT_ELIGIBLE")
+        self.assertEqual(body.get("session_name"), "Youth Conference")
+
     def test_volunteer_auto_picks_the_matching_session_ticket(self):
         token = self.issue_ticket(A360_TICKET_MAIN)
         self.as_user(self.volunteer_user)

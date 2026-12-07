@@ -7891,6 +7891,44 @@ html[data-theme="dark"] .host-support-cat.is-on { background: #FF7508; border-co
   font-weight: 600;
   cursor: pointer;
 }
+.cam-scan-session {
+  margin: 0 0 0.85rem;
+  padding: 0.7rem 0.8rem;
+  background: #1e293b;
+  border: 1px solid #334155;
+  border-radius: 10px;
+}
+.cam-scan-session[hidden] {
+  display: none !important;
+}
+.cam-scan-session label {
+  display: block;
+  font-size: 0.72rem;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: #94a3b8;
+  margin-bottom: 0.35rem;
+}
+.cam-scan-session-select {
+  width: 100%;
+  background: #0f172a;
+  border: 1px solid #475569;
+  color: #f8fafc;
+  border-radius: 8px;
+  padding: 0.55rem 0.75rem;
+  font-size: 0.88rem;
+  font-weight: 700;
+}
+.cam-scan-session-info {
+  margin-top: 0.45rem;
+  font-size: 0.8rem;
+  line-height: 1.4;
+  color: #cbd5e1;
+}
+.cam-scan-session-info strong {
+  color: #86efac;
+}
 .cam-scan-manual {
   display: flex;
   gap: 0.55rem;

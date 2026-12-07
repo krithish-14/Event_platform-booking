@@ -234,6 +234,10 @@ class ConferenceScenarioTests(SessionTestBase):
         self.assertIsNone(err)
         self.assertEqual(str(session.session_id), s2)
         self.assertEqual(session.session_name, "Afternoon Session")
+
+        session, err = svc.resolve_scan_session(db, event, s1, ticket=afternoon_ticket)
+        self.assertIsNone(session)
+        self.assertEqual(err["error_code"], "SESSION_NOT_ELIGIBLE")
         db.close()
 
     def test_ticket_belongs_to_event_via_booking_event_id(self):
