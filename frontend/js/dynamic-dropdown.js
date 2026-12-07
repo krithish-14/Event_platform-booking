@@ -74,7 +74,18 @@
 			.replace(/\s+/g, " ")
 			.trim()
 			.toLowerCase();
+		if (!t) return false;
+		if (t === OTHER_VALUE || t === "__other__") return true;
 		return t === "others" || t === "other";
+	}
+
+	function selectLooksLikeOthers(el) {
+		if (!el) return false;
+		if (el.value === OTHER_VALUE) return true;
+		if (isOthersChoice(el.value)) return true;
+		var opt = el.options && el.options[el.selectedIndex];
+		if (opt && isOthersChoice(opt.textContent || opt.label || opt.value)) return true;
+		return false;
 	}
 
 	function findUnlockInput(select) {
@@ -101,6 +112,9 @@
 		}
 		select.hidden = true;
 		select.disabled = true;
+		select.style.display = "none";
+		select.classList.add("smart-others-hidden");
+		select.setAttribute("aria-hidden", "true");
 		select.removeAttribute("required");
 		if (select.id === origId) select.id = origId + "__dd";
 		select.removeAttribute("name");
@@ -113,8 +127,8 @@
 				? "form-input smart-others-input"
 				: "setup-input smart-others-input";
 			input.setAttribute("data-unlock-for", origId);
-			input.autocomplete = "off";
-			input.style.cssText = "width:100%;";
+			input.autocomplete = "name";
+			input.style.cssText = "width:100%;display:block;";
 			if (select.style && select.style.borderRadius) {
 				input.style.borderRadius = select.style.borderRadius;
 			}
@@ -126,7 +140,9 @@
 		input.name = origName;
 		input.placeholder = placeholder || "Enter your answer";
 		input.hidden = false;
+		input.removeAttribute("hidden");
 		input.disabled = false;
+		input.style.display = "block";
 		if (select.dataset.unlockRequired === "1") input.setAttribute("required", "required");
 		else input.removeAttribute("required");
 		select.dataset.othersUnlocked = "1";
@@ -149,6 +165,9 @@
 		}
 		select.hidden = false;
 		select.disabled = false;
+		select.style.display = "";
+		select.classList.remove("smart-others-hidden");
+		select.removeAttribute("aria-hidden");
 		if (origId) select.id = origId;
 		if (origName) select.setAttribute("name", origName);
 		if (select.dataset.unlockRequired === "1") select.setAttribute("required", "required");
@@ -215,6 +234,7 @@
 
 	function fillSelect(select, options, placeholder, disabled) {
 		if (!select) return;
+		if (select.dataset.othersUnlocked === "1") return;
 		var prev = select.value;
 		var unique = dedupeOptions(options);
 		var allowOther = select.dataset.allowOther === "1";
@@ -408,6 +428,11 @@
 
 				function ancestorIsOthers(el, field) {
 					if (!othersUnlocksChild) return false;
+					var hit = false;
+					parentIdsFor(field).forEach(function (ppid) {
+						if (selectLooksLikeOthers(findSelectNear(container, el, ppid))) hit = true;
+					});
+					if (hit) return true;
 					var parents = parentAnswersForElement(el, field);
 					var pid;
 					for (pid in parents) {
@@ -434,7 +459,7 @@
 					var idx = smartSelects.indexOf(el);
 					if (idx < 0) return false;
 					for (var i = 0; i < idx; i++) {
-						if (isOthersChoice(readSelectValue(smartSelects[i])) || isOthersChoice(smartSelects[i].value)) {
+						if (selectLooksLikeOthers(smartSelects[i]) || isOthersChoice(readSelectValue(smartSelects[i]))) {
 							return true;
 						}
 					}
@@ -442,7 +467,7 @@
 				}
 
 				function resetDescendantsFrom(sourceEl, qid) {
-					var parentOthers = othersUnlocksChild && isOthersChoice(readSelectValue(sourceEl) || (sourceEl && sourceEl.value));
+					var parentOthers = othersUnlocksChild && selectLooksLikeOthers(sourceEl);
 					var stack = (childrenOf[qid] || []).slice();
 					while (stack.length) {
 						var cid = stack.pop();
@@ -796,6 +821,7 @@
 		OTHER_VALUE: OTHER_VALUE,
 		OTHER_LABEL: OTHER_LABEL,
 		isOthersChoice: isOthersChoice,
+		selectLooksLikeOthers: selectLooksLikeOthers,
 		unlockSelectToText: unlockSelectToText,
 		restoreSelectFromText: restoreSelectFromText,
 		wireOtherSelect: wireOtherSelect,

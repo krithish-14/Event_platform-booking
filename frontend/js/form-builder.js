@@ -1439,7 +1439,7 @@ function initFormBuilder() {
 			if (typeof DD.restoreSelectFromText === "function") DD.restoreSelectFromText(select);
 			return false;
 		}
-		if (DD.isOthersChoice(parentVal)) {
+		if (DD.isOthersChoice(parentVal) || parentVal === "__other__") {
 			DD.unlockSelectToText(select, q.placeholder || ("Enter " + (q.title || "name")));
 			return true;
 		}
@@ -1543,12 +1543,13 @@ function initFormBuilder() {
 						return !s;
 					}) || parents[0] || null;
 				}
-				let pval = parentEl && parentEl.value ? String(parentEl.value).trim() : "";
+				const rawParent = parentEl && parentEl.value ? String(parentEl.value).trim() : "";
+				if (applyPreviewOthersUnlock(select, rawParent, q)) return;
+				let pval = rawParent;
 				if (pval === "__other__" && parentQ) {
 					const otherEl = document.getElementById((parentEl && parentEl.id ? parentEl.id : parentQ.id) + "__other");
 					pval = otherEl ? String(otherEl.value || "").trim() : "";
 				}
-				if (applyPreviewOthersUnlock(select, pval, q)) return;
 				if (!pval) {
 					fillPreviewSelect(select, [], q.placeholder || "-- Select parent first --", true);
 					return;
