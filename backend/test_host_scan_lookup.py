@@ -255,7 +255,20 @@ class HostScanLookupTests(unittest.TestCase):
         body = res.json()
         self.assertEqual(body.get("session_name"), "Youth Conference", body)
         self.assertIn("session_start_display", body)
-        self.assertTrue(body.get("valid") or body.get("error_code") in {"SESSION_NOT_OPEN", "ALREADY_CHECKED_IN"}, body)
+        self.assertTrue(body.get("valid"), body)
+
+    def test_ticket_type_still_checks_in_when_session_time_is_in_the_past(self):
+        self.add_session("Main Conference", ["Main Conference"], start="09:00", end="10:00", position=1)
+        token = self.add_ticket(
+            event_id=self.public_event_id,
+            token="JOD-TKT-MAINTIMECHANGE01",
+            ticket_type="Main Conference",
+        )
+        res = self.scan(token)
+        self.assertEqual(res.status_code, 200, res.text)
+        body = res.json()
+        self.assertTrue(body.get("valid"), body)
+        self.assertEqual(body.get("session_name"), "Main Conference")
 
 
 if __name__ == "__main__":

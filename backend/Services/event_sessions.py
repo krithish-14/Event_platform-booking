@@ -92,6 +92,17 @@ def _ticket_type_key(value: Any) -> str:
     return re.sub(r"\s+", " ", text).strip()[:200]
 
 
+def session_name_matches_ticket(session: EventSession, ticket: Ticket) -> bool:
+    """Host Event Day tracks a ticket by type against the session name, not the clock."""
+    ticket_key = _ticket_type_key(getattr(ticket, "ticket_type", None))
+    session_key = _ticket_type_key(getattr(session, "session_name", None))
+    if not ticket_key or not session_key:
+        return False
+    if ticket_key == session_key:
+        return True
+    return ticket_key.startswith(session_key + " ") or session_key.startswith(ticket_key + " ")
+
+
 def validate_session_input(data: Dict[str, Any], *, partial_base: Optional[EventSession] = None) -> Dict[str, Any]:
     """Return cleaned session fields or raise SessionValidationError with per-field messages."""
     data = data or {}
@@ -397,7 +408,10 @@ def is_eligible(session: EventSession, ticket: Ticket, registration_status: Opti
         return True
     if mode == "ticket_types":
         allowed = {_ticket_type_key(t) for t in (session.eligible_ticket_types or [])}
-        return _ticket_type_key(ticket.ticket_type) in allowed
+        allowed.add(_ticket_type_key(session.session_name))
+        if _ticket_type_key(ticket.ticket_type) in allowed:
+            return True
+        return session_name_matches_ticket(session, ticket)
     return False
 
 
@@ -577,12 +591,26 @@ def resolve_scan_session(
     event_mgt,
     session_id: Optional[str],
     ticket: Optional[Ticket] = None,
+    require_session: bool = True,
 ) -> Tuple[Optional[EventSession], Optional[Dict[str, Any]]]:
-    """Pick the session a scan applies to. No sessions → (None, None) keeps the legacy single check-in."""
+    """Pick the session a scan applies to. No sessions → (None, None) keeps the legacy single check-in.
+
+    Ticket type is matched to session name first, so a later time edit does not
+    change which session the ticket belongs to. Host Event Day can pass
+    require_session=False to fall back to ordinary dashboard check-in.
+    """
     sessions = bookable_sessions(db, event_mgt.event_id)
+    named = [
+        session for session in sessions
+        if ticket is not None and session_name_matches_ticket(session, ticket)
+    ]
+    if len(named) == 1:
+        return named[0], None
     if session_id:
         match = next((s for s in sessions if _compact(s.session_id) == _compact(session_id)), None)
         if not match:
+            if not require_session:
+                return (named[0], None) if len(named) == 1 else (None, None)
             return None, _fail("SESSION_NOT_FOUND", "That session does not belong to this event.")
         return match, None
     if not sessions:
@@ -592,19 +620,23 @@ def resolve_scan_session(
     if ticket is not None:
         regs = registration_map(db, [s.session_id for s in sessions])
         tid = str(ticket.ticket_id)
-        matches = [
+        matches = named or [
             session for session in sessions
             if is_eligible(session, ticket, regs.get(str(session.session_id), {}).get(tid))
         ]
         if len(matches) == 1:
             return matches[0], None
         if matches:
+            if not require_session:
+                return None, None
             return None, _fail(
                 "SESSION_REQUIRED",
                 "Select the session you are checking attendees in to.",
                 "yellow",
                 eligible_sessions=[session_scan_info(session) for session in matches],
             )
+    if not require_session:
+        return None, None
     return None, _fail("SESSION_REQUIRED", "Select the session you are checking attendees in to.", "yellow")
 
 
@@ -650,18 +682,9 @@ def perform_session_checkin(
 
     session_label = {"session_id": str(session.session_id), "session_name": session.session_name}
 
-    # 6. Session status and time window.
+    # Session clock is reference only — changing hours must not expire a valid ticket.
     if (session.status or "") != "active":
         return _fail("SESSION_NOT_ACTIVE", f"{session.session_name} is not accepting check-ins ({session.status}).", "yellow", **session_label)
-    window = checkin_window_state(session, now)
-    if window != "open":
-        start, end = session_window(session)
-        hint = (
-            f"Check-in opens {CHECKIN_OPENS_MINUTES_BEFORE} minutes before {start.strftime('%d %b, %I:%M %p')}."
-            if window == "not_open"
-            else f"Check-in closed {CHECKIN_CLOSES_MINUTES_AFTER} minutes after {end.strftime('%d %b, %I:%M %p')}."
-        )
-        return _fail("SESSION_NOT_OPEN", f"{session.session_name} is not accepting check-ins right now. {hint}", "yellow", **session_label)
 
     tid = str(ticket.ticket_id)
     siblings = db.query(Ticket).filter(Ticket.booking_id == ticket.booking_id).all() if ticket.booking_id else []

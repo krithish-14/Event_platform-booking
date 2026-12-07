@@ -3175,7 +3175,9 @@ def save_registration_checkin(
 
         linked_ticket, source = link_svc.find_linked_ticket(db, event, scan_code)
         if linked_ticket is not None:
-            session, session_error = session_svc.resolve_scan_session(db, event, payload.session_id, ticket=linked_ticket)
+            session, session_error = session_svc.resolve_scan_session(
+                db, event, payload.session_id, ticket=linked_ticket, require_session=False
+            )
             result = session_error if session_error is not None else link_svc.perform_link_checkin(
                 db, event, source, linked_ticket,
                 checked_in_by=staff_name,
@@ -3197,7 +3199,9 @@ def save_registration_checkin(
     if ticket:
         from Services import event_sessions as session_svc
 
-        session, session_error = session_svc.resolve_scan_session(db, event, payload.session_id, ticket=ticket)
+        session, session_error = session_svc.resolve_scan_session(
+            db, event, payload.session_id, ticket=ticket, require_session=False
+        )
         if session is not None or session_error is not None:
             if session_error is None:
                 result = session_svc.perform_session_checkin(

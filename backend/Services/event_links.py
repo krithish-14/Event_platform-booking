@@ -272,11 +272,8 @@ def perform_link_checkin(
 
     session_key = ""
     if session is not None:
-        from Services.event_sessions import checkin_window_state
         if (session.status or "") != "active":
             return _fail("SESSION_NOT_ACTIVE", f"{session.session_name} is not accepting check-ins ({session.status}).", **base)
-        if checkin_window_state(session) != "open":
-            return _fail("SESSION_NOT_OPEN", f"{session.session_name} is not accepting check-ins right now.", **base)
         session_key = str(session.session_id)
         base.update({"session_id": session_key, "session_name": session.session_name})
 

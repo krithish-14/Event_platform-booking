@@ -296,10 +296,11 @@ class Action360CheckinTests(unittest.TestCase):
         self.assertTrue(body.get("success"), body)
         self.assertEqual(body.get("session_name"), "Main Conference")
 
-    def test_checkin_window_rejects_early_scan(self):
+    def test_checkin_window_does_not_expire_ticket(self):
         token = self.issue_ticket(A360_TICKET_YOUTH)
         early = self.checkin("Youth Conference", token, TOO_EARLY)
-        self.assertEqual(early["error_code"], "SESSION_NOT_OPEN")
+        self.assertTrue(early.get("success"), early)
+        self.assertEqual(early.get("session_name"), "Youth Conference")
 
     def test_ticket_type_key_treats_hyphen_as_space(self):
         self.assertEqual(svc._ticket_type_key("Pre-conference"), svc._ticket_type_key("Pre conference"))

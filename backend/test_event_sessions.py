@@ -340,10 +340,32 @@ class ConferenceScenarioTests(SessionTestBase):
         s1, _ = self.conference()
         token = self.make_tickets(1, "Full Pass")[0]
         early = self.checkin(s1, token, datetime(2026, 11, 15, 6, 0))
-        self.assertEqual(early["error_code"], "SESSION_NOT_OPEN")
+        self.assertTrue(early.get("success"), early)
         self.client.put(f"/api/events/{self.event_id}/sessions/{s1}", json={"status": "inactive"})
-        paused = self.checkin(s1, token, MORNING)
+        token2 = self.make_tickets(1, "Full Pass")[0]
+        paused = self.checkin(s1, token2, MORNING)
         self.assertEqual(paused["error_code"], "SESSION_NOT_ACTIVE")
+
+    def test_ticket_type_tracks_session_name_when_clock_changes(self):
+        res = self.save("multiple", [
+            self.session_body("Full Pass", "08:15 AM", "10:45 AM", "Venue A",
+                              eligibility_mode="ticket_types", eligible_ticket_types=["Full Pass"]),
+            self.session_body("Afternoon Pass", "11:15", "13:00", "Venue B",
+                              eligibility_mode="ticket_types", eligible_ticket_types=["Afternoon Pass"]),
+        ])
+        self.assertEqual(res.status_code, 200, res.text)
+        token = self.make_tickets(1, "Full Pass")[0]
+        db = self.Session()
+        event = db.query(EventManagement).filter(EventManagement.event_id == self.event_id).first()
+        ticket = db.query(Ticket).filter(Ticket.qr_token == token).one()
+        session, err = svc.resolve_scan_session(db, event, None, ticket=ticket)
+        self.assertIsNone(err)
+        self.assertEqual(session.session_name, "Full Pass")
+        result = svc.perform_session_checkin(
+            db, event, session, [ticket], checked_in_by="gate", now=datetime(2026, 11, 15, 6, 0)
+        )
+        self.assertTrue(result.get("success"), result)
+        db.close()
 
     def test_attendee_attendance_across_sessions(self):
         s1, s2 = self.conference()

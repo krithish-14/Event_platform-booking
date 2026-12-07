@@ -918,8 +918,9 @@
 		var s = activeCards().filter(function (c) { return c.session_id === id; })[0];
 		info.innerHTML = s
 			? "<strong>" + esc(s.session_name) + "</strong> · " + esc(prettyDate(s.session_date) || "") + " · " + esc(s.time_label || "") + " · " + esc(s.venue_name || "") +
-			  "<br/>Eligible " + s.eligible_count + " · Checked in " + s.checked_in_count + (s.checkin_window && s.checkin_window !== "open" ? ' · <span class="evsess-warn">' + esc(String(s.checkin_window).replace("_", " ")) + "</span>" : "")
-			: (activeCards().length > 1 ? "Pick the session you are checking attendees in to." : "");
+			  "<br/>Eligible " + s.eligible_count + " · Checked in " + s.checked_in_count +
+			  '<div class="evsess-day-note">Tickets follow this session by ticket type. Time is for reference only and does not expire a valid ticket.</div>'
+			: (activeCards().length > 1 ? "Scan a ticket to match it to a session by ticket type. Time is for reference only." : "");
 	}
 	function volunteerSessionIds() {
 		var picks = byId("volunteerSessionPicks");
