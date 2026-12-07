@@ -390,7 +390,9 @@ def session_check_in(
     method = (payload.method or "QR").strip().upper()
     actor = (volunteer.volunteer_name if volunteer else None) or _actor_name(current_user)
     tickets = _lookup_matching_tickets(db, token, None)
-    return svc.perform_session_checkin(db, event, session, tickets, checked_in_by=actor, method=method, volunteer=volunteer)
+    return svc.perform_session_checkin(
+        db, event, session, tickets, checked_in_by=actor, method=method, volunteer=volunteer, current_user=current_user,
+    )
 
 
 # ── Attendance ────────────────────────────────────────────────────────────────

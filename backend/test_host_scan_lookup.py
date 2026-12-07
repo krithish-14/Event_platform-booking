@@ -168,10 +168,10 @@ class HostScanLookupTests(unittest.TestCase):
         db.close()
         return token
 
-    def add_session(self, name, ticket_types, start="09:00", end="17:00", position=1, eligibility_mode="ticket_types"):
+    def add_session(self, name, ticket_types, start="09:00", end="17:00", position=1, eligibility_mode="ticket_types", event_id=None):
         db = self.Session()
         row = EventSession(
-            event_id=self.host_event_id,
+            event_id=event_id or self.host_event_id,
             position=position,
             session_name=name,
             session_date=datetime.utcnow().date(),
@@ -295,6 +295,91 @@ class HostScanLookupTests(unittest.TestCase):
         })
         self.assertNotEqual(res.status_code, 404, res.text)
         self.assertTrue(res.json().get("valid"), res.json())
+
+    def test_my_new_event_checks_in_every_a360_session_and_lists_attendees(self):
+        """Admin Event Day titled My New Event still checks Main / Youth / Pre QRs and lists them."""
+        db = self.Session()
+        public = db.query(Event).filter(Event.id == self.public_event_id).first()
+        public.title = "ACTION 360 - Rotary International District 3234 Conference"
+        admin = User(
+            customer_id="CUST-ADMIN2", email="admin2@example.com", username="admin2",
+            full_name="Admin Two", hashed_password="x", is_admin=True,
+        )
+        db.add(admin)
+        sandbox_id = uuid.uuid4()
+        start = datetime.utcnow() + timedelta(days=1)
+        db.add(EventManagement(
+            event_id=sandbox_id,
+            customer_id="CUST-ADMIN2",
+            host_id="HST-ADMIN2",
+            organizer_email="admin2@example.com",
+            event_title="My New Event",
+            event_category="Conference",
+            venue="ITC",
+            event_status="published",
+            published_at=datetime.utcnow(),
+            event_start_date=start,
+            event_end_date=start + timedelta(hours=8),
+        ))
+        db.commit()
+        db.refresh(admin)
+        db.expunge(admin)
+        db.close()
+
+        youth = self.add_session("Youth Conference", [], position=1, eligibility_mode="all_attendees", event_id=sandbox_id)
+        pre = self.add_session("Pre-conference", [], position=2, eligibility_mode="all_attendees", event_id=sandbox_id)
+        main = self.add_session("Main Conference", [], position=3, eligibility_mode="all_attendees", event_id=sandbox_id)
+        tickets = {
+            "Youth Conference": (youth, self.add_ticket(
+                event_id=self.public_event_id, token="JOD-TKT-MYNEWYOUTH0001", ticket_type="Youth Conference",
+            )),
+            "Pre-conference": (pre, self.add_ticket(
+                event_id=self.public_event_id, token="JOD-TKT-MYNEWPRE0000001", ticket_type="Pre-conference",
+            )),
+            "Main Conference": (main, self.add_ticket(
+                event_id=self.public_event_id, token="JOD-TKT-MYNEWMAIN000001", ticket_type="Main Conference",
+            )),
+        }
+
+        self.current = admin
+        wrong = self.client.post("/api/host-events/registrations/checkin", json={
+            "event_id": str(sandbox_id),
+            "organizer_email": "admin2@example.com",
+            "qr_token": tickets["Pre-conference"][1],
+            "session_id": main,
+            "scan_method": "qr",
+        })
+        self.assertFalse(wrong.json().get("valid"), wrong.json())
+        self.assertEqual(wrong.json().get("error_code"), "SESSION_NOT_ELIGIBLE", wrong.json())
+
+        names = []
+        for session_name, (session_id, token) in tickets.items():
+            res = self.client.post("/api/host-events/registrations/checkin", json={
+                "event_id": str(sandbox_id),
+                "organizer_email": "admin2@example.com",
+                "qr_token": token,
+                "session_id": session_id,
+                "scan_method": "qr",
+            })
+            body = res.json()
+            self.assertTrue(body.get("valid"), body)
+            self.assertEqual(body.get("session_name"), session_name, body)
+            names.append(session_name)
+
+        att = self.client.get(
+            f"/api/host-events/attendance?email=admin2@example.com&event_id={sandbox_id}"
+        )
+        self.assertEqual(att.status_code, 200, att.text)
+        people = att.json().get("checked_in_attendees") or []
+        listed = " ".join(
+            f"{row.get('ticket_type') or ''} {row.get('session_name') or ''}"
+            for row in people
+        )
+        for session_name in names:
+            self.assertIn(session_name, listed)
+        ticketed = [row for row in people if row.get("ticket_id")]
+        self.assertGreaterEqual(len(ticketed), 3, att.json())
+        self.assertGreaterEqual(att.json().get("checked_in") or 0, 3)
 
     def test_selected_youth_session_rejects_main_ticket(self):
         youth = self.add_session("Youth Conference", ["Youth Conference"], position=1)

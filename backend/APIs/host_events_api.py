@@ -1089,6 +1089,84 @@ def _ticket_is_official_a360(db: Session, ticket) -> bool:
     return False
 
 
+def _ticket_catalog_title(db: Session, ticket) -> str:
+    ev = getattr(ticket, "event", None)
+    title = (getattr(ev, "title", None) or "") if ev is not None else ""
+    if title:
+        return title
+    booking = getattr(ticket, "booking", None)
+    try:
+        from APIs.bookings import _lookup_public_event
+        pub = _lookup_public_event(db, ticket.event_id)
+        if pub is None and booking is not None:
+            pub = _lookup_public_event(db, getattr(booking, "event_id", None))
+        return (getattr(pub, "title", None) or "") if pub is not None else ""
+    except Exception:
+        return ""
+
+
+def host_owns_ticket(
+    db: Session,
+    event_mgt: EventManagement,
+    ticket,
+    current_user: Optional[User] = None,
+) -> bool:
+    """Whether this Event Day host may check in this QR.
+
+    Admin Event Day is often a differently titled hosting row (e.g. My New Event)
+    while the QR lives on the Action 360 catalog. Official A360 tickets belong
+    when the host is scanning as admin, the host itself is Action 360, or the
+    host has Main / Youth / Pre-conference sessions.
+    """
+    if not ticket or event_mgt is None:
+        return False
+    try:
+        from Utils.action360_registration import is_action360_title
+        from Utils.form_submission_query import event_id_compact
+
+        catalog_title = _ticket_catalog_title(db, ticket)
+        official_a360 = is_action360_title(catalog_title) or _ticket_is_official_a360(db, ticket)
+        scanner_is_admin = bool(current_user and getattr(current_user, "is_admin", False))
+        host_title = event_mgt.event_title or ""
+        host_is_a360 = is_action360_title(host_title)
+        if official_a360 and (scanner_is_admin or host_is_a360):
+            return True
+
+        own_ids = _host_event_id_compacts(db, event_mgt)
+        ticket_eid = event_id_compact(ticket.event_id)
+        if ticket_eid and ticket_eid in own_ids:
+            return True
+        booking = getattr(ticket, "booking", None)
+        booking_eid = event_id_compact(getattr(booking, "event_id", None) if booking is not None else None)
+        if booking_eid and booking_eid in own_ids:
+            return True
+        if _titles_match(host_title, catalog_title):
+            return True
+
+        if official_a360:
+            from Services.event_sessions import (
+                host_bookable_sessions,
+                session_name_matches_ticket,
+                _ticket_type_key,
+            )
+            sessions = host_bookable_sessions(db, event_mgt)
+            if any(session_name_matches_ticket(session, ticket) for session in sessions):
+                return True
+            a360_keys = {"main conference", "youth conference", "pre conference"}
+            host_keys = {_ticket_type_key(session.session_name) for session in sessions}
+            if host_keys & a360_keys:
+                return True
+            from APIs.admin_landing import _find_a360_host_event
+            official_host = _find_a360_host_event(db)
+            if official_host is not None and event_id_compact(official_host.event_id) == event_id_compact(
+                event_mgt.event_id
+            ):
+                return True
+        return False
+    except Exception:
+        return False
+
+
 def _find_event_ticket(
     db: Session,
     event_mgt: EventManagement,
@@ -1099,7 +1177,6 @@ def _find_event_ticket(
     from APIs.tickets import extract_scan_token, _lookup_matching_tickets
     from sqlalchemy import cast, String, func, or_
     from sqlalchemy.orm import joinedload
-    from Utils.form_submission_query import event_id_compact
 
     original = (code or "").strip()
     raw = extract_scan_token(original) or original
@@ -1129,79 +1206,8 @@ def _find_event_ticket(
             if receiver == email:
                 return ticket
 
-    # Fallback lookups search every event, so only accept tickets that belong to this one.
-    own_ids = _host_event_id_compacts(db, event_mgt)
-    host_title = event_mgt.event_title or ""
-    host_is_a360 = False
-    try:
-        from Utils.action360_registration import is_action360_title
-        from APIs.bookings import _lookup_public_event
-        host_is_a360 = is_action360_title(host_title)
-        if not host_is_a360:
-            pub_host = _lookup_public_event(db, event_mgt.event_id) or _lookup_public_event(
-                db, getattr(event_mgt, "linked_event_id", None)
-            )
-            host_is_a360 = is_action360_title(getattr(pub_host, "title", "") or "")
-    except Exception:
-        db.rollback()
-        host_is_a360 = False
-
     def _own(ticket) -> bool:
-        if not ticket:
-            return False
-        ticket_eid = event_id_compact(ticket.event_id)
-        if ticket_eid and ticket_eid in own_ids:
-            return True
-        booking = getattr(ticket, "booking", None)
-        booking_eid = event_id_compact(getattr(booking, "event_id", None) if booking is not None else None)
-        if booking_eid and booking_eid in own_ids:
-            return True
-        try:
-            from APIs.bookings import _event_id_keys, _lookup_public_event, _related_event_id_keys
-            related = _related_event_id_keys(db, event_mgt.event_id)
-            if _event_id_keys(ticket.event_id) & related:
-                return True
-            if booking is not None and _event_id_keys(getattr(booking, "event_id", None)) & related:
-                return True
-            pub = _lookup_public_event(db, ticket.event_id)
-        except Exception:
-            db.rollback()
-            pub = None
-        ev = getattr(ticket, "event", None) or pub
-        if ev is None and booking is not None:
-            ev = getattr(booking, "event", None)
-        title = getattr(ev, "title", None) if ev is not None else None
-        ev_customer = getattr(ev, "customer_id", None) if ev is not None else None
-        if _titles_match(host_title, title):
-            return True
-        if (
-            ev_customer
-            and event_mgt.customer_id
-            and str(ev_customer) == str(event_mgt.customer_id)
-            and _titles_match(host_title, title)
-        ):
-            return True
-        if host_is_a360:
-            try:
-                from Utils.action360_registration import is_action360_title
-                if is_action360_title(title or ""):
-                    return True
-            except Exception:
-                pass
-        scanner_is_admin = bool(current_user and getattr(current_user, "is_admin", False))
-        try:
-            if _ticket_is_official_a360(db, ticket):
-                if scanner_is_admin or host_is_a360:
-                    return True
-                from APIs.admin_landing import _find_a360_host_event
-                official_host = _find_a360_host_event(db)
-                if official_host is not None and event_id_compact(official_host.event_id) == event_id_compact(
-                    event_mgt.event_id
-                ):
-                    return True
-        except Exception:
-            db.rollback()
-        return False
+        return host_owns_ticket(db, event_mgt, ticket, current_user=current_user)
 
     try:
         for ticket in _lookup_matching_tickets(db, original):
@@ -1412,12 +1418,19 @@ def compute_live_event_stats(db: Session, event_mgt: EventManagement) -> Dict[st
     extra_checkins = 0
     listed_emails = {(item.get("attendee_email") or "").lower().strip() for item in attendees if item.get("attendee_email")}
     listed_ticket_ids = {str(item.get("ticket_id") or "") for item in attendees if item.get("ticket_id")}
+    listed_ticket_compacts = {_compact_id(tid) for tid in listed_ticket_ids if _compact_id(tid)}
     for row in checkin_rows:
         email = (row.attendee_email or "").lower().strip()
         status_ok = (row.status or "checked_in").lower() in ("checked_in", "checked-in", "used", "")
         if not status_ok:
             continue
         extra_checkins += 1
+        note_tid = None
+        note_match = re.search(r"Ticket\s+([0-9a-fA-F-]{8,})", row.notes or "")
+        if note_match:
+            note_tid = note_match.group(1).strip()
+        if note_tid and (_compact_id(note_tid) in listed_ticket_compacts):
+            continue
         if email and email in listed_emails:
             for item in attendees:
                 if (item.get("attendee_email") or "").lower().strip() == email:
@@ -1428,7 +1441,7 @@ def compute_live_event_stats(db: Session, event_mgt: EventManagement) -> Dict[st
                     break
             continue
         attendees.append({
-            "ticket_id": None,
+            "ticket_id": note_tid,
             "booking_id": None,
             "booking_ref": None,
             "attendee_name": row.attendee_name or "Attendee",
@@ -1441,6 +1454,11 @@ def compute_live_event_stats(db: Session, event_mgt: EventManagement) -> Dict[st
         })
         if email:
             listed_emails.add(email)
+        if note_tid:
+            listed_ticket_ids.add(note_tid)
+            compact = _compact_id(note_tid)
+            if compact:
+                listed_ticket_compacts.add(compact)
 
     for vc in volunteer_checkins:
         tid = str(vc.ticket_id or "")
@@ -1545,8 +1563,6 @@ def compute_live_event_stats(db: Session, event_mgt: EventManagement) -> Dict[st
         db.rollback()
 
     checked_in = len([a for a in attendees if a.get("status") == "checked_in"])
-    if sold and checked_in > sold:
-        checked_in = sold
 
     capacity = _capacity_for_event(db, event_mgt)
     claimed = int(sold or 0) + int(pending_registrations or 0)
@@ -3277,8 +3293,19 @@ def _checkin_ticket_details(db, event, ticket=None, session=None, registration=N
         venue = (getattr(session, "venue_name", None) or getattr(session, "venue_address", None) or "").strip()
     if not venue:
         venue = (getattr(event, "venue", None) or getattr(event, "address", None) or "").strip()
+    event_title = (getattr(event, "event_title", None) or "").strip() or "Event"
+    if ticket is not None:
+        try:
+            if _ticket_is_official_a360(db, ticket):
+                from APIs.bookings import _lookup_public_event
+                pub = getattr(ticket, "event", None) or _lookup_public_event(db, ticket.event_id)
+                catalog_title = (getattr(pub, "title", None) or "").strip()
+                if catalog_title:
+                    event_title = catalog_title
+        except Exception:
+            pass
     details = {
-        "event_title": (getattr(event, "event_title", None) or "").strip() or "Event",
+        "event_title": event_title,
         "event_start_display": _event_start_display(event),
         "venue": venue,
         "ticket_type": ticket_type or "General Admission",
@@ -3360,6 +3387,7 @@ def save_registration_checkin(
                 result = session_svc.perform_session_checkin(
                     db, event, session, [ticket], checked_in_by=staff_name,
                     method=(payload.scan_method or "manual").upper()[:20],
+                    current_user=current_user,
                 )
             else:
                 result = session_error

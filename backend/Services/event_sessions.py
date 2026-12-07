@@ -367,12 +367,24 @@ def event_public_id_set(db: Session, event_mgt) -> set:
     return {_compact(eid) for eid in ids}
 
 
-def ticket_belongs_to_event(db: Session, ticket: Ticket, event_mgt, public_ids: Optional[set] = None) -> bool:
+def ticket_belongs_to_event(
+    db: Session,
+    ticket: Ticket,
+    event_mgt,
+    public_ids: Optional[set] = None,
+    current_user=None,
+) -> bool:
     ids = public_ids if public_ids is not None else event_public_id_set(db, event_mgt)
     if _compact(ticket.event_id) in ids:
         return True
     booking = getattr(ticket, "booking", None)
-    return bool(booking is not None and _compact(getattr(booking, "event_id", None)) in ids)
+    if booking is not None and _compact(getattr(booking, "event_id", None)) in ids:
+        return True
+    try:
+        from APIs.host_events_api import host_owns_ticket
+        return host_owns_ticket(db, event_mgt, ticket, current_user=current_user)
+    except Exception:
+        return False
 
 
 def event_tickets(db: Session, event_mgt) -> List[Ticket]:
@@ -769,6 +781,7 @@ def perform_session_checkin(
     method: str = "QR",
     volunteer=None,
     now: Optional[datetime] = None,
+    current_user=None,
 ) -> Dict[str, Any]:
     """Validate and record one attendee's check-in to one session (idempotent, race-safe)."""
     if not tickets:
@@ -783,9 +796,12 @@ def perform_session_checkin(
     if allowed is not None and _compact(session.session_id) not in allowed:
         return _fail("SESSION_NOT_AUTHORIZED", "You are not assigned to check in attendees for this session.")
 
-    # 1–3. Genuine ticket for this event.
+    # 1–3. Genuine ticket for this event (admin Event Day + official A360 QRs included).
     public_ids = event_public_id_set(db, event_mgt)
-    scoped = [t for t in tickets if ticket_belongs_to_event(db, t, event_mgt, public_ids)]
+    scoped = [
+        t for t in tickets
+        if ticket_belongs_to_event(db, t, event_mgt, public_ids, current_user=current_user)
+    ]
     if not scoped:
         return _fail("WRONG_EVENT", "This ticket belongs to another event.")
     ticket = next((t for t in scoped if ticket_is_active(t)), scoped[0])

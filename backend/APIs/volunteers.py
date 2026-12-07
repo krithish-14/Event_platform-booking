@@ -257,12 +257,8 @@ def _ticket_belongs_to_assignment(db: Session, ticket: Ticket, assignment: Event
     if not event:
         return False
     try:
-        from APIs.host_events_api import _event_public_ids
-        for eid in _event_public_ids(db, event):
-            if _compact_id(eid) == _compact_id(ticket.event_id):
-                return True
-            if booking is not None and _compact_id(eid) == _compact_id(getattr(booking, "event_id", None)):
-                return True
+        from APIs.host_events_api import host_owns_ticket
+        return host_owns_ticket(db, event, ticket)
     except Exception:
         return False
 
