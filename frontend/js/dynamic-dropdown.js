@@ -89,14 +89,37 @@
 	}
 
 	function findUnlockInput(select) {
-		var wrap = select && select.parentNode;
+		var wrap = select && (select.closest("[data-question-group], .question-group, .setup-form-group") || select.parentNode);
 		if (!wrap || !wrap.querySelectorAll) return null;
-		var origId = (select.dataset && select.dataset.unlockOrigId) || select.id || "";
+		var origId = (select.dataset && select.dataset.unlockOrigId) || "";
+		if (origId && origId.slice(-4) === "__dd") origId = origId.slice(0, -4);
+		var sid = select.id || "";
+		if (sid.slice(-4) === "__dd") sid = sid.slice(0, -4);
+		var keys = {};
+		[origId, sid, select.getAttribute("name")].forEach(function (k) {
+			if (k) keys[k] = true;
+		});
 		var inputs = wrap.querySelectorAll("input.smart-others-input");
 		for (var i = 0; i < inputs.length; i++) {
-			if (inputs[i].getAttribute("data-unlock-for") === origId) return inputs[i];
+			var forId = inputs[i].getAttribute("data-unlock-for") || inputs[i].id || "";
+			if (keys[forId] || !origId) return inputs[i];
 		}
-		return null;
+		return inputs.length ? inputs[0] : null;
+	}
+
+	function removeUnlockInputs(select) {
+		var wrap = select && (select.closest("[data-question-group], .question-group, .setup-form-group") || select.parentNode);
+		if (!wrap || !wrap.querySelectorAll) return;
+		wrap.querySelectorAll("input.smart-others-input").forEach(function (input) {
+			input.hidden = true;
+			input.disabled = true;
+			input.style.display = "none";
+			input.removeAttribute("required");
+			input.removeAttribute("id");
+			input.removeAttribute("name");
+			input.value = "";
+			if (input.parentNode) input.parentNode.removeChild(input);
+		});
 	}
 
 	function unlockSelectToText(select, placeholder) {
@@ -151,18 +174,12 @@
 
 	function restoreSelectFromText(select) {
 		if (!select || select.tagName !== "SELECT") return;
-		if (select.dataset.othersUnlocked !== "1" && !select.dataset.unlockOrigId) return;
 		var origId = select.dataset.unlockOrigId || "";
+		if (origId && origId.slice(-4) === "__dd") origId = origId.slice(0, -4);
+		if (!origId && select.id && select.id.slice(-4) === "__dd") origId = select.id.slice(0, -4);
+		if (!origId) origId = select.id || "";
 		var origName = select.dataset.unlockOrigName || origId;
-		var input = findUnlockInput(select);
-		if (input) {
-			input.hidden = true;
-			input.disabled = true;
-			input.removeAttribute("required");
-			input.removeAttribute("id");
-			input.removeAttribute("name");
-			input.value = "";
-		}
+		removeUnlockInputs(select);
 		select.hidden = false;
 		select.disabled = false;
 		select.style.display = "";
@@ -172,6 +189,7 @@
 		if (origName) select.setAttribute("name", origName);
 		if (select.dataset.unlockRequired === "1") select.setAttribute("required", "required");
 		select.dataset.othersUnlocked = "0";
+		if (select.dataset.allowOther === "1") syncOtherVisibility(select);
 	}
 
 	function ensureOtherInput(select) {
@@ -235,6 +253,7 @@
 	function fillSelect(select, options, placeholder, disabled) {
 		if (!select) return;
 		if (select.dataset.othersUnlocked === "1") return;
+		removeUnlockInputs(select);
 		var prev = select.value;
 		var unique = dedupeOptions(options);
 		var allowOther = select.dataset.allowOther === "1";
