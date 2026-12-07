@@ -151,3 +151,19 @@ def enrich_ticket_answers(
 def is_action360_title(title: str) -> bool:
     compact = re.sub(r"[^a-z0-9]+", "", str(title or "").lower())
     return "action360" in compact
+
+
+def title_key(value: str) -> str:
+    return re.sub(r"[^a-z0-9]+", "", str(value or "").lower())
+
+
+def titles_are_same_event(left: str, right: str) -> bool:
+    """Hosting is often 'Rotary … Conference'; catalog is 'ACTION 360 - Rotary …'."""
+    a, b = title_key(left), title_key(right)
+    if not a or not b:
+        return False
+    if a == b:
+        return True
+    if min(len(a), len(b)) >= 16 and (a in b or b in a):
+        return True
+    return is_action360_title(left) and is_action360_title(right)

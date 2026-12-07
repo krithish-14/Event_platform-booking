@@ -255,6 +255,46 @@ class HostScanLookupTests(unittest.TestCase):
         res = self.scan("JOD-TKT-WRONGEVENT0001")
         self.assertEqual(res.status_code, 404, res.text)
 
+    def test_admin_on_sandbox_event_still_checks_in_a360_ticket(self):
+        """Admin Event Day often has a different activeEventId than the catalog QR."""
+        db = self.Session()
+        public = db.query(Event).filter(Event.id == self.public_event_id).first()
+        public.title = "ACTION 360 - Rotary International District 3234 Conference"
+        admin = User(
+            customer_id="CUST-ADMIN1", email="admin@example.com", username="admin",
+            full_name="Admin", hashed_password="x", is_admin=True,
+        )
+        db.add(admin)
+        sandbox_id = uuid.uuid4()
+        start = datetime.utcnow() + timedelta(days=1)
+        db.add(EventManagement(
+            event_id=sandbox_id,
+            customer_id="CUST-ADMIN1",
+            host_id="HST-ADMIN1",
+            organizer_email="admin@example.com",
+            event_title="Admin Sandbox Event",
+            event_category="Workshop",
+            venue="Office",
+            event_status="published",
+            published_at=datetime.utcnow(),
+            event_start_date=start,
+            event_end_date=start + timedelta(hours=2),
+        ))
+        db.commit()
+        db.refresh(admin)
+        db.expunge(admin)
+        db.close()
+        token = self.add_ticket(event_id=self.public_event_id, token="JOD-TKT-ADMINA360SCAN01")
+        self.current = admin
+        res = self.client.post("/api/host-events/registrations/checkin", json={
+            "event_id": str(sandbox_id),
+            "organizer_email": "admin@example.com",
+            "qr_token": token,
+            "scan_method": "qr",
+        })
+        self.assertNotEqual(res.status_code, 404, res.text)
+        self.assertTrue(res.json().get("valid"), res.json())
+
     def test_unique_session_match_is_returned_on_scan(self):
         self.add_session("Youth Conference", ["Youth Conference", "Youth conference"], position=1)
         self.add_session("Main Conference", ["Main Conference", "Conference"], position=2)

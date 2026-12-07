@@ -795,22 +795,12 @@ def _title_key(value: Optional[str]) -> str:
 
 
 def _titles_match(left: Optional[str], right: Optional[str]) -> bool:
-    a, b = _title_key(left), _title_key(right)
-    if not a or not b:
-        return False
-    if a == b:
-        return True
-    # Hosting is often "Rotary … Conference" while the public catalog is
-    # "ACTION 360 - Rotary … Conference".
-    if min(len(a), len(b)) >= 16 and (a in b or b in a):
-        return True
     try:
-        from Utils.action360_registration import is_action360_title
-        if is_action360_title(left or "") and is_action360_title(right or ""):
-            return True
+        from Utils.action360_registration import titles_are_same_event
+        return titles_are_same_event(left or "", right or "")
     except Exception:
-        pass
-    return False
+        a, b = _title_key(left), _title_key(right)
+        return bool(a and b and (a == b or (min(len(a), len(b)) >= 16 and (a in b or b in a))))
 
 
 def _event_public_ids(db: Session, event_mgt: EventManagement) -> List[Any]:
@@ -1075,7 +1065,36 @@ def _event_link_summary(db: Session, event: EventManagement) -> Dict[str, Any]:
         return {"linked_event_id": None, "link_status": None, "linked_event": None}
 
 
-def _find_event_ticket(db: Session, event_mgt: EventManagement, code: str):
+def _ticket_is_official_a360(db: Session, ticket) -> bool:
+    """True when this QR was minted on the public Action 360 catalog Event."""
+    if not ticket:
+        return False
+    try:
+        from APIs.admin_landing import _find_a360_event
+        from APIs.bookings import _event_id_keys, _lookup_public_event
+        from Utils.action360_registration import is_action360_title
+
+        pub = getattr(ticket, "event", None) or _lookup_public_event(db, ticket.event_id)
+        if pub is not None and is_action360_title(getattr(pub, "title", "") or ""):
+            return True
+        official = _find_a360_event(db)
+        if official is not None and _event_id_keys(ticket.event_id) & _event_id_keys(official.id):
+            return True
+        booking = getattr(ticket, "booking", None)
+        if booking is not None and official is not None:
+            if _event_id_keys(getattr(booking, "event_id", None)) & _event_id_keys(official.id):
+                return True
+    except Exception:
+        db.rollback()
+    return False
+
+
+def _find_event_ticket(
+    db: Session,
+    event_mgt: EventManagement,
+    code: str,
+    current_user: Optional[User] = None,
+):
     from Models.ticket import Ticket
     from APIs.tickets import extract_scan_token, _lookup_matching_tickets
     from sqlalchemy import cast, String, func, or_
@@ -1169,6 +1188,19 @@ def _find_event_ticket(db: Session, event_mgt: EventManagement, code: str):
                     return True
             except Exception:
                 pass
+        scanner_is_admin = bool(current_user and getattr(current_user, "is_admin", False))
+        try:
+            if _ticket_is_official_a360(db, ticket):
+                if scanner_is_admin or host_is_a360:
+                    return True
+                from APIs.admin_landing import _find_a360_host_event
+                official_host = _find_a360_host_event(db)
+                if official_host is not None and event_id_compact(official_host.event_id) == event_id_compact(
+                    event_mgt.event_id
+                ):
+                    return True
+        except Exception:
+            db.rollback()
         return False
 
     try:
@@ -3224,7 +3256,17 @@ def save_registration_checkin(
     staff_name = payload.scanned_by or (current_user.full_name if current_user else None) or email_clean
     now_utc = datetime.utcnow()
 
-    ticket = _find_event_ticket(db, event, scan_code)
+    ticket = _find_event_ticket(db, event, scan_code, current_user=current_user)
+    if ticket and _ticket_is_official_a360(db, ticket):
+        try:
+            from APIs.admin_landing import _find_a360_host_event
+            a360_host = _find_a360_host_event(db)
+            if a360_host is not None:
+                event = a360_host
+                customer_id = a360_host.customer_id
+                host_id = a360_host.host_id
+        except Exception:
+            db.rollback()
     if not ticket and scan_code:
         from Services import event_links as link_svc
         from Services import event_sessions as session_svc

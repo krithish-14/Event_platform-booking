@@ -1017,8 +1017,9 @@ def _a360_host_score(row) -> int:
 
 
 def _find_a360_host_event(db: Session):
+    from Models.event import Event
     from Models.event_management import EventManagement
-    from Utils.action360_registration import is_action360_title
+    from Utils.action360_registration import is_action360_title, titles_are_same_event
 
     rows = (
         db.query(EventManagement)
@@ -1037,6 +1038,40 @@ def _find_a360_host_event(db: Session):
         except Exception:
             recent = []
         rows = [row for row in recent if is_action360_title(getattr(row, "event_title", ""))]
+    try:
+        public_rows = (
+            db.query(Event)
+            .filter(func.lower(Event.title).like("%action%360%"))
+            .all()
+        )
+    except Exception:
+        public_rows = []
+    public_ids = {str(row.id or "").replace("-", "").lower() for row in public_rows if getattr(row, "id", None)}
+    public_titles = [row.title for row in public_rows]
+    if public_ids or public_titles:
+        try:
+            candidates = (
+                db.query(EventManagement)
+                .order_by(EventManagement.created_at.desc())
+                .limit(200)
+                .all()
+            )
+        except Exception:
+            candidates = []
+        seen = {str(getattr(row, "event_id", "") or "") for row in rows}
+        for row in candidates:
+            key = str(getattr(row, "event_id", "") or "")
+            if key in seen:
+                continue
+            eid = key.replace("-", "").lower()
+            lid = str(getattr(row, "linked_event_id", "") or "").replace("-", "").lower()
+            if (eid and eid in public_ids) or (lid and lid in public_ids):
+                rows.append(row)
+                seen.add(key)
+                continue
+            if any(titles_are_same_event(getattr(row, "event_title", "") or "", title or "") for title in public_titles):
+                rows.append(row)
+                seen.add(key)
     if not rows:
         return None
     rows.sort(key=lambda row: (_a360_host_score(row), str(getattr(row, "created_at", "") or "")), reverse=True)
