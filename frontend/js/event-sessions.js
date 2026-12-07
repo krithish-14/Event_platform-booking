@@ -132,7 +132,7 @@
 		ticketTypes: function () { return []; },
 		eventDefaults: function () { return {}; }
 	};
-	var state = { structure: null, sessions: [], dirty: false, loadedFor: null, saving: null, overview: null, errors: {}, expandedKey: null };
+	var state = { structure: null, sessions: [], dirty: false, loadedFor: null, saving: null, overview: null, errors: {}, expandedKey: null, collapsed: {} };
 
 	function esc(v) {
 		return String(v == null ? "" : v).replace(/[&<>"']/g, function (c) {
@@ -209,13 +209,13 @@
 		var badge = s.session_id ? '<span class="evsess-badge is-saved">Saved</span>' : '<span class="evsess-badge">Not saved</span>';
 		var canRemove = state.sessions.length > 1 || !!s.session_id;
 		var statusOpts = STATUSES.map(function (o) { return '<option value="' + o[0] + '"' + (s.status === o[0] ? " selected" : "") + ">" + o[1] + "</option>"; }).join("");
-		var expanded = true;
+		var expanded = !state.collapsed[s._key];
 		var summaryMeta = [s.session_date || "", (s.start_time && s.end_time) ? (s.start_time + "\u2013" + s.end_time) : "", s.venue_name || ""]
 			.filter(Boolean).join(" \u00b7 ") || "Tap to edit session details";
 		var title = "Session " + (index + 1) + (s.session_name ? ": " + esc(s.session_name) : "");
 		return '<div class="evsess-card' + (expanded ? " is-expanded" : "") + '" data-key="' + s._key + '">' +
 			'<div class="evsess-card-head">' +
-			'<button type="button" class="evsess-card-summary" data-action="toggle" aria-expanded="' + (expanded ? "true" : "false") + '">' +
+			'<button type="button" class="evsess-card-summary" data-action="toggle" aria-expanded="' + (expanded ? "true" : "false") + '" title="' + (expanded ? "Collapse session" : "Expand session") + '">' +
 			'<span class="evsess-card-summary-text"><strong>' + title + "</strong>" +
 			'<span class="evsess-card-summary-meta">' + esc(summaryMeta) + "</span></span>" +
 			badge + '<span class="evsess-chevron" aria-hidden="true"></span></button>' +
@@ -555,8 +555,10 @@
 		} else if (action === "toggle") {
 			var card = btn.closest(".evsess-card");
 			if (!card) return;
+			ev.stopPropagation();
 			var key = card.getAttribute("data-key");
-			state.expandedKey = state.expandedKey === key ? "__none__" : key;
+			state.collapsed[key] = !state.collapsed[key];
+			state.expandedKey = state.collapsed[key] ? null : key;
 			renderBuilder();
 		} else if (action === "remove") {
 			removeSession(cardIndex(btn));
@@ -660,6 +662,7 @@
 		state.errors = {};
 		state.overview = null;
 		state.loadedFor = null;
+		state.collapsed = {};
 		renderBuilder();
 		renderOverview();
 		syncPickers();
