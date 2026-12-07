@@ -963,6 +963,7 @@
 		saveIfDirty: function () { return save(false); },
 		refreshOverview: refreshOverview,
 		scanSessionId: scanSessionId,
+		setScanSession: setScanSession,
 		volunteerSessionIds: volunteerSessionIds,
 		hasSessions: function () { return activeCards().length > 0; }
 	}, helpers);

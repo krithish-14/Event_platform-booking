@@ -222,7 +222,18 @@
 
 	// ── ticket verification ───────────────────────────────────────────────────
 
-	const SESSION_HOLD_CODES = new Set(["SESSION_REQUIRED", "SESSION_NOT_OPEN", "SESSION_NOT_ACTIVE", "SESSION_FULL"]);
+	const SESSION_HOLD_CODES = new Set(["SESSION_NOT_OPEN", "SESSION_NOT_ACTIVE", "SESSION_FULL"]);
+
+	function applyMatchedSession(data) {
+		const sid = data && data.session_id;
+		if (!sid) return;
+		const sel = document.getElementById("volSessionSelect");
+		if (sel && assignmentSessions().some((s) => s.session_id === sid)) {
+			sel.value = sid;
+			try { sessionStorage.setItem(sessionStoreKey(), sid); } catch (_) {}
+			paintSessionInfo();
+		}
+	}
 
 	function renderVerifyResult(data) {
  const errorCode = String((data && data.error_code) || "").toUpperCase();
@@ -230,7 +241,22 @@
  const sessionRow = sessionName ? `<div class="res-row"><span>Session</span><strong>${sessionName}</strong></div>` : "";
  const linkedTitle = V.escapeHtml((data && data.linked_event_title) || "");
  const linkedRow = linkedTitle ? `<div class="res-row"><span>Linked event</span><strong>${linkedTitle}</strong></div>` : "";
+ if (errorCode === "SESSION_REQUIRED") {
+ const eligible = Array.isArray(data && data.eligible_sessions) ? data.eligible_sessions : [];
+ if (eligible.length === 1 && eligible[0] && eligible[0].session_id) {
+ applyMatchedSession(eligible[0]);
+ }
+ const names = eligible.map((row) => row && row.session_name).filter(Boolean);
+ showResult("hold", `
+ <div class="res-icon">!</div>
+ <h3>SELECT A SESSION</h3>
+ ${names.length ? `<p>${V.escapeHtml(names.join(", "))}</p>` : ""}
+ <p>${V.escapeHtml(data.message || "Pick the session you are checking attendees in to, then scan again.")}</p>
+ `);
+ return;
+ }
  if (SESSION_HOLD_CODES.has(errorCode)) {
+ applyMatchedSession(data);
  showResult("hold", `
  <div class="res-icon">!</div>
  <h3>SESSION NOT ACCEPTING CHECK-INS</h3>
@@ -269,6 +295,7 @@
  );
 
  if (data && data.valid) {
+ applyMatchedSession(data);
  if (typeof data.today_checkins === "number") {
  setTodayCount(data.today_checkins);
  } else {
@@ -296,6 +323,7 @@
  }
 
  if (statusCode === "ALREADY_USED" || statusCode === "DUPLICATE" || statusCode === "ALREADY_CHECKED_IN" || (data && (data.duplicate || data.already_checked_in))) {
+ applyMatchedSession(data);
  showResult(sessionName ? "bad" : "warn", `
  <div class="res-icon">⚠</div>
  <h3>${sessionName ? "ALREADY CHECKED IN TO THIS SESSION" : "DUPLICATE CHECK-IN"}</h3>
@@ -345,16 +373,6 @@
  isProcessingToken = true;
  lastToken = token;
  lastTokenAt = now;
-
- if (assignmentSessions().length > 1 && !selectedSessionId()) {
- isProcessingToken = false;
- showResult("hold", `
- <div class="res-icon">!</div>
- <h3>SELECT A SESSION</h3>
- <p>Pick the session you are checking attendees in to, then scan again.</p>
- `);
- return;
- }
 
  pulse(true);
  setHint("Verifying…");

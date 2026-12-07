@@ -1587,21 +1587,21 @@ async function initOrganizerDashboard() {
 
 	function assertImagePixelSize(file, targetW, targetH, message) {
 		return new Promise((resolve, reject) => {
-			const url = URL.createObjectURL(file);
-			const img = new Image();
-			img.onload = () => {
-				URL.revokeObjectURL(url);
+				const url = URL.createObjectURL(file);
+				const img = new Image();
+				img.onload = () => {
+					URL.revokeObjectURL(url);
 				const widthOff = Math.abs(img.naturalWidth - targetW);
 				const heightOff = Math.abs(img.naturalHeight - targetH);
 				if (widthOff >= 100 || heightOff >= 100) reject(new Error(message));
 				else resolve();
-			};
-			img.onerror = () => {
-				URL.revokeObjectURL(url);
-				reject(new Error(IMAGE_TYPE_MSG));
-			};
-			img.src = url;
-		});
+				};
+				img.onerror = () => {
+					URL.revokeObjectURL(url);
+					reject(new Error(IMAGE_TYPE_MSG));
+				};
+				img.src = url;
+			});
 	}
 
 	function formatDesignUploadError(err) {
@@ -1609,7 +1609,7 @@ async function initOrganizerDashboard() {
 		if (/standard file type|wrong file type|valid image file|jpg, jpeg, png/i.test(msg)) {
 			return IMAGE_TYPE_MSG;
 		}
-		if (/1200/.test(msg)) return BANNER_DIM_MSG;
+			if (/1200/.test(msg)) return BANNER_DIM_MSG;
 		if (/400/.test(msg) && /200/.test(msg)) return CARD_DIM_MSG;
 		if (/too large|too small|Maximum is/i.test(msg)) return msg;
 		if (/failed to fetch|networkerror|load failed/i.test(msg)) {
@@ -2045,33 +2045,33 @@ async function initOrganizerDashboard() {
 
 	/* Admin embed: skip host KYC / pending gates so admins can host inside Admin Portal */
 	if (!(isAdminEmbed && isAdminUser)) {
-		try {
-			const bankRes = await fetch(`${API_BASE}/account-setup?email=${encodeURIComponent(email)}`, {
-				headers: getAuthHeaders()
-			});
-			if (bankRes.status === 404) {
+	try {
+		const bankRes = await fetch(`${API_BASE}/account-setup?email=${encodeURIComponent(email)}`, {
+			headers: getAuthHeaders()
+		});
+		if (bankRes.status === 404) {
 				window.location.replace("account-setup.html");
+			return;
+		}
+		if (bankRes.ok) {
+			const bankData = await bankRes.json();
+			const acc = bankData.account;
+			const setupComplete = window.JodAuth && typeof window.JodAuth.isHostSetupComplete === "function"
+				? window.JodAuth.isHostSetupComplete(acc, bankData)
+				: Boolean(bankData.setup_complete);
+			if (!setupComplete) {
+					window.location.replace("account-setup.html");
 				return;
 			}
-			if (bankRes.ok) {
-				const bankData = await bankRes.json();
-				const acc = bankData.account;
-				const setupComplete = window.JodAuth && typeof window.JodAuth.isHostSetupComplete === "function"
-					? window.JodAuth.isHostSetupComplete(acc, bankData)
-					: Boolean(bankData.setup_complete);
-				if (!setupComplete) {
-					window.location.replace("account-setup.html");
-					return;
-				}
-				const access = window.JodAuth && typeof window.JodAuth.canAccessHostDashboard === "function"
-					? window.JodAuth.canAccessHostDashboard(bankData)
-					: Boolean(bankData.dashboard_access);
-				if (!access) {
+			const access = window.JodAuth && typeof window.JodAuth.canAccessHostDashboard === "function"
+				? window.JodAuth.canAccessHostDashboard(bankData)
+				: Boolean(bankData.dashboard_access);
+			if (!access) {
 					window.location.replace("host-pending.html");
-					return;
-				}
+				return;
 			}
-		} catch (_) {}
+		}
+	} catch (_) {}
 	}
 
 	/* Bottom host nav (admin embed only) — full-width row under content */
@@ -3115,7 +3115,7 @@ async function initOrganizerDashboard() {
 					if (d.event_id || activeEventId) {
 						paintDraftOverview();
 					} else {
-						paintEmptyHostDashboard();
+					paintEmptyHostDashboard();
 					}
 					return;
 				}
@@ -3373,12 +3373,19 @@ async function initOrganizerDashboard() {
 
 	function checkinDetailRows(data) {
 		if (!data || typeof data !== "object") return [];
-		const when = data.session_start_display || data.event_start_display || "";
+		const eligible = Array.isArray(data.eligible_sessions) ? data.eligible_sessions : [];
+		const sessionLabel = data.session_name
+			|| eligible.map((row) => row && row.session_name).filter(Boolean).join(", ");
+		const when = data.session_start_display
+			|| (data.session_date && data.session_time ? `${data.session_date} · ${data.session_time}` : "")
+			|| (eligible.length === 1 && eligible[0] ? `${eligible[0].session_date || ""} · ${eligible[0].time_label || ""}`.trim() : "")
+			|| data.event_start_display
+			|| "";
 		const rows = [
 			["Name", checkinDisplayName(data)],
 			["Event", data.event_title || data.linked_event_title || ""],
+			["Session", sessionLabel || ""],
 			["Time", when],
-			["Session", data.session_name || ""],
 			["Venue", data.venue || ""],
 			["Ticket", data.ticket_type || ""],
 			["Seat", data.seat_number || ""],
@@ -3449,7 +3456,12 @@ async function initOrganizerDashboard() {
 			if (data && data.error_code && data.error_code !== "ALREADY_CHECKED_IN") {
 				const label = data.session_name ? `${data.session_name}: ` : "";
 				paintCheckinResult(resultEl, false, label + (data.message || "Check-in was not recorded."), false, data.result_tone, data);
-				if (window.JodEventSessions) window.JodEventSessions.refreshOverview();
+				if (window.JodEventSessions) {
+					if (data.session_id && window.JodEventSessions.setScanSession) {
+						window.JodEventSessions.setScanSession(data.session_id);
+					}
+					window.JodEventSessions.refreshOverview();
+				}
 				return data;
 			}
 			const status = String(data.status || "").toLowerCase();
@@ -3475,7 +3487,12 @@ async function initOrganizerDashboard() {
 			paintCheckinResult(resultEl, ok, message.replace(/^\u2713\s*/, ""), already, null, data);
 			await loadDashboardData();
 			await loadAttendanceData();
-			if (window.JodEventSessions) window.JodEventSessions.refreshOverview();
+			if (window.JodEventSessions) {
+				if (data && data.session_id && window.JodEventSessions.setScanSession) {
+					window.JodEventSessions.setScanSession(data.session_id);
+				}
+				window.JodEventSessions.refreshOverview();
+			}
 			return data;
 		} catch (err) {
 			console.warn("Could not validate QR/check-in:", err);
@@ -5531,7 +5548,7 @@ async function initOrganizerDashboard() {
 						sessionStorage.setItem(`has_event_${email}`, "true");
 						if (dashEventTitle && endedOverview.title) dashEventTitle.textContent = endedOverview.title;
 					} else {
-						sessionStorage.removeItem(`has_event_${email}`);
+					sessionStorage.removeItem(`has_event_${email}`);
 					}
 					renderOverviewState();
 					if (hasEvent) loadDashboardData();
@@ -5554,16 +5571,16 @@ async function initOrganizerDashboard() {
 					if (dashEventTitle && endedOverview.title) dashEventTitle.textContent = endedOverview.title;
 					renderOverviewState();
 					loadDashboardData();
-				} else {
-					hasEvent = false;
-					activeEventId = null;
-					currentLifecycle = "draft";
-					canPublishNew = true;
-					canCreateNew = true;
-					sessionStorage.removeItem(`has_event_${email}`);
-					sessionStorage.removeItem(`active_event_id_${email}`);
-					paintEmptyHostDashboard();
-				}
+			} else {
+				hasEvent = false;
+				activeEventId = null;
+				currentLifecycle = "draft";
+				canPublishNew = true;
+				canCreateNew = true;
+				sessionStorage.removeItem(`has_event_${email}`);
+				sessionStorage.removeItem(`active_event_id_${email}`);
+				paintEmptyHostDashboard();
+			}
 			}
 			hostIsPremium = !!(hostData.is_premium);
 			if (Array.isArray(hostData.ticket_templates) && hostData.ticket_templates.length) {
@@ -6712,9 +6729,9 @@ async function initOrganizerDashboard() {
 			}
 			if (status !== "OK") {
 				setVenueHint("Unable to find the location. Please try again.");
-				return;
-			}
-			const hit = results[0];
+					return;
+				}
+				const hit = results[0];
 			const loc = hit.geometry && hit.geometry.location;
 			if (!loc) {
 				setVenueHint("Unable to find the location. Please try again.");
@@ -6915,7 +6932,7 @@ async function initOrganizerDashboard() {
 					<label>Who can book</label>
 					<label class="ticket-active-label"><input type="checkbox" class="ticket-members-input" ${membersOnly} /> Members only (private link)</label>
 					<p class="ticket-offer-hint">Hidden on the public page. Only people with your members link can book it.</p>
-				</div>
+			</div>
 			</div>
 			<div class="setup-grid-2 ticket-tier-offer">
 				<div class="setup-form-group">
@@ -7189,7 +7206,7 @@ async function initOrganizerDashboard() {
 					dashEventTitle.textContent = endedOverview.title;
 				}
 			} else {
-				sessionStorage.removeItem(`has_event_${email}`);
+			sessionStorage.removeItem(`has_event_${email}`);
 				if (dashEventTitle) dashEventTitle.textContent = "My Events Dashboard";
 			}
 			applySectionActionLabels();
@@ -8651,10 +8668,11 @@ async function initOrganizerDashboard() {
 		const label = status === "valid" ? "\u2714 Valid" : (status === "invalid" ? "\u2716 Invalid" : "\u26a0 Duplicate");
 		const name = (data && checkinDisplayName(data)) || "Attendee";
 		const eventTitle = (data && (data.event_title || data.linked_event_title)) || "";
+		const sessionName = (data && data.session_name) || "";
 		const when = (data && (data.session_start_display || data.event_start_display)) || "";
 		const seat = (data && data.seat_number) || "";
 		const ticketType = (data && data.ticket_type) || "";
-		const meta = [eventTitle, when, seat && seat !== "General Admission" ? `Seat ${seat}` : "", ticketType].filter(Boolean).join(" \u00b7 ");
+		const meta = [sessionName, eventTitle, when, seat && seat !== "General Admission" ? `Seat ${seat}` : "", ticketType].filter(Boolean).join(" \u00b7 ");
 		const row = document.createElement("div");
 		row.style.cssText = "display:flex;flex-direction:column;gap:0.2rem;background:#1e293b;border-radius:8px;padding:0.55rem 0.75rem;font-size:0.8rem;";
 		row.innerHTML = `<div style="display:flex;justify-content:space-between;align-items:center;gap:0.5rem;">`
@@ -9454,8 +9472,8 @@ async function initOrganizerDashboard() {
 					setWizardNavBusy(btnTop, false);
 					const skipOtp = await localDevSkipsPublishOtp();
 					if (!skipOtp) {
-						const verified = await showPublishAuthOtpModal();
-						if (!verified) return;
+					const verified = await showPublishAuthOtpModal();
+					if (!verified) return;
 					}
 					setWizardNavBusy(btnPublish, true, "<span>Publishing\u2026</span>");
 					setWizardNavBusy(btnTop, true, "<span>Publishing\u2026</span>");

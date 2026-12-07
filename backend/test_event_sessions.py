@@ -216,6 +216,47 @@ class MultiSessionConfigTests(SessionTestBase):
 
 
 class ConferenceScenarioTests(SessionTestBase):
+    def test_resolve_scan_session_auto_picks_unique_ticket_type(self):
+        s1, s2 = self.conference()
+        full_token = self.make_tickets(1, "Full Pass")[0]
+        afternoon_token = self.make_tickets(1, "Afternoon Pass")[0]
+        db = self.Session()
+        event = db.query(EventManagement).filter(EventManagement.event_id == self.event_id).first()
+        full_ticket = db.query(Ticket).filter(Ticket.qr_token == full_token).one()
+        afternoon_ticket = db.query(Ticket).filter(Ticket.qr_token == afternoon_token).one()
+
+        session, err = svc.resolve_scan_session(db, event, None, ticket=full_ticket)
+        self.assertIsNone(session)
+        self.assertEqual(err["error_code"], "SESSION_REQUIRED")
+        self.assertEqual({row["session_name"] for row in err["eligible_sessions"]}, {"Morning Session", "Afternoon Session"})
+
+        session, err = svc.resolve_scan_session(db, event, None, ticket=afternoon_ticket)
+        self.assertIsNone(err)
+        self.assertEqual(str(session.session_id), s2)
+        self.assertEqual(session.session_name, "Afternoon Session")
+        db.close()
+
+    def test_ticket_belongs_to_event_via_booking_event_id(self):
+        public_id = uuid.uuid4()
+        db = self.Session()
+        db.add(Event(id=public_id, title="Example Conference", start_date=datetime(2026, 11, 15, 8, 0), customer_id="CUST-HOST01"))
+        booking = Booking(
+            customer_id="CUST-ATT001", event_id=self.event_id, ticket_type="Full Pass",
+            quantity=1, total_price=0, status="CONFIRMED", receiver_name="Old Ticket",
+            receiver_email="oldticket@example.com",
+        )
+        db.add(booking)
+        db.flush()
+        ticket = Ticket(
+            booking_id=booking.booking_id, event_id=public_id, customer_id="CUST-ATT001",
+            ticket_type="Full Pass", qr_token="JOD-TKT-OLDLOOKUPTOKEN01", ticket_status="VALID",
+        )
+        db.add(ticket)
+        db.commit()
+        event = db.query(EventManagement).filter(EventManagement.event_id == self.event_id).first()
+        self.assertTrue(svc.ticket_belongs_to_event(db, ticket, event))
+        db.close()
+
     def test_shared_and_afternoon_only_attendees(self):
         s1, s2 = self.conference()
         full = self.make_tickets(100, "Full Pass")

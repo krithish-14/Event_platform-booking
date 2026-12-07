@@ -250,6 +250,9 @@ def _ticket_belongs_to_assignment(db: Session, ticket: Ticket, assignment: Event
         return False
     if _compact_id(ticket.event_id) == _compact_id(assignment.event_id):
         return True
+    booking = getattr(ticket, "booking", None)
+    if booking is not None and _compact_id(getattr(booking, "event_id", None)) == _compact_id(assignment.event_id):
+        return True
     event = db.query(EventManagement).filter(EventManagement.event_id == assignment.event_id).first()
     if not event:
         return False
@@ -257,6 +260,8 @@ def _ticket_belongs_to_assignment(db: Session, ticket: Ticket, assignment: Event
         from APIs.host_events_api import _event_public_ids
         for eid in _event_public_ids(db, event):
             if _compact_id(eid) == _compact_id(ticket.event_id):
+                return True
+            if booking is not None and _compact_id(eid) == _compact_id(getattr(booking, "event_id", None)):
                 return True
     except Exception:
         return False
@@ -650,7 +655,9 @@ def _verify_for_session(
     event = db.query(EventManagement).filter(EventManagement.event_id == assignment.event_id).first()
     if not event:
         return None
-    session, error = session_svc.resolve_scan_session(db, event, session_id)
+    session, error = session_svc.resolve_scan_session(
+        db, event, session_id, ticket=tickets[0] if tickets else None
+    )
     if error is None and session is None:
         return None
     if error is None:
@@ -717,7 +724,9 @@ def _verify_linked_ticket(
     if ticket is None:
         return None
 
-    session, error = session_svc.resolve_scan_session(db, event, session_id)
+    session, error = session_svc.resolve_scan_session(
+        db, event, session_id, ticket=tickets[0] if tickets else None
+    )
     if error is None and session is not None:
         allowed = session_svc.volunteer_allowed_session_ids(assignment)
         if allowed is not None and session_svc._compact(session.session_id) not in allowed:

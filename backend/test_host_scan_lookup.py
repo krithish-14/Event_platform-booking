@@ -1,0 +1,262 @@
+"""Host Event Day scanner: old tickets and session match on check-in.
+
+Throwaway SQLite file with the real host-events router. No production DB.
+"""
+import os
+import shutil
+import tempfile
+import unittest
+import uuid
+from datetime import datetime, timedelta
+from unittest import mock
+
+from fastapi import FastAPI
+from fastapi.testclient import TestClient
+from sqlalchemy import create_engine
+from sqlalchemy.orm import sessionmaker
+
+import Models  # noqa: F401
+from Authentication.dependencies import get_current_user, get_current_user_optional
+from Models.base import Base, get_db
+from Models.booking import Booking
+from Models.event import Event
+from Models.event_management import EventManagement
+from Models.event_session import EventSession
+from Models.ticket import Ticket
+from Models.user import User
+from APIs.tickets import extract_scan_token
+from Services import event_sessions as svc
+
+
+HOST_EMAIL = "host@example.com"
+
+
+class ExtractScanTokenTests(unittest.TestCase):
+    def test_plain_jod_token(self):
+        self.assertEqual(extract_scan_token("JOD-TKT-5B9AA3395D1C9B12"), "JOD-TKT-5B9AA3395D1C9B12")
+
+    def test_token_inside_ticket_url(self):
+        url = "https://jodevents.in/ticket-details.html?token=JOD-TKT-5B9AA3395D1C9B12"
+        self.assertEqual(extract_scan_token(url), "JOD-TKT-5B9AA3395D1C9B12")
+
+    def test_token_embedded_in_noise(self):
+        blob = "SCAN OK JOD-TKT-5B9AA3395D1C9B12 GATE-1"
+        self.assertEqual(extract_scan_token(blob), "JOD-TKT-5B9AA3395D1C9B12")
+
+    def test_lowercase_token_is_normalized(self):
+        self.assertEqual(extract_scan_token("jod-tkt-5b9aa3395d1c9b12"), "JOD-TKT-5B9AA3395D1C9B12")
+
+
+class HostScanLookupTests(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.mkdtemp()
+        url = "sqlite:///" + os.path.join(self.tmp, "scan.db").replace("\\", "/")
+        self.engine = create_engine(url, connect_args={"check_same_thread": False})
+        Base.metadata.create_all(self.engine)
+        self.Session = sessionmaker(bind=self.engine, autocommit=False, autoflush=False)
+
+        db = self.Session()
+        self.host = User(
+            customer_id="CUST-SCAN01", email=HOST_EMAIL, username="host",
+            full_name="Scan Host", hashed_password="x",
+        )
+        db.add(self.host)
+        db.add(User(
+            customer_id="CUST-ATT001", email="old@example.com", username="oldatt",
+            full_name="Old Attendee", hashed_password="x",
+        ))
+        db.add(User(
+            customer_id="CUST-PUBLIC", email="public@example.com", username="pub",
+            full_name="Public Catalog", hashed_password="x",
+        ))
+        db.add(User(
+            customer_id="CUST-OTHER", email="other@example.com", username="other",
+            full_name="Other Host", hashed_password="x",
+        ))
+        self.host_event_id = uuid.uuid4()
+        self.public_event_id = uuid.uuid4()
+        start = datetime.utcnow() + timedelta(days=1)
+        db.add(EventManagement(
+            event_id=self.host_event_id,
+            customer_id="CUST-SCAN01",
+            host_id="HST-SCAN01",
+            organizer_email=HOST_EMAIL,
+            event_title="Action 360 Conference",
+            event_category="Conference",
+            venue="ITC Grand Chola",
+            event_status="published",
+            published_at=datetime.utcnow(),
+            event_start_date=start,
+            event_end_date=start + timedelta(hours=8),
+        ))
+        db.add(Event(
+            id=self.host_event_id,
+            title="Action 360 Conference",
+            venue="ITC Grand Chola",
+            location="Chennai",
+            start_date=start,
+            end_date=start + timedelta(hours=8),
+            is_published=True,
+            is_cancelled=False,
+            customer_id="CUST-SCAN01",
+        ))
+        db.add(Event(
+            id=self.public_event_id,
+            title="Action 360",
+            venue="ITC Grand Chola",
+            location="Chennai",
+            start_date=start,
+            end_date=start + timedelta(hours=8),
+            is_published=True,
+            is_cancelled=False,
+            customer_id="CUST-PUBLIC",
+        ))
+        db.commit()
+        db.refresh(self.host)
+        db.expunge(self.host)
+        db.close()
+
+        from APIs.host_events_api import router as host_router
+
+        app = FastAPI()
+        app.include_router(host_router, prefix="/api/host-events")
+
+        def _db():
+            session = self.Session()
+            try:
+                yield session
+            finally:
+                session.close()
+
+        self.current = self.host
+        app.dependency_overrides[get_db] = _db
+        app.dependency_overrides[get_current_user] = lambda: self.current
+        app.dependency_overrides[get_current_user_optional] = lambda: self.current
+        self.client = TestClient(app)
+
+    def tearDown(self):
+        self.client.close()
+        self.engine.dispose()
+        shutil.rmtree(self.tmp, ignore_errors=True)
+
+    def add_ticket(self, *, event_id, token, ticket_type="Main Conference", booking_event_id=None):
+        db = self.Session()
+        booking = Booking(
+            customer_id="CUST-ATT001",
+            event_id=booking_event_id or event_id,
+            ticket_type=ticket_type,
+            quantity=1,
+            total_price=0,
+            status="CONFIRMED",
+            receiver_name="Old Attendee",
+            receiver_email="old@example.com",
+        )
+        db.add(booking)
+        db.flush()
+        ticket = Ticket(
+            booking_id=booking.booking_id,
+            event_id=event_id,
+            customer_id="CUST-ATT001",
+            ticket_type=ticket_type,
+            qr_token=token,
+            ticket_status="VALID",
+            attendee_name="Old Attendee",
+        )
+        db.add(ticket)
+        db.commit()
+        db.close()
+        return token
+
+    def add_session(self, name, ticket_types, start="09:00", end="17:00", position=1):
+        db = self.Session()
+        row = EventSession(
+            event_id=self.host_event_id,
+            position=position,
+            session_name=name,
+            session_date=datetime.utcnow().date(),
+            start_time=start,
+            end_time=end,
+            venue_name="Hall 1",
+            eligibility_mode="ticket_types",
+            eligible_ticket_types=ticket_types,
+            status="active",
+        )
+        db.add(row)
+        db.commit()
+        sid = str(row.session_id)
+        db.close()
+        return sid
+
+    def scan(self, code, session_id=None):
+        body = {
+            "event_id": str(self.host_event_id),
+            "organizer_email": HOST_EMAIL,
+            "qr_token": code,
+            "scan_method": "qr",
+        }
+        if session_id:
+            body["session_id"] = session_id
+        return self.client.post("/api/host-events/registrations/checkin", json=body)
+
+    def test_old_ticket_on_public_action360_event_is_found(self):
+        token = self.add_ticket(event_id=self.public_event_id, token="JOD-TKT-5B9AA3395D1C9B12")
+        res = self.scan(token)
+        self.assertNotEqual(res.status_code, 404, res.text)
+        body = res.json()
+        self.assertNotEqual(body.get("detail"), "Ticket code not found for this event.")
+        self.assertTrue(body.get("valid") or body.get("session_name") or body.get("error_code"), body)
+
+    def test_url_qr_payload_finds_old_ticket(self):
+        token = self.add_ticket(event_id=self.public_event_id, token="JOD-TKT-5B9AA3395D1C9B99")
+        res = self.scan(f"https://jodevents.in/ticket-details.html?token={token}")
+        self.assertNotEqual(res.status_code, 404, res.text)
+        self.assertTrue(res.json().get("valid"), res.json())
+
+    def test_lowercase_stored_token_is_found(self):
+        self.add_ticket(event_id=self.public_event_id, token="jod-tkt-aa11bb22cc33dd44")
+        res = self.scan("JOD-TKT-AA11BB22CC33DD44")
+        self.assertNotEqual(res.status_code, 404, res.text)
+        self.assertTrue(res.json().get("valid"), res.json())
+
+    def test_booking_event_id_finds_ticket_when_ticket_event_differs(self):
+        token = self.add_ticket(
+            event_id=self.public_event_id,
+            booking_event_id=self.host_event_id,
+            token="JOD-TKT-BOOKINGEVENTID01",
+        )
+        res = self.scan(token)
+        self.assertNotEqual(res.status_code, 404, res.text)
+        self.assertTrue(res.json().get("valid"), res.json())
+
+    def test_other_event_ticket_stays_not_found(self):
+        other_id = uuid.uuid4()
+        db = self.Session()
+        db.add(Event(
+            id=other_id, title="Some Other Fest", start_date=datetime.utcnow(),
+            customer_id="CUST-OTHER", is_published=True,
+        ))
+        db.commit()
+        db.close()
+        self.add_ticket(event_id=other_id, token="JOD-TKT-WRONGEVENT0001")
+        res = self.scan("JOD-TKT-WRONGEVENT0001")
+        self.assertEqual(res.status_code, 404, res.text)
+
+    def test_unique_session_match_is_returned_on_scan(self):
+        self.add_session("Youth Conference", ["Youth Conference", "Youth conference"], position=1)
+        self.add_session("Main Conference", ["Main Conference", "Conference"], position=2)
+        token = self.add_ticket(
+            event_id=self.public_event_id,
+            token="JOD-TKT-YOUTHSESSION01",
+            ticket_type="Youth Conference",
+        )
+        with mock.patch.object(svc, "now_ist", return_value=datetime.combine(datetime.utcnow().date(), datetime.strptime("10:00", "%H:%M").time())):
+            res = self.scan(token)
+        self.assertNotEqual(res.status_code, 404, res.text)
+        body = res.json()
+        self.assertEqual(body.get("session_name"), "Youth Conference", body)
+        self.assertIn("session_start_display", body)
+        self.assertTrue(body.get("valid") or body.get("error_code") in {"SESSION_NOT_OPEN", "ALREADY_CHECKED_IN"}, body)
+
+
+if __name__ == "__main__":
+    unittest.main()

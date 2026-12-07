@@ -284,7 +284,7 @@ class Action360CheckinTests(unittest.TestCase):
         self.assertEqual(overview["unique_checked_in"], 3)
         self.assertEqual(overview["total_session_checkins"], 3)
 
-    def test_volunteer_must_pick_a_session_when_three_exist(self):
+    def test_volunteer_auto_picks_the_matching_session_ticket(self):
         token = self.issue_ticket(A360_TICKET_MAIN)
         self.as_user(self.volunteer_user)
         with mock.patch.object(svc, "now_ist", return_value=MAIN_OPEN):
@@ -293,8 +293,8 @@ class Action360CheckinTests(unittest.TestCase):
                 "qr_token": token,
                 "method": "QR",
             }).json()
-        self.assertFalse(body.get("success"))
-        self.assertEqual(body.get("error_code"), "SESSION_REQUIRED")
+        self.assertTrue(body.get("success"), body)
+        self.assertEqual(body.get("session_name"), "Main Conference")
 
     def test_checkin_window_rejects_early_scan(self):
         token = self.issue_ticket(A360_TICKET_YOUTH)

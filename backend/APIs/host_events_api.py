@@ -789,6 +789,26 @@ def _normalize_scan_code(value: Optional[str]) -> str:
     return "".join(ch for ch in str(value or "").upper() if ch.isalnum())
 
 
+def _title_key(value: Optional[str]) -> str:
+    import re
+    return re.sub(r"[^a-z0-9]+", "", str(value or "").lower())
+
+
+def _titles_match(left: Optional[str], right: Optional[str]) -> bool:
+    a, b = _title_key(left), _title_key(right)
+    if not a or not b:
+        return False
+    if a == b:
+        return True
+    try:
+        from Utils.action360_registration import is_action360_title
+        if is_action360_title(left or "") and is_action360_title(right or ""):
+            return True
+    except Exception:
+        pass
+    return False
+
+
 def _event_public_ids(db: Session, event_mgt: EventManagement) -> List[Any]:
     from Models.event import Event
 
@@ -796,12 +816,44 @@ def _event_public_ids(db: Session, event_mgt: EventManagement) -> List[Any]:
     ids: List[Any] = [row.id for row in rows]
     if event_mgt.event_id not in ids:
         ids.append(event_mgt.event_id)
+    linked = getattr(event_mgt, "linked_event_id", None)
+    if linked:
+        ids.append(linked)
+        for row in _public_event_id_matches(db, Event, linked):
+            if row.id not in ids:
+                ids.append(row.id)
     try:
         as_uuid = uuid.UUID(str(event_mgt.event_id))
         if as_uuid not in ids:
             ids.append(as_uuid)
     except (ValueError, TypeError, AttributeError):
         pass
+    title = event_mgt.event_title or ""
+    try:
+        from Utils.action360_registration import is_action360_title
+        host_is_a360 = is_action360_title(title)
+        extra = []
+        if event_mgt.customer_id:
+            extra = db.query(Event).filter(Event.customer_id == event_mgt.customer_id).all()
+        elif event_mgt.host_id:
+            extra = db.query(Event).filter(Event.host_id == event_mgt.host_id).all()
+        # Old Action 360 QRs live on the public catalog Event, which may use a
+        # different customer_id than Hosting. Always include those rows too.
+        if host_is_a360:
+            extra = list(extra) + db.query(Event).filter(func.lower(Event.title).like("%action%360%")).all()
+        seen_extra = set()
+        for ev in extra:
+            key = str(getattr(ev, "id", "") or "")
+            if key in seen_extra:
+                continue
+            seen_extra.add(key)
+            if _titles_match(title, getattr(ev, "title", None)) or (
+                host_is_a360 and is_action360_title(getattr(ev, "title", None) or "")
+            ):
+                if ev.id not in ids:
+                    ids.append(ev.id)
+    except Exception:
+        db.rollback()
     return ids
 
 
@@ -890,20 +942,32 @@ def _form_submissions_for_event(db: Session, event_mgt: EventManagement) -> list
 
 def _tickets_for_event(db: Session, event_mgt: EventManagement) -> list:
     from Models.ticket import Ticket
+    from Models.booking import Booking
     from sqlalchemy.orm import joinedload
     from sqlalchemy import or_
 
-    clauses = []
-    for eid in _event_public_ids(db, event_mgt):
-        clauses.extend(_guid_equals_clauses(Ticket.event_id, eid))
-    if not clauses:
+    public_ids = _event_public_ids(db, event_mgt)
+    ticket_clauses = []
+    booking_clauses = []
+    for eid in public_ids:
+        ticket_clauses.extend(_guid_equals_clauses(Ticket.event_id, eid))
+        booking_clauses.extend(_guid_equals_clauses(Booking.event_id, eid))
+    if not ticket_clauses and not booking_clauses:
         return []
+    found = {}
     try:
-        rows = db.query(Ticket).options(joinedload(Ticket.booking)).filter(or_(*clauses)).all()
+        query = db.query(Ticket).options(joinedload(Ticket.booking))
+        filters = []
+        if ticket_clauses:
+            filters.append(or_(*ticket_clauses))
+        if booking_clauses:
+            filters.append(Ticket.booking_id.in_(db.query(Booking.booking_id).filter(or_(*booking_clauses))))
+        rows = query.filter(or_(*filters)).all() if filters else []
     except Exception:
         db.rollback()
-        return []
-    found = {str(ticket.ticket_id): ticket for ticket in rows}
+        rows = []
+    for ticket in rows:
+        found[str(ticket.ticket_id)] = ticket
     return list(found.values())
 
 
@@ -935,21 +999,6 @@ def _host_event_id_compacts(db: Session, event_mgt: EventManagement) -> set:
 
     compact = {event_id_compact(eid) for eid in _event_public_ids(db, event_mgt) if eid}
     compact.add(event_id_compact(event_mgt.event_id))
-    title = (event_mgt.event_title or "").strip().lower()
-    try:
-        from Models.event import Event
-        rows = []
-        if event_mgt.customer_id:
-            rows = db.query(Event).filter(Event.customer_id == event_mgt.customer_id).all()
-        elif event_mgt.host_id:
-            rows = db.query(Event).filter(Event.host_id == event_mgt.host_id).all()
-        for ev in rows:
-            ev_title = (getattr(ev, "title", None) or "").strip().lower()
-            if title and ev_title and ev_title != title:
-                continue
-            compact.add(event_id_compact(ev.id))
-    except Exception:
-        db.rollback()
     return {value for value in compact if value}
 
 
@@ -960,8 +1009,18 @@ def _booking_on_host_event(db: Session, booking, event_mgt: EventManagement) -> 
 
 def _ticket_matches_scan(ticket, raw: str, needle: str) -> bool:
     token = (ticket.qr_token or "").strip()
-    if raw and token == raw:
+    raw_u = (raw or "").strip().upper()
+    if raw_u and token and token.upper() == raw_u:
         return True
+    if raw_u and token and raw_u in token.upper():
+        return True
+    try:
+        from APIs.tickets import extract_scan_token
+        extracted = (extract_scan_token(token) or "").strip().upper()
+        if raw_u and extracted and extracted == raw_u:
+            return True
+    except Exception:
+        pass
     token_n = _normalize_scan_code(token)
     tid_n = _normalize_scan_code(str(ticket.ticket_id))
     bid_n = _normalize_scan_code(str(ticket.booking_id))
@@ -982,9 +1041,10 @@ def _event_link_summary(db: Session, event: EventManagement) -> Dict[str, Any]:
 
 def _find_event_ticket(db: Session, event_mgt: EventManagement, code: str):
     from Models.ticket import Ticket
-    from APIs.tickets import extract_scan_token
+    from APIs.tickets import extract_scan_token, _lookup_matching_tickets
     from sqlalchemy import cast, String, func, or_
     from sqlalchemy.orm import joinedload
+    from Utils.form_submission_query import event_id_compact
 
     original = (code or "").strip()
     raw = extract_scan_token(original) or original
@@ -993,7 +1053,7 @@ def _find_event_ticket(db: Session, event_mgt: EventManagement, code: str):
     needle = _normalize_scan_code(raw)
     tickets = _tickets_for_event(db, event_mgt)
 
-    exact = next((ticket for ticket in tickets if (ticket.qr_token or "").strip() == raw), None)
+    exact = next((ticket for ticket in tickets if (ticket.qr_token or "").strip().upper() == raw.upper()), None)
     if exact:
         return exact
 
@@ -1016,12 +1076,59 @@ def _find_event_ticket(db: Session, event_mgt: EventManagement, code: str):
 
     # Fallback lookups search every event, so only accept tickets that belong to this one.
     own_ids = _host_event_id_compacts(db, event_mgt)
+    host_title = event_mgt.event_title or ""
+    host_is_a360 = False
+    try:
+        from Utils.action360_registration import is_action360_title
+        host_is_a360 = is_action360_title(host_title)
+    except Exception:
+        host_is_a360 = False
 
     def _own(ticket) -> bool:
-        return bool(ticket) and str(ticket.event_id or "").replace("-", "").lower() in own_ids
+        if not ticket:
+            return False
+        ticket_eid = event_id_compact(ticket.event_id)
+        if ticket_eid and ticket_eid in own_ids:
+            return True
+        booking = getattr(ticket, "booking", None)
+        booking_eid = event_id_compact(getattr(booking, "event_id", None) if booking is not None else None)
+        if booking_eid and booking_eid in own_ids:
+            return True
+        ev = getattr(ticket, "event", None)
+        if ev is None and booking is not None:
+            ev = getattr(booking, "event", None)
+        title = getattr(ev, "title", None) if ev is not None else None
+        ev_customer = getattr(ev, "customer_id", None) if ev is not None else None
+        if (
+            ev_customer
+            and event_mgt.customer_id
+            and str(ev_customer) == str(event_mgt.customer_id)
+            and _titles_match(host_title, title)
+        ):
+            return True
+        if host_is_a360:
+            try:
+                from Utils.action360_registration import is_action360_title
+                if is_action360_title(title or ""):
+                    return True
+            except Exception:
+                pass
+        return False
 
     try:
-        global_match = db.query(Ticket).options(joinedload(Ticket.booking)).filter(Ticket.qr_token == raw).first()
+        for ticket in _lookup_matching_tickets(db, original):
+            if _own(ticket):
+                return ticket
+    except Exception:
+        db.rollback()
+
+    try:
+        global_match = (
+            db.query(Ticket)
+            .options(joinedload(Ticket.booking), joinedload(Ticket.event))
+            .filter(func.upper(Ticket.qr_token) == raw.upper())
+            .first()
+        )
     except Exception:
         db.rollback()
         global_match = None
@@ -1035,7 +1142,7 @@ def _find_event_ticket(db: Session, event_mgt: EventManagement, code: str):
         try:
             prefix_match = (
                 db.query(Ticket)
-                .options(joinedload(Ticket.booking))
+                .options(joinedload(Ticket.booking), joinedload(Ticket.event))
                 .filter(or_(
                     bid_txt.like(compact + "%"),
                     tid_txt.like(compact + "%"),
@@ -3027,7 +3134,12 @@ def _checkin_ticket_details(db, event, ticket=None, session=None, registration=N
     if session is not None:
         details["session_id"] = str(getattr(session, "session_id", "") or "")
         details["session_name"] = (getattr(session, "session_name", None) or "").strip()
+        session_date = getattr(session, "session_date", None)
+        details["session_date"] = session_date.isoformat() if hasattr(session_date, "isoformat") else str(session_date or "")
         details["session_start_display"] = _session_start_display(session)
+        start_t = getattr(session, "start_time", "") or ""
+        end_t = getattr(session, "end_time", "") or ""
+        details["session_time"] = f"{start_t} – {end_t}".strip(" –") if (start_t or end_t) else ""
     return details
 
 
@@ -3063,7 +3175,7 @@ def save_registration_checkin(
 
         linked_ticket, source = link_svc.find_linked_ticket(db, event, scan_code)
         if linked_ticket is not None:
-            session, session_error = session_svc.resolve_scan_session(db, event, payload.session_id)
+            session, session_error = session_svc.resolve_scan_session(db, event, payload.session_id, ticket=linked_ticket)
             result = session_error if session_error is not None else link_svc.perform_link_checkin(
                 db, event, source, linked_ticket,
                 checked_in_by=staff_name,
@@ -3085,7 +3197,7 @@ def save_registration_checkin(
     if ticket:
         from Services import event_sessions as session_svc
 
-        session, session_error = session_svc.resolve_scan_session(db, event, payload.session_id)
+        session, session_error = session_svc.resolve_scan_session(db, event, payload.session_id, ticket=ticket)
         if session is not None or session_error is not None:
             if session_error is None:
                 result = session_svc.perform_session_checkin(

@@ -4,6 +4,7 @@ Handles QR token validation, atomic staff check-in, and ticket management.
 """
 
 from datetime import datetime
+import re
 from typing import Optional, List
 from urllib.parse import parse_qs, unquote, urlparse
 from uuid import UUID
@@ -63,6 +64,9 @@ CANCELLED_TICKET_STATUSES = {"CANCELLED", "CANCELED", "REFUNDED"}
 CHECKABLE_TICKET_STATUSES = {"VALID", "ISSUED", "CONFIRMED", "ACTIVE", "UNUSED", ""}
 
 
+_JOD_TICKET_TOKEN_RE = re.compile(r"\b(JOD-(?:TKT|A360)-[A-F0-9]{8,})\b", re.IGNORECASE)
+
+
 def extract_scan_token(value: str) -> str:
     """Pull the QR / booking token out of a raw scanner payload or ticket URL."""
     text = (value or "").strip()
@@ -96,7 +100,11 @@ def extract_scan_token(value: str) -> str:
                 candidate = last
         except Exception:
             pass
-    return (candidate or text).strip()
+    blob = (candidate or text).strip()
+    token_match = _JOD_TICKET_TOKEN_RE.search(blob) or _JOD_TICKET_TOKEN_RE.search(text)
+    if token_match:
+        return token_match.group(1).strip().upper()
+    return blob
 
 
 def _ticket_base_query(db: Session, event_id: Optional[str] = None):
@@ -135,15 +143,26 @@ def _lookup_matching_tickets(db: Session, token_str: str, event_id: Optional[str
                 found[key] = row
 
     query = _ticket_base_query(db, event_id)
-    for candidate in dict.fromkeys([raw, original]):
-        if not candidate:
-            continue
+    candidates = [value for value in dict.fromkeys([raw, original]) if value]
+    for candidate in candidates:
         add(query.filter(Ticket.qr_token == candidate).all())
+        add(query.filter(func.upper(Ticket.qr_token) == candidate.upper()).all())
     if found:
         return list(found.values())
 
+    jod_token = None
+    for candidate in candidates + [original]:
+        match = _JOD_TICKET_TOKEN_RE.search(candidate or "")
+        if match:
+            jod_token = match.group(1).upper()
+            break
+    if jod_token:
+        add(query.filter(Ticket.qr_token.ilike(f"%{jod_token}%")).all())
+        if found:
+            return list(found.values())
+
     compact = "".join(ch for ch in (raw or original).upper() if ch.isalnum())
-    if compact.startswith("JODTKT"):
+    if compact.startswith("JODTKT") or compact.startswith("JODA360"):
         return []
     if compact.startswith("JOD"):
         compact = compact[3:]

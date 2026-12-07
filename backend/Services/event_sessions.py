@@ -262,6 +262,18 @@ def _fmt_clock(hhmm: str) -> str:
         return hhmm or ""
 
 
+def session_scan_info(session: EventSession) -> Dict[str, Any]:
+    return {
+        "session_id": str(session.session_id),
+        "session_name": session.session_name,
+        "session_date": session.session_date.isoformat() if session.session_date else None,
+        "start_time": session.start_time,
+        "end_time": session.end_time,
+        "time_label": f"{_fmt_clock(session.start_time)} – {_fmt_clock(session.end_time)}",
+        "venue_name": session.venue_name or "",
+    }
+
+
 def serialize_session(session: EventSession, stats: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
     start, end = session_window(session)
     body = {
@@ -316,7 +328,10 @@ def event_public_id_set(db: Session, event_mgt) -> set:
 
 def ticket_belongs_to_event(db: Session, ticket: Ticket, event_mgt, public_ids: Optional[set] = None) -> bool:
     ids = public_ids if public_ids is not None else event_public_id_set(db, event_mgt)
-    return _compact(ticket.event_id) in ids
+    if _compact(ticket.event_id) in ids:
+        return True
+    booking = getattr(ticket, "booking", None)
+    return bool(booking is not None and _compact(getattr(booking, "event_id", None)) in ids)
 
 
 def event_tickets(db: Session, event_mgt) -> List[Ticket]:
@@ -557,7 +572,12 @@ def _fail(code: str, message: str, http_hint: str = "red", **extra) -> Dict[str,
     return body
 
 
-def resolve_scan_session(db: Session, event_mgt, session_id: Optional[str]) -> Tuple[Optional[EventSession], Optional[Dict[str, Any]]]:
+def resolve_scan_session(
+    db: Session,
+    event_mgt,
+    session_id: Optional[str],
+    ticket: Optional[Ticket] = None,
+) -> Tuple[Optional[EventSession], Optional[Dict[str, Any]]]:
     """Pick the session a scan applies to. No sessions → (None, None) keeps the legacy single check-in."""
     sessions = bookable_sessions(db, event_mgt.event_id)
     if session_id:
@@ -569,6 +589,22 @@ def resolve_scan_session(db: Session, event_mgt, session_id: Optional[str]) -> T
         return None, None
     if len(sessions) == 1:
         return sessions[0], None
+    if ticket is not None:
+        regs = registration_map(db, [s.session_id for s in sessions])
+        tid = str(ticket.ticket_id)
+        matches = [
+            session for session in sessions
+            if is_eligible(session, ticket, regs.get(str(session.session_id), {}).get(tid))
+        ]
+        if len(matches) == 1:
+            return matches[0], None
+        if matches:
+            return None, _fail(
+                "SESSION_REQUIRED",
+                "Select the session you are checking attendees in to.",
+                "yellow",
+                eligible_sessions=[session_scan_info(session) for session in matches],
+            )
     return None, _fail("SESSION_REQUIRED", "Select the session you are checking attendees in to.", "yellow")
 
 
