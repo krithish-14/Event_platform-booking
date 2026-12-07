@@ -31,7 +31,7 @@
 			venue_lng: d.venue_lng != null ? d.venue_lng : null,
 			venue_place_id: d.venue_place_id || "",
 			capacity: "",
-			eligibility_mode: d.eligibility_mode || "registered",
+			eligibility_mode: d.eligibility_mode || "all_attendees",
 			eligible_ticket_types: [],
 			status: "active"
 		};
@@ -209,10 +209,7 @@
 		var badge = s.session_id ? '<span class="evsess-badge is-saved">Saved</span>' : '<span class="evsess-badge">Not saved</span>';
 		var canRemove = state.sessions.length > 1 || !!s.session_id;
 		var statusOpts = STATUSES.map(function (o) { return '<option value="' + o[0] + '"' + (s.status === o[0] ? " selected" : "") + ">" + o[1] + "</option>"; }).join("");
-		var expanded = state.expandedKey === "__none__"
-			? false
-			: (state.expandedKey ? state.expandedKey === s._key : index === 0);
-		if (expanded && !state.expandedKey) state.expandedKey = s._key;
+		var expanded = true;
 		var summaryMeta = [s.session_date || "", (s.start_time && s.end_time) ? (s.start_time + "\u2013" + s.end_time) : "", s.venue_name || ""]
 			.filter(Boolean).join(" \u00b7 ") || "Tap to edit session details";
 		var title = "Session " + (index + 1) + (s.session_name ? ": " + esc(s.session_name) : "");
@@ -240,25 +237,26 @@
 			"</div></div></div>";
 	}
 
+	function ensureDraftSession() {
+		if (state.sessions.length) return;
+		var s = blankSession(defaults());
+		if (!s.session_name) s.session_name = "Session 1";
+		if (!s.venue_name) s.venue_name = "Main venue";
+		state.sessions = [s];
+	}
+
 	function renderBuilder() {
 		var root = builderRoot();
 		if (!root) return;
-		var multiple = state.structure === "multiple";
-		var count = state.sessions.length;
+		ensureDraftSession();
 		root.innerHTML =
-			'<div class="evsess-structure"><p class="evsess-q">Does this event contain multiple sessions?</p>' +
-			'<label class="evsess-radio"><input type="radio" name="evsessStructure" value="single"' + (multiple ? "" : " checked") + " /> Single Session</label>" +
-			'<label class="evsess-radio"><input type="radio" name="evsessStructure" value="multiple"' + (multiple ? " checked" : "") + " /> Multiple Sessions</label></div>" +
-			(multiple
-				? '<p class="evsess-intro">Each session has its own date, time, venue and attendees. One ticket QR works for every session the attendee is eligible for.</p>' +
-				  '<label class="evsess-count"><span class="evsess-label">Number of Sessions</span><input type="number" id="evsessCount" class="setup-input" min="1" max="' + MAX_SESSIONS + '" value="' + count + '" /></label>' +
-				  '<div id="evsessList">' + state.sessions.map(cardHtml).join("") + "</div>" +
-				  '<div class="evsess-actions"><button type="button" class="evsess-btn" data-action="add">+ Add Session</button>' +
-				  '<button type="button" class="evsess-btn is-primary" data-action="save">Save sessions</button>' +
-				  '<span id="evsessStatus" class="evsess-status"></span></div>'
-				: '<p class="evsess-note">Single session: the event uses the start date, end date, time and venue below.</p><span id="evsessStatus" class="evsess-status"></span>');
+			'<p class="evsess-intro">Enter the session name, date, start time and end time. Click <strong>Save sessions</strong> to store them. Event Day then lists each saved session so you can scan that session.</p>' +
+			'<div id="evsessList">' + state.sessions.map(cardHtml).join("") + "</div>" +
+			'<div class="evsess-actions"><button type="button" class="evsess-btn" data-action="add">+ Add Session</button>' +
+			'<button type="button" class="evsess-btn is-primary" data-action="save">Save sessions</button>' +
+			'<span id="evsessStatus" class="evsess-status"></span></div>';
 		syncEventLevel();
-		if (multiple) mountMaps();
+		mountMaps();
 	}
 
 	// Event-level schedule fields follow the sessions when the event has several ───
@@ -277,9 +275,9 @@
 	}
 	function syncEventLevel() {
 		var wrap = byId("evsessEventLevelFields");
-		var multiple = state.structure === "multiple";
-		if (wrap) wrap.hidden = multiple;
-		if (!multiple) return;
+		if (wrap) wrap.hidden = false;
+		var hasBounds = state.sessions.some(function (s) { return sessionBounds(s); });
+		if (!hasBounds) return;
 		var earliest = null, latest = null;
 		state.sessions.forEach(function (s) {
 			var b = sessionBounds(s);
@@ -423,14 +421,7 @@
 		var t = ev.target;
 		var root = builderRoot();
 		if (!t || !t.closest || !root || !root.contains(t)) return;
-		if (t.name === "evsessStructure") {
-			if (ev.type === "change") setStructure(t.value);
-			return;
-		}
-		if (t.id === "evsessCount") {
-			if (ev.type === "change") applyCount(t.value);
-			return;
-		}
+		if (t.name === "evsessStructure" || t.id === "evsessCount") return;
 		var idx = cardIndex(t);
 		var key = t.getAttribute("data-field");
 		if (idx < 0 || !key) return;
@@ -584,18 +575,32 @@
 		return ok;
 	}
 
+	function sessionStarted(s) {
+		return !!(s && (s.session_id || String(s.session_name || "").trim() || s.session_date || s.start_time || s.end_time));
+	}
+
 	/** Save when there are unsaved changes. `loud` shows field errors; silent saves skip incomplete forms. */
 	function save(loud) {
 		var eventId = cfg.eventId();
-		if (state.structure !== "multiple" || !state.dirty || !state.sessions.length) return Promise.resolve(true);
+		while (state.sessions.length > 1) {
+			var last = state.sessions[state.sessions.length - 1];
+			if (!last.session_id && !String(last.session_name || "").trim() && !last.session_date && !last.start_time && !last.end_time) state.sessions.pop();
+			else break;
+		}
+		var started = state.sessions.some(sessionStarted);
+		if (!loud && (!state.dirty || !started)) return Promise.resolve(true);
+		if (!started) {
+			if (loud) setStatus("Enter a session name, date and time, then click Save sessions.", "warn");
+			return Promise.resolve(false);
+		}
+		state.structure = "multiple";
 		if (!eventId) {
 			if (loud) setStatus("Save the event details first, then save sessions.", "warn");
 			return Promise.resolve(false);
 		}
 		if (!validateAll()) {
-			if (loud) { renderBuilder(); setStatus("Fix the highlighted session fields.", "error"); }
-			else setStatus("Complete the required session fields to save sessions.", "warn");
-			return Promise.resolve(false);
+			if (loud) { renderBuilder(); setStatus("Fix the highlighted session fields — name, date, start time, end time and venue are required.", "error"); }
+			return Promise.resolve(loud ? false : true);
 		}
 		if (state.saving) return state.saving;
 		setStatus("Saving sessions…");
@@ -837,21 +842,60 @@
 		var el = byId("evsessScanSelect");
 		return el && el.value ? el.value : null;
 	}
+	function prettyDate(iso) {
+		if (!/^\d{4}-\d{2}-\d{2}$/.test(String(iso || ""))) return iso || "";
+		var d = new Date(iso + "T00:00:00");
+		if (isNaN(d.getTime())) return iso;
+		return d.toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" });
+	}
+	function setScanSession(id) {
+		var sel = byId("evsessScanSelect");
+		if (sel) sel.value = id || "";
+		try { sessionStorage.setItem(SCAN_KEY + cfg.eventId(), id || ""); } catch (_) {}
+		paintScanInfo();
+		paintDayCards();
+	}
+	function paintDayCards() {
+		var list = byId("evsessDayList");
+		if (!list) return;
+		var cards = activeCards();
+		var selected = scanSessionId();
+		if (!cards.length) {
+			list.innerHTML = '<p class="evsess-day-empty">No sessions saved yet. Open <strong>Manage → Schedule &amp; Venue</strong>, fill the session name, date and time, then click <strong>Save sessions</strong>.</p>';
+			return;
+		}
+		list.innerHTML = cards.map(function (s) {
+			var on = selected && s.session_id === selected;
+			return '<button type="button" class="evsess-day-card' + (on ? " is-selected" : "") + '" data-sid="' + esc(s.session_id) + '">' +
+				'<span class="evsess-day-card-title">' + esc(s.session_name) + "</span>" +
+				'<span class="evsess-day-card-meta">' + esc(prettyDate(s.session_date) + (s.time_label ? " · " + s.time_label : "")) +
+				(s.venue_name ? "<br/>" + esc(s.venue_name) : "") + "</span>" +
+				'<span class="evsess-day-card-stats">' + Number(s.checked_in_count || 0) + " checked in · " + Number(s.eligible_count || 0) + " eligible</span>" +
+				"</button>";
+		}).join("");
+	}
 	function syncPickers() {
 		var cards = activeCards();
 		var eventId = cfg.eventId();
 		var wrap = byId("evsessScanWrap");
 		var sel = byId("evsessScanSelect");
 		if (wrap && sel) {
-			wrap.hidden = cards.length === 0;
+			wrap.hidden = false;
+			wrap.classList.toggle("is-empty", cards.length === 0);
 			var stored = "";
 			try { stored = sessionStorage.getItem(SCAN_KEY + eventId) || ""; } catch (_) {}
 			var current = sel.value || stored;
-			sel.innerHTML = (cards.length > 1 ? '<option value="">Select a session…</option>' : "") + cards.map(function (s) {
-				return '<option value="' + esc(s.session_id) + '">' + esc(s.session_name) + " · " + esc(s.time_label || "") + "</option>";
-			}).join("");
+			sel.innerHTML = !cards.length
+				? '<option value="">No sessions saved</option>'
+				: (cards.length > 1 ? '<option value="">Select a session…</option>' : "") + cards.map(function (s) {
+					return '<option value="' + esc(s.session_id) + '">' + esc(s.session_name) + " · " + esc(prettyDate(s.session_date)) + " · " + esc(s.time_label || "") + "</option>";
+				}).join("");
 			if (current && cards.some(function (s) { return s.session_id === current; })) sel.value = current;
+			else if (cards.length === 1) sel.value = cards[0].session_id;
 			paintScanInfo();
+			paintDayCards();
+		} else {
+			paintDayCards();
 		}
 		var picks = byId("volunteerSessionPicks");
 		if (picks) {
@@ -870,7 +914,7 @@
 		var id = scanSessionId();
 		var s = activeCards().filter(function (c) { return c.session_id === id; })[0];
 		info.innerHTML = s
-			? "<strong>" + esc(s.session_name) + "</strong> · " + esc(s.session_date || "") + " · " + esc(s.time_label || "") + " · " + esc(s.venue_name || "") +
+			? "<strong>" + esc(s.session_name) + "</strong> · " + esc(prettyDate(s.session_date) || "") + " · " + esc(s.time_label || "") + " · " + esc(s.venue_name || "") +
 			  "<br/>Eligible " + s.eligible_count + " · Checked in " + s.checked_in_count + (s.checkin_window && s.checkin_window !== "open" ? ' · <span class="evsess-warn">' + esc(String(s.checkin_window).replace("_", " ")) + "</span>" : "")
 			: (activeCards().length > 1 ? "Pick the session you are checking attendees in to." : "");
 	}
@@ -893,11 +937,16 @@
 		["input", "change", "click"].forEach(function (type) { document.addEventListener(type, onOverviewEvent); });
 		document.addEventListener("change", function (ev) {
 			if (ev.target && ev.target.id === "evsessScanSelect") {
-				try { sessionStorage.setItem(SCAN_KEY + cfg.eventId(), ev.target.value || ""); } catch (_) {}
-				paintScanInfo();
+				setScanSession(ev.target.value || "");
 			}
 		});
+		document.addEventListener("click", function (ev) {
+			var btn = ev.target && ev.target.closest && ev.target.closest("#evsessDayList [data-sid]");
+			if (!btn) return;
+			setScanSession(btn.getAttribute("data-sid") || "");
+		});
 		renderBuilder();
+		paintDayCards();
 	}
 
 	if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", init);
