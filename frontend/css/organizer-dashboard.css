@@ -1174,6 +1174,21 @@ canvas.pie-chart-canvas {
 	border-radius: 6px;
 }
 
+#previewRenderedForm .pub-form-section {
+	display: flex;
+	flex-direction: column;
+	gap: 1.65rem;
+}
+
+#previewRenderedForm .setup-form-group {
+	margin-bottom: 1.65rem;
+	gap: 0.5rem;
+}
+
+#previewRenderedForm .pub-form-section > .setup-form-group {
+	margin-bottom: 0;
+}
+
 @media (max-width: 860px) {
 	#sectionRegistrations .builder-split {
 		grid-template-columns: minmax(0, 1fr) !important;
