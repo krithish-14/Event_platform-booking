@@ -800,6 +800,10 @@ def _titles_match(left: Optional[str], right: Optional[str]) -> bool:
         return False
     if a == b:
         return True
+    # Hosting is often "Rotary … Conference" while the public catalog is
+    # "ACTION 360 - Rotary … Conference".
+    if min(len(a), len(b)) >= 16 and (a in b or b in a):
+        return True
     try:
         from Utils.action360_registration import is_action360_title
         if is_action360_title(left or "") and is_action360_title(right or ""):
@@ -830,17 +834,49 @@ def _event_public_ids(db: Session, event_mgt: EventManagement) -> List[Any]:
         pass
     title = event_mgt.event_title or ""
     try:
+        from APIs.bookings import _lookup_public_event, _related_event_id_keys
+        for key in _related_event_id_keys(db, event_mgt.event_id):
+            if not key:
+                continue
+            if key not in ids:
+                ids.append(key)
+            pub = _lookup_public_event(db, key)
+            if pub is not None and pub.id not in ids:
+                ids.append(pub.id)
+    except Exception:
+        db.rollback()
+    try:
         from Utils.action360_registration import is_action360_title
         host_is_a360 = is_action360_title(title)
         extra = []
-        if event_mgt.customer_id:
-            extra = db.query(Event).filter(Event.customer_id == event_mgt.customer_id).all()
-        elif event_mgt.host_id:
-            extra = db.query(Event).filter(Event.host_id == event_mgt.host_id).all()
+        try:
+            if event_mgt.customer_id:
+                extra = db.query(Event).filter(Event.customer_id == event_mgt.customer_id).all()
+            elif event_mgt.host_id:
+                extra = db.query(Event).filter(Event.host_id == event_mgt.host_id).all()
+        except Exception:
+            db.rollback()
+            extra = []
         # Old Action 360 QRs live on the public catalog Event, which may use a
-        # different customer_id than Hosting. Always include those rows too.
-        if host_is_a360:
+        # different customer_id / UUID than Hosting. Hosting titles sometimes
+        # omit "Action 360" (Rotary district name only).
+        try:
             extra = list(extra) + db.query(Event).filter(func.lower(Event.title).like("%action%360%")).all()
+        except Exception:
+            db.rollback()
+        try:
+            from APIs.admin_landing import _find_a360_event, _find_a360_host_event
+            a360_public = _find_a360_event(db)
+            a360_host = _find_a360_host_event(db)
+            if a360_public is not None:
+                extra.append(a360_public)
+            if host_is_a360 and a360_host is not None:
+                if a360_host.event_id not in ids:
+                    ids.append(a360_host.event_id)
+                if getattr(a360_host, "linked_event_id", None):
+                    ids.append(a360_host.linked_event_id)
+        except Exception:
+            db.rollback()
         seen_extra = set()
         for ev in extra:
             key = str(getattr(ev, "id", "") or "")
@@ -1080,8 +1116,15 @@ def _find_event_ticket(db: Session, event_mgt: EventManagement, code: str):
     host_is_a360 = False
     try:
         from Utils.action360_registration import is_action360_title
+        from APIs.bookings import _lookup_public_event
         host_is_a360 = is_action360_title(host_title)
+        if not host_is_a360:
+            pub_host = _lookup_public_event(db, event_mgt.event_id) or _lookup_public_event(
+                db, getattr(event_mgt, "linked_event_id", None)
+            )
+            host_is_a360 = is_action360_title(getattr(pub_host, "title", "") or "")
     except Exception:
+        db.rollback()
         host_is_a360 = False
 
     def _own(ticket) -> bool:
@@ -1094,11 +1137,24 @@ def _find_event_ticket(db: Session, event_mgt: EventManagement, code: str):
         booking_eid = event_id_compact(getattr(booking, "event_id", None) if booking is not None else None)
         if booking_eid and booking_eid in own_ids:
             return True
-        ev = getattr(ticket, "event", None)
+        try:
+            from APIs.bookings import _event_id_keys, _lookup_public_event, _related_event_id_keys
+            related = _related_event_id_keys(db, event_mgt.event_id)
+            if _event_id_keys(ticket.event_id) & related:
+                return True
+            if booking is not None and _event_id_keys(getattr(booking, "event_id", None)) & related:
+                return True
+            pub = _lookup_public_event(db, ticket.event_id)
+        except Exception:
+            db.rollback()
+            pub = None
+        ev = getattr(ticket, "event", None) or pub
         if ev is None and booking is not None:
             ev = getattr(booking, "event", None)
         title = getattr(ev, "title", None) if ev is not None else None
         ev_customer = getattr(ev, "customer_id", None) if ev is not None else None
+        if _titles_match(host_title, title):
+            return True
         if (
             ev_customer
             and event_mgt.customer_id

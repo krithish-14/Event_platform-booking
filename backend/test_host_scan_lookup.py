@@ -198,6 +198,20 @@ class HostScanLookupTests(unittest.TestCase):
             body["session_id"] = session_id
         return self.client.post("/api/host-events/registrations/checkin", json=body)
 
+    def test_rotary_host_title_finds_action360_catalog_ticket(self):
+        """Production: hosting title omits 'Action 360'; QR lives on the catalog Event."""
+        db = self.Session()
+        host = db.query(EventManagement).filter(EventManagement.event_id == self.host_event_id).first()
+        host.event_title = "Rotary International District 3234 Conference"
+        public = db.query(Event).filter(Event.id == self.public_event_id).first()
+        public.title = "ACTION 360 - Rotary International District 3234 Conference"
+        db.commit()
+        db.close()
+        token = self.add_ticket(event_id=self.public_event_id, token="JOD-TKT-C79D4EA6FE29F8833F9E5510383752A4")
+        res = self.scan(token)
+        self.assertNotEqual(res.status_code, 404, res.text)
+        self.assertTrue(res.json().get("valid"), res.json())
+
     def test_old_ticket_on_public_action360_event_is_found(self):
         token = self.add_ticket(event_id=self.public_event_id, token="JOD-TKT-5B9AA3395D1C9B12")
         res = self.scan(token)
