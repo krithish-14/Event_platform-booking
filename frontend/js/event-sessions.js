@@ -841,9 +841,28 @@
 		var ov = state.overview;
 		return ov && ov.sessions ? ov.sessions.filter(function (s) { return !s.deleted && s.status !== "cancelled"; }) : [];
 	}
+	function isCameraOpen() {
+		var modal = byId("cameraScannerModal");
+		if (!modal) return false;
+		var display = (modal.style && modal.style.display) || "";
+		if (display && display !== "none") return true;
+		if (modal.hidden) return false;
+		try { return window.getComputedStyle(modal).display !== "none"; } catch (_) { return false; }
+	}
 	function scanSessionId() {
-		var el = byId("evsessScanSelect") || byId("cameraScanSessionSelect");
-		return el && el.value ? el.value : null;
+		var cam = byId("cameraScanSessionSelect");
+		var day = byId("evsessScanSelect");
+		if (isCameraOpen() && cam) return cam.value || null;
+		if (day && day.value) return day.value;
+		if (cam && cam.value) return cam.value;
+		return null;
+	}
+	function scanSession() {
+		var id = scanSessionId();
+		return activeCards().filter(function (c) { return c.session_id === id; })[0] || null;
+	}
+	function needsScanSession() {
+		return activeCards().length > 1 && !scanSessionId();
 	}
 	function prettyDate(iso) {
 		if (!/^\d{4}-\d{2}-\d{2}$/.test(String(iso || ""))) return iso || "";
@@ -986,6 +1005,8 @@
 		saveIfDirty: function () { return save(false); },
 		refreshOverview: refreshOverview,
 		scanSessionId: scanSessionId,
+		scanSession: scanSession,
+		needsScanSession: needsScanSession,
 		setScanSession: setScanSession,
 		paintCameraSession: paintCameraSession,
 		volunteerSessionIds: volunteerSessionIds,

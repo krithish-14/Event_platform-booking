@@ -231,6 +231,36 @@ def bookable_sessions(db: Session, event_id) -> List[EventSession]:
     return [s for s in event_sessions(db, event_id) if (s.status or "") != "cancelled"]
 
 
+def host_bookable_sessions(db: Session, event_mgt) -> List[EventSession]:
+    """Bookable sessions for a host event, including catalog / linked public ids."""
+    fallback = bookable_sessions(db, event_mgt.event_id)
+    try:
+        from APIs.host_events_api import _event_public_ids, _guid_equals_clauses
+        clauses = list(_guid_equals_clauses(EventSession.event_id, event_mgt.event_id))
+        for eid in _event_public_ids(db, event_mgt):
+            clauses.extend(_guid_equals_clauses(EventSession.event_id, eid))
+        if not clauses:
+            return fallback
+        rows = (
+            db.query(EventSession)
+            .filter(or_(*clauses), EventSession.deleted_at.is_(None))
+            .order_by(EventSession.position.asc(), EventSession.created_at.asc())
+            .all()
+        )
+        matched = [s for s in rows if (s.status or "") != "cancelled"]
+        return matched or fallback
+    except Exception:
+        return fallback
+
+
+def _session_on_host(db: Session, event_mgt, session: EventSession) -> bool:
+    if session is None:
+        return False
+    ids = event_public_id_set(db, event_mgt)
+    ids.add(_compact(event_mgt.event_id))
+    return _compact(session.event_id) in ids
+
+
 def get_event_session(db: Session, event_id, session_id) -> Optional[EventSession]:
     if not session_id:
         return None
@@ -617,14 +647,50 @@ def _fail(code: str, message: str, http_hint: str = "red", **extra) -> Dict[str,
     return body
 
 
-def _ticket_fits_session(db: Session, session: EventSession, ticket: Optional[Ticket]) -> bool:
+def _other_session_for_ticket(
+    sessions: List[EventSession],
+    selected: Optional[EventSession],
+    ticket: Optional[Ticket],
+) -> Optional[EventSession]:
+    """Session whose name matches this ticket type, other than the one selected."""
+    if ticket is None:
+        return None
+    selected_id = _compact(selected.session_id) if selected is not None else ""
+    for session in sessions:
+        if selected_id and _compact(session.session_id) == selected_id:
+            continue
+        if session_name_matches_ticket(session, ticket):
+            return session
+    return None
+
+
+def _ticket_fits_session(
+    db: Session,
+    session: EventSession,
+    ticket: Optional[Ticket],
+    sessions: Optional[List[EventSession]] = None,
+) -> bool:
     if ticket is None:
         return True
     if session_name_matches_ticket(session, ticket):
         return True
+    if _other_session_for_ticket(sessions or [session], session, ticket) is not None:
+        return False
     regs = registration_map(db, [session.session_id])
     tid = str(ticket.ticket_id)
     return is_eligible(session, ticket, regs.get(str(session.session_id), {}).get(tid))
+
+
+def _wrong_session_fail(session: EventSession, ticket: Optional[Ticket]) -> Dict[str, Any]:
+    ticket_type = (getattr(ticket, "ticket_type", None) or "").strip() or "this ticket"
+    return _fail(
+        "SESSION_NOT_ELIGIBLE",
+        f"This ticket is not for this event. It is a {ticket_type} ticket.",
+        "red",
+        session_id=str(session.session_id),
+        session_name=session.session_name,
+        ticket_type=ticket_type,
+    )
 
 
 def resolve_scan_session(
@@ -634,46 +700,33 @@ def resolve_scan_session(
     ticket: Optional[Ticket] = None,
     require_session: bool = True,
 ) -> Tuple[Optional[EventSession], Optional[Dict[str, Any]]]:
-    """Honor the selected session. Ticket type must match that session.
+    """Honor the selected session. Never check a ticket into a different session.
 
-    If no session is selected, pick the unique session whose name matches the
-    ticket type. Time is reference only. No sessions → (None, None) keeps
-    ordinary dashboard check-in. Host Event Day can pass require_session=False
-    when a session is not selected yet.
+    Youth selected + Main ticket → refused. If no session is selected, pick the
+    unique session whose name matches the ticket type. Time is reference only.
     """
-    sessions = bookable_sessions(db, event_mgt.event_id)
+    sessions = host_bookable_sessions(db, event_mgt)
     named = [
         session for session in sessions
         if ticket is not None and session_name_matches_ticket(session, ticket)
     ]
 
     def mismatch(session: EventSession):
-        ticket_type = (getattr(ticket, "ticket_type", None) or "").strip() or "this ticket"
-        return None, _fail(
-            "SESSION_NOT_ELIGIBLE",
-            f"This ticket is {ticket_type}. {session.session_name} is selected — "
-            f"scan a {session.session_name} ticket, or select {ticket_type}.",
-            "red",
-            session_id=str(session.session_id),
-            session_name=session.session_name,
-            ticket_type=ticket_type,
-        )
+        return None, _wrong_session_fail(session, ticket)
 
     if session_id:
         match = next((s for s in sessions if _compact(s.session_id) == _compact(session_id)), None)
         if not match:
-            if require_session:
-                return None, _fail("SESSION_NOT_FOUND", "That session does not belong to this event.")
-        else:
-            if ticket is not None and not _ticket_fits_session(db, match, ticket):
-                return mismatch(match)
-            return match, None
+            return None, _fail("SESSION_NOT_FOUND", "That session does not belong to this event.")
+        if ticket is not None and not _ticket_fits_session(db, match, ticket, sessions):
+            return mismatch(match)
+        return match, None
     if len(named) == 1:
         return named[0], None
     if not sessions:
         return None, None
     if len(sessions) == 1:
-        if ticket is not None and not _ticket_fits_session(db, sessions[0], ticket):
+        if ticket is not None and not _ticket_fits_session(db, sessions[0], ticket, sessions):
             return mismatch(sessions[0])
         return sessions[0], None
     if ticket is not None:
@@ -721,8 +774,8 @@ def perform_session_checkin(
     if not tickets:
         return _fail("INVALID_TICKET", "This ticket could not be verified.")
 
-    # 5. Session belongs to the parent event.
-    if _compact(session.event_id) != _compact(event_mgt.event_id) or session.deleted_at is not None:
+    # 5. Session belongs to the parent event (catalog / linked ids count).
+    if session.deleted_at is not None or not _session_on_host(db, event_mgt, session):
         return _fail("SESSION_NOT_FOUND", "That session does not belong to this event.")
 
     # Volunteer session scope (server-side).
@@ -757,14 +810,20 @@ def perform_session_checkin(
         **session_label,
     }
 
-    # 7. Eligibility.
+    # 7. Eligibility — a Main ticket must not check in to Youth, even if the
+    # session is set to "all attendees".
+    sessions = host_bookable_sessions(db, event_mgt)
+    if not _ticket_fits_session(db, session, ticket, sessions):
+        result = _wrong_session_fail(session, ticket)
+        result.update(public)
+        return result
     reg = (
         db.query(EventSessionRegistration)
         .filter(EventSessionRegistration.session_id == session.session_id, EventSessionRegistration.ticket_id == ticket.ticket_id)
         .first()
     )
     if not is_eligible(session, ticket, reg.registration_status if reg else None):
-        return _fail("SESSION_NOT_ELIGIBLE", "This attendee is not registered for this session.", **public)
+        return _fail("SESSION_NOT_ELIGIBLE", "This ticket is not for this event.", **public)
 
     # 8. Duplicate within this session only.
     existing = (

@@ -238,6 +238,23 @@ class ConferenceScenarioTests(SessionTestBase):
         session, err = svc.resolve_scan_session(db, event, s1, ticket=afternoon_ticket)
         self.assertIsNone(session)
         self.assertEqual(err["error_code"], "SESSION_NOT_ELIGIBLE")
+        self.assertIn("not for this event", (err.get("message") or "").lower())
+        db.close()
+
+    def test_all_attendees_youth_rejects_main_ticket(self):
+        res = self.save("multiple", [
+            self.session_body("Youth Conference", "09:00", "18:00", "Hall Y", eligibility_mode="all_attendees"),
+            self.session_body("Main Conference", "09:00", "18:00", "Hall M", eligibility_mode="all_attendees"),
+        ])
+        self.assertEqual(res.status_code, 200, res.text)
+        youth = res.json()["sessions"][0]["session_id"]
+        token = self.make_tickets(1, "Main Conference")[0]
+        body = self.checkin(youth, token, MORNING)
+        self.assertFalse(body.get("success"), body)
+        self.assertEqual(body.get("error_code"), "SESSION_NOT_ELIGIBLE")
+        self.assertIn("not for this event", (body.get("message") or "").lower())
+        db = self.Session()
+        self.assertEqual(db.query(EventSessionCheckin).count(), 0)
         db.close()
 
     def test_ticket_belongs_to_event_via_booking_event_id(self):

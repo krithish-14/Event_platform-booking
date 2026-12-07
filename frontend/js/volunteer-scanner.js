@@ -269,11 +269,11 @@
  const ticketType = V.escapeHtml((data && data.ticket_type) || "");
  showResult("bad", `
  <div class="res-icon">✕</div>
- <h3>WRONG SESSION</h3>
+ <h3>THIS TICKET IS NOT FOR THIS EVENT</h3>
  ${sessionRow}
  ${ticketType ? `<div class="res-row"><span>Ticket</span><strong>${ticketType}</strong></div>` : ""}
  <p class="res-name">${V.escapeHtml((data && (data.customer_name || data.attendee_name)) || "Guest")}</p>
- <p>${V.escapeHtml((data && data.message) || "This ticket does not match the selected session. Do not admit.")}</p>
+ <p>${V.escapeHtml((data && data.message) || "This ticket is not for this event.")}</p>
  `);
  return;
  }
@@ -297,13 +297,27 @@
  );
 
  if (data && data.valid) {
- applyMatchedSession(data);
+ const picked = selectedSession();
+ const sameSession = !picked || !data.session_id
+  || String(data.session_id).replace(/-/g, "").toLowerCase() === String(picked.session_id).replace(/-/g, "").toLowerCase()
+  || String(data.session_name || "").trim().toLowerCase() === String(picked.session_name || "").trim().toLowerCase();
+ if (picked && !sameSession) {
+ showResult("bad", `
+ <div class="res-icon">✕</div>
+ <h3>THIS TICKET IS NOT FOR THIS EVENT</h3>
+ ${sessionRow}
+ ${category ? `<div class="res-row"><span>Ticket</span><strong>${category}</strong></div>` : ""}
+ <p class="res-name">${name}</p>
+ <p>This ticket is not for this event.</p>
+ `);
+ return;
+ }
+ if (!selectedSessionId()) applyMatchedSession(data);
  if (typeof data.today_checkins === "number") {
  setTodayCount(data.today_checkins);
  } else {
  setTodayCount(Number(todayCountEl ? todayCountEl.textContent : 0) + 1);
  }
- const picked = selectedSession();
  if (picked && data.session_id === picked.session_id) {
  picked.checked_in_count = Number(picked.checked_in_count || 0) + 1;
  paintSessionInfo();

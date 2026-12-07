@@ -3437,6 +3437,15 @@ async function initOrganizerDashboard() {
 			paintCheckinResult(resultEl, false, "Enter an attendee email or ticket code to validate.");
 			return null;
 		}
+		if (window.JodEventSessions && window.JodEventSessions.needsScanSession && window.JodEventSessions.needsScanSession()) {
+			const blocked = { valid: false, error_code: "SESSION_REQUIRED", message: "Select a session before scanning." };
+			paintCheckinResult(resultEl, false, blocked.message, false, "yellow", blocked);
+			return blocked;
+		}
+		const selectedSession = window.JodEventSessions && window.JodEventSessions.scanSession
+			? window.JodEventSessions.scanSession()
+			: null;
+		const selectedSessionId = (window.JodEventSessions && window.JodEventSessions.scanSessionId && window.JodEventSessions.scanSessionId()) || undefined;
 		try {
 			const res = await fetch(`${HOST_EVENTS_API_BASE}/registrations/checkin`, {
 				method: "POST",
@@ -3449,13 +3458,13 @@ async function initOrganizerDashboard() {
 					scan_method: "manual",
 					status: "checked_in",
 					notes: "Validated from organizer dashboard",
-					session_id: (window.JodEventSessions && window.JodEventSessions.scanSessionId()) || undefined
+					session_id: selectedSessionId
 				})
 			});
 			const data = await res.json().catch(() => ({}));
 			if (data && data.error_code && data.error_code !== "ALREADY_CHECKED_IN") {
-				const label = data.session_name ? `${data.session_name}: ` : "";
-				paintCheckinResult(resultEl, false, label + (data.message || "Check-in was not recorded."), false, data.result_tone, data);
+				const label = data.error_code === "SESSION_NOT_ELIGIBLE" ? "" : (data.session_name ? `${data.session_name}: ` : "");
+				paintCheckinResult(resultEl, false, label + (data.message || "This ticket is not for this event."), false, data.result_tone, data);
 				if (window.JodEventSessions) {
 					window.JodEventSessions.refreshOverview();
 				}
@@ -3470,18 +3479,28 @@ async function initOrganizerDashboard() {
 				|| status === "already_checked_in"
 				|| String(data.check_in_type || "").toLowerCase() === "duplicate"
 			);
-			const ok = res.ok && data.valid !== false && !already && status !== "cancelled";
+			const selectedName = selectedSession && selectedSession.session_name
+				? String(selectedSession.session_name).trim().toLowerCase()
+				: "";
+			const returnedName = data && data.session_name ? String(data.session_name).trim().toLowerCase() : "";
+			const sessionMismatch = Boolean(selectedName && returnedName && selectedName !== returnedName);
+			const ok = res.ok && data.valid !== false && !already && status !== "cancelled" && !sessionMismatch;
 			const detail = typeof data.detail === "string" ? data.detail : "";
 			const name = checkinDisplayName(data);
 			let message = data.message || detail || (ok ? `${name || value} checked in successfully.` : "Could not validate this ticket.");
 			message = String(message).replace(/\s*\(Guest\)/gi, "").replace(/\s+—\s+Guest\b/gi, "").trim();
+			if (sessionMismatch) {
+				message = "This ticket is not for this event.";
+				data.error_code = "SESSION_NOT_ELIGIBLE";
+				data.valid = false;
+			}
 			if (ok && !/^new check-in/i.test(message)) {
 				message = name ? `New check-in \u2014 ${name}` : `New check-in \u2014 ${message}`;
 			}
 			if (already && !/duplicate/i.test(message)) {
 				message = name ? `Duplicate scan \u2014 ${name}` : `Duplicate scan \u2014 ${message}`;
 			}
-			paintCheckinResult(resultEl, ok, message.replace(/^\u2713\s*/, ""), already, null, data);
+			paintCheckinResult(resultEl, ok, message.replace(/^\u2713\s*/, ""), already, sessionMismatch ? "red" : null, data);
 			await loadDashboardData();
 			await loadAttendanceData();
 			if (window.JodEventSessions) {
@@ -8449,6 +8468,10 @@ async function initOrganizerDashboard() {
 			_lastDetectedCode = null;
 			if (window.JodEventSessions && window.JodEventSessions.paintCameraSession) {
 				window.JodEventSessions.paintCameraSession();
+			}
+			if (window.JodEventSessions && window.JodEventSessions.scanSessionId && window.JodEventSessions.setScanSession) {
+				const openSession = window.JodEventSessions.scanSessionId();
+				if (openSession) window.JodEventSessions.setScanSession(openSession);
 			}
 			await _startCamera();
 		});

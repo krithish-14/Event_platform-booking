@@ -168,7 +168,7 @@ class HostScanLookupTests(unittest.TestCase):
         db.close()
         return token
 
-    def add_session(self, name, ticket_types, start="09:00", end="17:00", position=1):
+    def add_session(self, name, ticket_types, start="09:00", end="17:00", position=1, eligibility_mode="ticket_types"):
         db = self.Session()
         row = EventSession(
             event_id=self.host_event_id,
@@ -178,8 +178,8 @@ class HostScanLookupTests(unittest.TestCase):
             start_time=start,
             end_time=end,
             venue_name="Hall 1",
-            eligibility_mode="ticket_types",
-            eligible_ticket_types=ticket_types,
+            eligibility_mode=eligibility_mode,
+            eligible_ticket_types=ticket_types or [],
             status="active",
         )
         db.add(row)
@@ -310,7 +310,26 @@ class HostScanLookupTests(unittest.TestCase):
         self.assertFalse(body.get("valid"), body)
         self.assertEqual(body.get("error_code"), "SESSION_NOT_ELIGIBLE", body)
         self.assertEqual(body.get("session_name"), "Youth Conference", body)
+        self.assertIn("not for this event", (body.get("message") or "").lower())
         self.assertIn("Main Conference", body.get("message") or "")
+        self.assertEqual(body.get("ticket_type"), "Main Conference")
+
+    def test_all_attendees_youth_still_rejects_main_ticket(self):
+        youth = self.add_session("Youth Conference", [], position=1, eligibility_mode="all_attendees")
+        self.add_session("Main Conference", [], position=2, eligibility_mode="all_attendees")
+        token = self.add_ticket(
+            event_id=self.public_event_id,
+            token="JOD-TKT-MAINALLATTENDEE01",
+            ticket_type="Main Conference",
+        )
+        res = self.scan(token, session_id=youth)
+        body = res.json()
+        self.assertFalse(body.get("valid"), body)
+        self.assertEqual(body.get("error_code"), "SESSION_NOT_ELIGIBLE", body)
+        self.assertIn("not for this event", (body.get("message") or "").lower())
+        db = self.Session()
+        self.assertEqual(db.query(EventSessionCheckin).count(), 0)
+        db.close()
 
     def test_selected_youth_session_checks_in_youth_ticket(self):
         youth = self.add_session("Youth Conference", ["Youth Conference"], position=1)
