@@ -41,6 +41,33 @@ logger = logging.getLogger("jod")
 router = APIRouter(prefix="/api/forms", tags=["Dynamic Form Builder"])
 
 
+def _host_event_type(db: Session, event_id) -> Optional[str]:
+	"""Return EventManagement.event_type for a public/host event id, if any."""
+	if not event_id:
+		return None
+	from Models.event_management import EventManagement
+	import uuid as _uuid
+
+	candidates = [event_id, str(event_id)]
+	try:
+		candidates.append(_uuid.UUID(str(event_id)))
+	except Exception:
+		pass
+	seen = set()
+	for cand in candidates:
+		key = str(cand)
+		if key in seen:
+			continue
+		seen.add(key)
+		try:
+			host = db.query(EventManagement).filter(EventManagement.event_id == cand).first()
+		except Exception:
+			host = None
+		if host and getattr(host, "event_type", None):
+			return str(host.event_type)
+	return None
+
+
 class FormSaveRequest(BaseModel):
 	organizer_email: EmailStr
 	event_id: Optional[str] = None
@@ -458,6 +485,7 @@ def get_form_by_id(
 		"is_published": form.is_published,
 		"organizer_email": form.organizer_email,
 		"event_id": form.event_id,
+		"event_type": _host_event_type(db, form.event_id),
 		"schema_json": form.schema_json,
 		"theme_json": form.theme_json or {
 			"primary_color": "#2563eb",
@@ -486,6 +514,7 @@ def get_form_by_event(
 			"source": "form_definitions",
 			"form_id": form.id,
 			"event_id": form.event_id,
+			"event_type": _host_event_type(db, form.event_id),
 			"organizer_email": form.organizer_email,
 			"form_title": form.form_title,
 			"form_description": form.form_description,
@@ -510,6 +539,7 @@ def get_form_by_event(
 			"form_id": int_form_id if int_form_id is not None else str(reg.form_id),
 			"registration_form_id": str(reg.form_id),
 			"event_id": eid,
+			"event_type": _host_event_type(db, eid),
 			"form_title": title,
 			"form_description": desc,
 			"version": 1,

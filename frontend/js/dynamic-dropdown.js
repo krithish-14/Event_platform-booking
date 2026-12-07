@@ -68,6 +68,93 @@
 	var OTHER_VALUE = "__other__";
 	var OTHER_LABEL = "Other";
 
+	function isOthersChoice(val) {
+		var t = String(val == null ? "" : val)
+			.replace(/\u00a0/g, " ")
+			.replace(/\s+/g, " ")
+			.trim()
+			.toLowerCase();
+		return t === "others" || t === "other";
+	}
+
+	function findUnlockInput(select) {
+		var wrap = select && select.parentNode;
+		if (!wrap || !wrap.querySelectorAll) return null;
+		var origId = (select.dataset && select.dataset.unlockOrigId) || select.id || "";
+		var inputs = wrap.querySelectorAll("input.smart-others-input");
+		for (var i = 0; i < inputs.length; i++) {
+			if (inputs[i].getAttribute("data-unlock-for") === origId) return inputs[i];
+		}
+		return null;
+	}
+
+	function unlockSelectToText(select, placeholder) {
+		if (!select || select.tagName !== "SELECT") return null;
+		var origId = select.dataset.unlockOrigId || select.id || select.getAttribute("name") || "";
+		if (!origId) return null;
+		var origName = select.dataset.unlockOrigName || select.getAttribute("name") || origId;
+		if (!select.dataset.unlockOrigId) select.dataset.unlockOrigId = origId;
+		if (!select.dataset.unlockOrigName) select.dataset.unlockOrigName = origName;
+		if (!select.dataset.unlockRequired) {
+			select.dataset.unlockRequired =
+				select.required || select.getAttribute("required") != null ? "1" : "0";
+		}
+		select.hidden = true;
+		select.disabled = true;
+		select.removeAttribute("required");
+		if (select.id === origId) select.id = origId + "__dd";
+		select.removeAttribute("name");
+
+		var input = findUnlockInput(select);
+		if (!input) {
+			input = document.createElement("input");
+			input.type = "text";
+			input.className = select.classList.contains("form-select")
+				? "form-input smart-others-input"
+				: "setup-input smart-others-input";
+			input.setAttribute("data-unlock-for", origId);
+			input.autocomplete = "off";
+			input.style.cssText = "width:100%;";
+			if (select.style && select.style.borderRadius) {
+				input.style.borderRadius = select.style.borderRadius;
+			}
+			if (select.parentNode) {
+				select.parentNode.insertBefore(input, select.nextSibling);
+			}
+		}
+		input.id = origId;
+		input.name = origName;
+		input.placeholder = placeholder || "Enter your answer";
+		input.hidden = false;
+		input.disabled = false;
+		if (select.dataset.unlockRequired === "1") input.setAttribute("required", "required");
+		else input.removeAttribute("required");
+		select.dataset.othersUnlocked = "1";
+		return input;
+	}
+
+	function restoreSelectFromText(select) {
+		if (!select || select.tagName !== "SELECT") return;
+		if (select.dataset.othersUnlocked !== "1" && !select.dataset.unlockOrigId) return;
+		var origId = select.dataset.unlockOrigId || "";
+		var origName = select.dataset.unlockOrigName || origId;
+		var input = findUnlockInput(select);
+		if (input) {
+			input.hidden = true;
+			input.disabled = true;
+			input.removeAttribute("required");
+			input.removeAttribute("id");
+			input.removeAttribute("name");
+			input.value = "";
+		}
+		select.hidden = false;
+		select.disabled = false;
+		if (origId) select.id = origId;
+		if (origName) select.setAttribute("name", origName);
+		if (select.dataset.unlockRequired === "1") select.setAttribute("required", "required");
+		select.dataset.othersUnlocked = "0";
+	}
+
 	function ensureOtherInput(select) {
 		if (!select || select.dataset.allowOther !== "1") return null;
 		var wrapId = select.id || select.getAttribute("name") || select.dataset.qid || "";
@@ -248,6 +335,8 @@
 		var formId = config.formId;
 		var formKey = config.formKey || formId;
 		var container = config.container || document;
+		var othersUnlocksChild = config.othersUnlocksChild === true;
+		if (container) container._jodOthersUnlock = othersUnlocksChild;
 		if (!formId) return Promise.resolve(null);
 
 		var fieldSeq = {};
@@ -317,7 +406,43 @@
 					return (el && (el.id || el.getAttribute("name"))) || qid;
 				}
 
+				function ancestorIsOthers(el, field) {
+					if (!othersUnlocksChild) return false;
+					var parents = parentAnswersForElement(el, field);
+					var pid;
+					for (pid in parents) {
+						if (Object.prototype.hasOwnProperty.call(parents, pid) && isOthersChoice(parents[pid])) {
+							return true;
+						}
+					}
+					var colFilters = columnFiltersFromScope(el);
+					var fk;
+					for (fk in colFilters) {
+						if (Object.prototype.hasOwnProperty.call(colFilters, fk) && isOthersChoice(colFilters[fk])) {
+							return true;
+						}
+					}
+					if (sourceLooksLikeOthers(el)) return true;
+					return false;
+				}
+
+				function sourceLooksLikeOthers(el) {
+					var scope = selectScope(el) || container;
+					var smartSelects = Array.prototype.slice.call(
+						scope.querySelectorAll("select[data-smart-column]")
+					);
+					var idx = smartSelects.indexOf(el);
+					if (idx < 0) return false;
+					for (var i = 0; i < idx; i++) {
+						if (isOthersChoice(readSelectValue(smartSelects[i])) || isOthersChoice(smartSelects[i].value)) {
+							return true;
+						}
+					}
+					return false;
+				}
+
 				function resetDescendantsFrom(sourceEl, qid) {
+					var parentOthers = othersUnlocksChild && isOthersChoice(readSelectValue(sourceEl) || (sourceEl && sourceEl.value));
 					var stack = (childrenOf[qid] || []).slice();
 					while (stack.length) {
 						var cid = stack.pop();
@@ -329,7 +454,15 @@
 							if (sourceScope && sourceScope.classList && sourceScope.classList.contains("pub-form-section-repeat")) {
 								if (childScope !== sourceScope) return;
 							}
-							fillSelect(childEl, [], (metaC && metaC.placeholder) || "-- Select parent first --", true);
+							if (parentOthers) {
+								unlockSelectToText(
+									childEl,
+									(metaC && metaC.placeholder) || "Enter " + ((metaC && metaC.title) || "your answer")
+								);
+							} else {
+								restoreSelectFromText(childEl);
+								fillSelect(childEl, [], (metaC && metaC.placeholder) || "-- Select parent first --", true);
+							}
 						});
 						(childrenOf[cid] || []).forEach(function (x) {
 							stack.push(x);
@@ -359,6 +492,12 @@
 						? fieldOrQid
 						: byQ[fieldOrQid] || resolveFieldForSelect(el);
 					if (!el || !field) return Promise.resolve();
+
+					if (othersUnlocksChild && ancestorIsOthers(el, field)) {
+						unlockSelectToText(el, field.placeholder || ("Enter " + (field.title || field.column_name || "your answer")));
+						return Promise.resolve();
+					}
+					restoreSelectFromText(el);
 
 					var mapQid = field.question_id;
 					var requiredParents = parentIdsFor(field);
@@ -656,6 +795,9 @@
 		init: init,
 		OTHER_VALUE: OTHER_VALUE,
 		OTHER_LABEL: OTHER_LABEL,
+		isOthersChoice: isOthersChoice,
+		unlockSelectToText: unlockSelectToText,
+		restoreSelectFromText: restoreSelectFromText,
 		wireOtherSelect: wireOtherSelect,
 		resolveAnswer: resolveAnswer,
 		fillSelect: fillSelect,

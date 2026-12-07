@@ -1097,10 +1097,12 @@ height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
 
 				if (window.JodDynamicDropdown) {
 					const mappedFormKey = (formData && (formData.form_id || formData.event_id)) || formId || eventId;
+					const isAdminHosting = String((formData && formData.event_type) || "").toLowerCase() === "admin_hosting";
 					window.JodDynamicDropdown.init({
 						formId: mappedFormKey,
 						formKey: mappedFormKey,
-						container: pubFormElement || document
+						container: pubFormElement || document,
+						othersUnlocksChild: !isAdminHosting
 					});
 				}
 
@@ -1242,16 +1244,22 @@ height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
 					} else if (q.type === 'terms') {
 						const termsCb = document.getElementById(fieldId);
 						value = termsCb && termsCb.checked ? "Agreed" : "Not Agreed";
-					} else if ((q.type === 'integrated_dropdown' || q.type === 'dropdown') && q.allow_other) {
+					} else if (q.type === 'integrated_dropdown' || q.type === 'dropdown') {
 						const el = document.getElementById(fieldId);
-						if (el && window.JodDynamicDropdown && typeof window.JodDynamicDropdown.resolveAnswer === "function") {
-							const resolved = window.JodDynamicDropdown.resolveAnswer(el);
-							value = resolved.value || "";
-							markedOther = !!resolved.isOther;
-						} else if (el && el.value === "__other__") {
-							const otherEl = document.getElementById(fieldId + "__other");
-							value = otherEl ? String(otherEl.value || "").trim() : "";
-							markedOther = true;
+						if (el && el.tagName === "INPUT") {
+							value = String(el.value || "").trim();
+						} else if (q.allow_other) {
+							if (el && window.JodDynamicDropdown && typeof window.JodDynamicDropdown.resolveAnswer === "function") {
+								const resolved = window.JodDynamicDropdown.resolveAnswer(el);
+								value = resolved.value || "";
+								markedOther = !!resolved.isOther;
+							} else if (el && el.value === "__other__") {
+								const otherEl = document.getElementById(fieldId + "__other");
+								value = otherEl ? String(otherEl.value || "").trim() : "";
+								markedOther = true;
+							} else {
+								value = el ? el.value.trim() : "";
+							}
 						} else {
 							value = el ? el.value.trim() : "";
 						}
@@ -1638,6 +1646,6 @@ height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
 				fetchPublishedForm();
 			}
 		})();
-	</script> <script src="js/include.js?v=63"></script> <script src="js/auth.js?v=58"></script> <script src="js/profile.js?v=15"></script> <script src="js/script.js?v=67"></script> <script src="js/form-schema.js?v=3"></script> <script src="js/conditional-questions.js?v=3"></script> <script src="js/dynamic-dropdown.js?v=12"></script>
+	</script> <script src="js/include.js?v=63"></script> <script src="js/auth.js?v=58"></script> <script src="js/profile.js?v=15"></script> <script src="js/script.js?v=67"></script> <script src="js/form-schema.js?v=3"></script> <script src="js/conditional-questions.js?v=3"></script> <script src="js/dynamic-dropdown.js?v=13"></script>
 </body>
 </html>

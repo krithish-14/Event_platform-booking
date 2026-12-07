@@ -1422,6 +1422,31 @@ function initFormBuilder() {
 	}
 
 	let previewSmartSeq = 0;
+
+	function websiteHostOthersUnlock() {
+		try {
+			if (new URLSearchParams(window.location.search).get("adminEmbed") === "1") return false;
+		} catch (_) {}
+		if (document.documentElement.classList.contains("admin-embed")) return false;
+		if (document.body && document.body.classList.contains("admin-embed")) return false;
+		return true;
+	}
+
+	function applyPreviewOthersUnlock(select, parentVal, q) {
+		const DD = window.JodDynamicDropdown;
+		if (!DD || typeof DD.isOthersChoice !== "function") return false;
+		if (!websiteHostOthersUnlock()) {
+			if (typeof DD.restoreSelectFromText === "function") DD.restoreSelectFromText(select);
+			return false;
+		}
+		if (DD.isOthersChoice(parentVal)) {
+			DD.unlockSelectToText(select, q.placeholder || ("Enter " + (q.title || "name")));
+			return true;
+		}
+		if (typeof DD.restoreSelectFromText === "function") DD.restoreSelectFromText(select);
+		return false;
+	}
+
 	function fillPreviewSelect(select, options, placeholder, disabled) {
 		if (!select) return;
 		if (window.JodDynamicDropdown && typeof window.JodDynamicDropdown.fillSelect === "function") {
@@ -1523,6 +1548,7 @@ function initFormBuilder() {
 					const otherEl = document.getElementById((parentEl && parentEl.id ? parentEl.id : parentQ.id) + "__other");
 					pval = otherEl ? String(otherEl.value || "").trim() : "";
 				}
+				if (applyPreviewOthersUnlock(select, pval, q)) return;
 				if (!pval) {
 					fillPreviewSelect(select, [], q.placeholder || "-- Select parent first --", true);
 					return;
