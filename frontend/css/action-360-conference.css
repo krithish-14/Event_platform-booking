@@ -263,14 +263,25 @@ button, a { -webkit-tap-highlight-color: transparent; }
 	position: absolute;
 	height: 1.5px;
 	width: 0;
-	left: 50%;
+	left: 0;
 	bottom: 10px;
 	background: linear-gradient(90deg, #0A1E49, #c9a24a);
-	transform: translateX(-50%);
+	pointer-events: none;
 	transition: width .35s cubic-bezier(.16, 1, .3, 1);
 }
-.desktop-nav a:hover, .desktop-nav a.active { color: #061633; }
-.desktop-nav a:hover::after, .desktop-nav a.active::after { width: 100%; }
+.desktop-nav a:hover,
+.desktop-nav a.active,
+.desktop-nav a[aria-current="page"] { color: #061633; }
+.desktop-nav a:hover::after,
+.desktop-nav a.active::after { width: 100%; }
+@media (hover: hover) and (pointer: fine) {
+	.desktop-nav:hover a.active:not(:hover) {
+		color: rgba(10, 30, 73, .78);
+	}
+	.desktop-nav:hover a.active:not(:hover)::after {
+		width: 0;
+	}
+}
 .header-cta {
 	justify-self: end;
 	min-width: 158px;
@@ -2415,6 +2426,12 @@ html.a360-preview-frame body::before {
 	}
 	.desktop-nav.mobile-open a:last-child { border-bottom: 0; }
 	.desktop-nav.mobile-open a::after { display: none; }
+	.desktop-nav.mobile-open a.active,
+	.desktop-nav.mobile-open a[aria-current="page"] {
+		color: #061633;
+		background: rgba(201, 162, 74, .14);
+		box-shadow: inset 3px 0 0 #c9a24a;
+	}
 	.desktop-nav.mobile-open .nav-register {
 		display: inline-flex;
 		margin: 8px 16px 8px;

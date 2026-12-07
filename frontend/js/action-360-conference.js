@@ -84,6 +84,67 @@
 	syncHeaderShadow();
 	window.addEventListener("scroll", syncHeaderShadow, { passive: true });
 
+	/* -------- Nav active underline follows the visible section -------- */
+	if (mainNav) {
+		const navLinks = Array.from(mainNav.querySelectorAll('a[href^="#"]'));
+		const sectionItems = navLinks.map((link) => {
+			const id = (link.getAttribute("href") || "").replace("#", "");
+			const el = id ? document.getElementById(id) : null;
+			return el ? { id, el, link } : null;
+		}).filter(Boolean);
+
+		function headerOffset() {
+			return (siteHeader && siteHeader.offsetHeight) || 118;
+		}
+
+		function setActiveNav(id) {
+			if (!id) return;
+			navLinks.forEach((link) => {
+				const on = (link.getAttribute("href") || "") === "#" + id;
+				link.classList.toggle("active", on);
+				if (on) link.setAttribute("aria-current", "page");
+				else link.removeAttribute("aria-current");
+			});
+		}
+
+		let navLockUntil = 0;
+		function syncActiveNav() {
+			if (!sectionItems.length || Date.now() < navLockUntil) return;
+			const probe = headerOffset() + 10;
+			let current = sectionItems[0].id;
+			sectionItems.forEach((item) => {
+				if (item.el.getBoundingClientRect().top <= probe) current = item.id;
+			});
+			setActiveNav(current);
+		}
+
+		let navTick = false;
+		function onNavScroll() {
+			if (navTick) return;
+			navTick = true;
+			requestAnimationFrame(() => {
+				navTick = false;
+				syncActiveNav();
+			});
+		}
+
+		navLinks.forEach((link) => {
+			link.addEventListener("click", () => {
+				const id = (link.getAttribute("href") || "").replace("#", "");
+				if (!id) return;
+				setActiveNav(id);
+				navLockUntil = Date.now() + 900;
+			});
+		});
+
+		const hashId = (window.location.hash || "").replace("#", "");
+		if (hashId && sectionItems.some((item) => item.id === hashId)) setActiveNav(hashId);
+		syncActiveNav();
+		window.addEventListener("scroll", onNavScroll, { passive: true });
+		window.addEventListener("resize", onNavScroll, { passive: true });
+		window.addEventListener("hashchange", syncActiveNav);
+	}
+
 	/* -------- Hero cinematic load + parallax -------- */
 	const hero = document.getElementById("home");
 	if (hero && !hero.classList.contains("hero-banner")) {
