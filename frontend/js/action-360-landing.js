@@ -371,11 +371,7 @@
 			if (el && value != null) el.textContent = moneyInr(value);
 		}
 		reg.conference_price = conferencePriceValue(reg.conference_price);
-		reg.youth_price = youthPriceValue(reg.youth_price);
-		reg.pre_price = prePriceValue(reg.pre_price);
 		setPriceRow("conference", reg.conference_price);
-		setPriceRow("youth", reg.youth_price);
-		setPriceRow("pre", reg.pre_price);
 		var priceEl = document.querySelector(".ticket-price-total strong");
 		if (priceEl && !document.querySelector("[data-price-row]")) {
 			priceEl.textContent = moneyInr(reg.conference_price);

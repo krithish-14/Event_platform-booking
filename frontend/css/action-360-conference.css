@@ -2380,29 +2380,28 @@ html.a360-preview-frame body::before {
 	.brand-logo-impact { height: 52px; }
 	.brand-logos { gap: 12px; }
 	.site-header { overflow: visible; }
-	.site-header-inner { position: static; }
+	.site-header-inner { position: relative; }
 	.desktop-nav { display: none; }
 	.mobile-menu-button { display: inline-flex; justify-self: end; align-items: center; justify-content: center; width: 39px; height: 39px; border: 1px solid rgba(10, 30, 73, .22); border-radius: 50%; background: #fff; color: #0A1E49; cursor: pointer; }
 	.header-cta { display: none; }
 	.desktop-nav.mobile-open {
 		position: absolute;
-		top: 100%;
-		left: 0;
+		top: calc(100% + 8px);
 		right: 0;
-		width: auto;
-		max-width: none;
+		left: auto;
+		width: min(268px, calc(100vw - 28px));
+		max-width: 280px;
 		height: auto;
 		margin: 0;
-		padding: 8px 0 12px;
+		padding: 8px 0 10px;
 		display: flex;
 		flex-direction: column;
 		align-items: stretch;
 		justify-content: flex-start;
 		gap: 0;
 		z-index: 200;
-		border: 0;
-		border-bottom: 1px solid rgba(10, 30, 73, .1);
-		border-radius: 0 0 16px 16px;
+		border: 1px solid rgba(10, 30, 73, .1);
+		border-radius: 16px;
 		background: #fff;
 		box-shadow: 0 18px 40px rgba(6, 22, 51, .18);
 	}
@@ -2567,7 +2566,7 @@ html.a360-preview-frame body::before {
 		gap: 8px;
 		max-width: calc(100vw - 72px);
 	}
-	.desktop-nav.mobile-open { top: 100%; left: 0; right: 0; }
+	.desktop-nav.mobile-open { top: calc(100% + 6px); right: 0; left: auto; }
 	.hero-center {
 		position: relative;
 		left: auto;
@@ -3113,5 +3112,147 @@ body.extra-modal-open .register-mobile-paybar {
 	}
 	.register-fields {
 		grid-template-columns: 1fr;
+	}
+}
+
+body.legal-open {
+	overflow: hidden;
+}
+.legal-overlay {
+	position: fixed;
+	inset: 0;
+	z-index: 400;
+	display: none;
+	align-items: center;
+	justify-content: center;
+	padding: 28px 20px;
+	background: rgba(6, 22, 51, .52);
+}
+.legal-overlay.is-open {
+	display: flex;
+}
+.legal-card {
+	display: flex;
+	flex-direction: column;
+	width: min(760px, 100%);
+	max-height: min(84vh, 860px);
+	overflow: hidden;
+	background: #fff;
+	border-radius: 18px;
+	box-shadow: 0 24px 64px rgba(6, 22, 51, .28);
+	color: #15245c;
+}
+.legal-card[hidden] {
+	display: none !important;
+}
+.legal-card-head {
+	display: flex;
+	align-items: flex-start;
+	justify-content: space-between;
+	gap: 16px;
+	flex: 0 0 auto;
+	padding: 20px 22px 14px;
+	border-bottom: 1px solid rgba(10, 30, 73, .1);
+	background: #fff;
+}
+.legal-card-head h2 {
+	margin: 0;
+	color: #0A1E49;
+	font-family: "Outfit", "DM Sans", sans-serif;
+	font-size: 22px;
+	font-weight: 700;
+	letter-spacing: -.02em;
+	line-height: 1.2;
+}
+.legal-close {
+	flex: 0 0 auto;
+	width: 36px;
+	height: 36px;
+	margin: -4px -4px 0 0;
+	border: 1px solid rgba(10, 30, 73, .14);
+	border-radius: 50%;
+	background: #f7f8fc;
+	color: #0A1E49;
+	font-size: 22px;
+	line-height: 1;
+	cursor: pointer;
+}
+.legal-close:hover {
+	background: #eef1f8;
+}
+.legal-body {
+	overflow: auto;
+	padding: 18px 22px 28px;
+	-webkit-overflow-scrolling: touch;
+}
+.legal-kicker {
+	margin: 0 0 6px;
+	color: #9a7b2f;
+	font-size: 11px;
+	font-weight: 700;
+	letter-spacing: .14em;
+	text-transform: uppercase;
+}
+.legal-body h3 {
+	margin: 22px 0 8px;
+	color: #0A1E49;
+	font-size: 15px;
+	font-weight: 700;
+	line-height: 1.35;
+}
+.legal-body p,
+.legal-body li {
+	margin: 0 0 10px;
+	color: #33415f;
+	font-size: 14px;
+	line-height: 1.55;
+}
+.legal-body ul,
+.legal-body ol {
+	margin: 0 0 12px;
+	padding-left: 18px;
+}
+.legal-fee-table {
+	width: 100%;
+	margin: 8px 0 16px;
+	border-collapse: collapse;
+	overflow: hidden;
+	border: 1px solid rgba(10, 30, 73, .12);
+	border-radius: 10px;
+}
+.legal-fee-table th,
+.legal-fee-table td {
+	padding: 10px 12px;
+	border-bottom: 1px solid rgba(10, 30, 73, .1);
+	text-align: left;
+	font-size: 14px;
+}
+.legal-fee-table th {
+	background: #f4f6fb;
+	color: #0A1E49;
+	font-weight: 700;
+}
+.legal-fee-table tr:last-child td {
+	border-bottom: 0;
+}
+@media (max-width: 700px) {
+	.legal-overlay {
+		align-items: flex-end;
+		padding: 0;
+		background: rgba(6, 22, 51, .55);
+	}
+	.legal-card {
+		width: 100%;
+		max-height: min(92vh, calc(100vh - env(safe-area-inset-top, 0px)));
+		border-radius: 18px 18px 0 0;
+	}
+	.legal-card-head {
+		padding: 16px 16px 12px;
+	}
+	.legal-card-head h2 {
+		font-size: 18px;
+	}
+	.legal-body {
+		padding: 14px 16px calc(22px + env(safe-area-inset-bottom, 0px));
 	}
 }

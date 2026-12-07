@@ -22,7 +22,7 @@
 	<link rel="preconnect" href="https://fonts.googleapis.com" />
 	<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
 	<link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Outfit:wght@400;500;600;700&family=Playfair+Display:ital,wght@0,500;0,600;0,700;1,500;1,600;1,700&display=swap" rel="stylesheet" />
-	<link rel="stylesheet" href="css/action-360-conference.css?v=103" />
+	<link rel="stylesheet" href="css/action-360-conference.css?v=104" />
 </head>
 <body>
 	<header class="site-header" id="siteHeader">
@@ -241,14 +241,6 @@
 									<span>Main conference — 7th March 2027</span>
 									<strong>₹4,999/-</strong>
 								</div>
-								<div class="ticket-price-row" data-price-row="youth">
-									<span>Youth conference — 6th March 2027</span>
-									<strong>₹1,999/-</strong>
-								</div>
-								<div class="ticket-price-row" data-price-row="pre">
-									<span>Pre-conference — 6th March 2027</span>
-									<strong>₹1,499/-</strong>
-								</div>
 							</div>
 							<p class="ticket-breakdown-note">GST included. Youth conference and Pre-conference can be added for each attendee during registration.</p>
 						</div>
@@ -292,9 +284,9 @@
 				</div>
 				<div class="footer-legal">
 					<div class="footer-policies">
-						<a href="terms-and-conditions.html">Terms of Service</a>
-						<a href="privacy-policy.html">Privacy Policy</a>
-						<a href="terms-and-conditions.html">Cancellation Policy</a>
+						<a href="#legal-terms" data-legal-open="terms">Terms of Service</a>
+						<a href="#legal-privacy" data-legal-open="privacy">Privacy Policy</a>
+						<a href="#legal-terms" data-legal-open="terms">Cancellation Policy</a>
 					</div>
 					<p class="footer-copyright">Copyright © JOD Events <span id="footerYear">2026</span></p>
 				</div>
@@ -303,7 +295,197 @@
 		</footer>
 	</main>
 
-	<script src="js/action-360-landing.js?v=25"></script>
-	<script src="js/action-360-conference.js?v=37"></script>
+	<div class="legal-overlay" id="legalOverlay" aria-hidden="true">
+		<article class="legal-card" data-legal="privacy" hidden role="dialog" aria-modal="true" aria-labelledby="legalPrivacyTitle">
+			<header class="legal-card-head">
+				<h2 id="legalPrivacyTitle">Privacy Policy</h2>
+				<button type="button" class="legal-close" data-legal-close aria-label="Close">&times;</button>
+			</header>
+			<div class="legal-body">
+				<p class="legal-kicker">ACTION 360&deg; – Rotary District 3234 Conference 2027</p>
+				<p><strong>Event Organiser:</strong> Rotary District 3234<br /><strong>Registration &amp; Ticketing Platform Service Provider:</strong> JOD Events</p>
+				<h3>1. Introduction</h3>
+				<p>This Privacy Policy explains how personal information is collected, used, processed, and protected when individuals visit the official registration website or register for ACTION 360&deg; – District Conference 2027.</p>
+				<p>The event is organised and managed exclusively by Rotary District 3234. JOD Events acts solely as the Registration &amp; Ticketing Platform Service Provider, providing the online registration and ticketing platform and related support services.</p>
+				<h3>2. Information We Collect</h3>
+				<p>During the registration process, the following information may be collected:</p>
+				<ul>
+					<li>Full name</li>
+					<li>Email address</li>
+					<li>Mobile number</li>
+					<li>Rotary club name and designation, where applicable</li>
+					<li>Registration and ticket details</li>
+					<li>Payment transaction reference and payment status</li>
+					<li>Other information voluntarily submitted through the registration form</li>
+				</ul>
+				<h3>3. Purpose of Collecting Information</h3>
+				<p>The information collected may be used for:</p>
+				<ul>
+					<li>Processing and managing event registrations.</li>
+					<li>Generating registration confirmations and tickets.</li>
+					<li>Communicating event-related announcements and updates.</li>
+					<li>Managing participant records and attendance.</li>
+					<li>Providing registration and ticketing-related assistance.</li>
+					<li>Maintaining payment and transaction records.</li>
+					<li>Complying with applicable legal and regulatory requirements.</li>
+				</ul>
+				<h3>4. Responsibility for Personal Information</h3>
+				<p>Rotary District 3234, as the event organiser, is responsible for determining the purposes for which participant information is collected and used for event administration.</p>
+				<p>JOD Events handles registration information only to the extent necessary to provide the Registration &amp; Ticketing Platform Service, in accordance with its service arrangement with the organiser.</p>
+				<h3>5. Sharing of Information</h3>
+				<p>Participant information may be made available to Rotary District 3234, its authorised representatives, and relevant service providers where necessary for registration management, ticketing, event coordination, payment processing, and related purposes.</p>
+				<p>Personal information will not be sold or rented by JOD Events for independent marketing purposes.</p>
+				<h3>6. Payment Information</h3>
+				<p>Payments are facilitated through the payment gateway integrated with the registration and ticketing platform.</p>
+				<p>Payment processing is handled by the relevant payment gateway provider in accordance with its applicable security practices and policies. JOD Events provides payment gateway integration support and does not independently determine or manage the organiser's registration fee or refund decisions.</p>
+				<h3>7. Registration and Refund Responsibility</h3>
+				<p>Rotary District 3234 is exclusively responsible for determining the registration fees and refund terms for ACTION 360&deg; – District Conference 2027.</p>
+				<p>Once a registration is successfully completed and payment is confirmed, it cannot be cancelled. Registration fees are non-refundable, subject to applicable law.</p>
+				<p>JOD Events acts solely as the Registration &amp; Ticketing Platform Service Provider and has no authority or responsibility for determining registration fees or making decisions regarding refunds.</p>
+				<p>Participants are advised to review the Terms &amp; Conditions before completing their registration.</p>
+				<h3>8. Data Security</h3>
+				<p>Reasonable technical and organisational measures are used to protect personal information against unauthorised access, disclosure, alteration, or loss.</p>
+				<p>However, no electronic transmission or storage system can be guaranteed to be completely secure.</p>
+				<h3>9. Data Retention</h3>
+				<p>Participant information may be retained for the period necessary to fulfil registration, event administration, record-keeping, and applicable legal or regulatory requirements, in accordance with the responsibilities of the relevant parties.</p>
+				<h3>10. Cookies and Website Usage</h3>
+				<p>The registration website may use cookies or similar technologies to support website functionality, improve user experience, and understand website usage.</p>
+				<h3>11. Third-Party Services</h3>
+				<p>The registration process may involve third-party services, including payment gateways, hosting providers, and other service providers. Their handling of information is subject to their respective terms and privacy policies.</p>
+				<h3>12. Minors</h3>
+				<p>Where a minor is registering, a parent or legal guardian must complete or authorise the registration and provide consent wherever required by applicable law.</p>
+				<h3>13. Changes to This Privacy Policy</h3>
+				<p>This Privacy Policy may be updated from time to time. Any revised version will be published on the official registration website.</p>
+				<h3>14. Contact Information</h3>
+				<p>For questions or concerns regarding participant information and its use for event administration, please contact the event organiser through its official communication channels.</p>
+				<p><strong>Event Organiser:</strong> Rotary District 3234<br /><strong>Registration &amp; Ticketing Platform Service Provider:</strong> JOD Events</p>
+				<p>By submitting the registration form, participants acknowledge that they have read and understood this Privacy Policy.</p>
+			</div>
+		</article>
+
+		<article class="legal-card" data-legal="terms" hidden role="dialog" aria-modal="true" aria-labelledby="legalTermsTitle">
+			<header class="legal-card-head">
+				<h2 id="legalTermsTitle">Terms &amp; Conditions</h2>
+				<button type="button" class="legal-close" data-legal-close aria-label="Close">&times;</button>
+			</header>
+			<div class="legal-body">
+				<p class="legal-kicker">ACTION 360&deg; – Rotary District 3234 Conference 2027</p>
+				<p><strong>Event Organiser:</strong> Rotary District 3234<br /><strong>Registration &amp; Ticketing Platform Service Provider:</strong> JOD Events</p>
+				<h3>1. General Information</h3>
+				<p>These Terms &amp; Conditions govern registration for and participation in ACTION 360&deg; – District Conference 2027, scheduled to be held on 7th March 2027 at ITC Grand Chola, Chennai.</p>
+				<p>The event is organised and managed by Rotary District 3234. By completing the registration process, participants agree to comply with these Terms &amp; Conditions.</p>
+				<h3>2. Roles and Responsibilities</h3>
+				<p><strong>Rotary District 3234 – Event Organiser</strong></p>
+				<p>Rotary District 3234 is solely responsible for:</p>
+				<ul>
+					<li>Organising and managing the conference.</li>
+					<li>Determining registration fees and registration requirements.</li>
+					<li>Establishing and implementing cancellation and refund policies.</li>
+					<li>Making all decisions relating to cancellations and refunds.</li>
+					<li>Managing event schedules, programmes, venue arrangements, and participant-related event matters.</li>
+				</ul>
+				<p><strong>JOD Events – Registration &amp; Ticketing Platform Service Provider</strong></p>
+				<p>JOD Events acts solely as the Registration &amp; Ticketing Platform Service Provider for the event. Its responsibilities are limited to:</p>
+				<ul>
+					<li>Providing the online registration and ticketing platform.</li>
+					<li>Facilitating registration and ticketing functionality.</li>
+					<li>Providing payment gateway integration support.</li>
+					<li>Providing assistance for registration and ticketing platform-related issues.</li>
+				</ul>
+				<p>JOD Events is not the event organiser and does not independently determine or control event registration fees, cancellations, refunds, or other event management decisions.</p>
+				<h3>3. Registration</h3>
+				<ul>
+					<li>Registration must be completed through the official registration and ticketing platform.</li>
+					<li>Participants must provide accurate and complete information.</li>
+					<li>Registration is subject to successful submission of the required details and payment.</li>
+					<li>A registration confirmation or ticket will be provided following successful completion and payment verification.</li>
+					<li>Participants are responsible for verifying the information submitted before completing registration.</li>
+					<li>Any duplicate, incomplete, or incorrect registration may be reviewed by Rotary District 3234.</li>
+				</ul>
+				<h3>4. Registration Categories, Fees and Payment</h3>
+				<p>The registration categories and applicable fees for ACTION 360&deg; – District Conference 2027 are as follows:</p>
+				<table class="legal-fee-table">
+					<thead>
+						<tr>
+							<th>Registration Category</th>
+							<th>Registration Fee</th>
+						</tr>
+					</thead>
+					<tbody>
+						<tr>
+							<td>Main Conference</td>
+							<td>₹4,999/-</td>
+						</tr>
+						<tr>
+							<td>Youth Conference</td>
+							<td>₹1,999/-</td>
+						</tr>
+						<tr>
+							<td>Pre-Conference</td>
+							<td>₹1,499/-</td>
+						</tr>
+					</tbody>
+				</table>
+				<p>GST is included in the registration fees, as stated on the official event registration page.</p>
+				<p>Participants must select the applicable registration category and complete payment through the payment options available on the official registration platform.</p>
+				<p>Registration will be considered confirmed after successful payment verification.</p>
+				<p>Participants are responsible for ensuring that the selected category and submitted registration details are correct before making payment.</p>
+				<p>Any payment-related discrepancies should be reported through the official event communication channels.</p>
+				<p>The registration categories and fees are determined exclusively by Rotary District 3234, the event organiser. JOD Events acts solely as the Registration &amp; Ticketing Platform Service Provider and provides the platform and payment gateway integration support. JOD Events does not determine registration fees or make decisions regarding refunds.</p>
+				<h3>5. No Cancellation and No Refund</h3>
+				<p>Once registration is successfully completed and payment is confirmed, it cannot be cancelled.</p>
+				<p>Cancellation requests will not be accepted.</p>
+				<p>Registration fees are non-refundable, subject to applicable law.</p>
+				<p>Participants are advised to verify their registration details before completing payment.</p>
+				<p>Rotary District 3234 is exclusively responsible for the registration fee and refund terms. JOD Events acts only as the Registration &amp; Ticketing Platform Service Provider and has no authority or responsibility for making refund-related decisions.</p>
+				<p>The above conditions are subject to any rights or obligations that cannot legally be excluded under applicable law.</p>
+				<h3>6. Event Schedule and Changes</h3>
+				<p>Rotary District 3234 reserves the right to make changes to the event schedule, programme, speakers, venue arrangements, or other event-related details whenever necessary.</p>
+				<p>Any significant changes will be communicated through the official event communication channels, wherever practicable.</p>
+				<h3>7. Participant Responsibilities</h3>
+				<p>Participants are expected to:</p>
+				<ul>
+					<li>Provide accurate registration details.</li>
+					<li>Follow instructions issued by the event organisers and venue authorities.</li>
+					<li>Maintain appropriate conduct throughout the event.</li>
+					<li>Respect fellow participants, speakers, organisers, and event staff.</li>
+					<li>Comply with applicable safety, security, and venue regulations.</li>
+				</ul>
+				<p>Rotary District 3234 reserves the right to take appropriate action in cases of misconduct or violation of event rules, subject to applicable law.</p>
+				<h3>8. Entry and Participation</h3>
+				<p>Entry may be subject to verification of registration confirmation or ticket and other identification requirements communicated by the organiser.</p>
+				<p>Participants must follow the event entry procedures.</p>
+				<p>Rotary District 3234 reserves the right to refuse entry or remove participants whose conduct is disruptive, unsafe, or contrary to event rules, subject to applicable law.</p>
+				<h3>9. Photography, Videography and Media</h3>
+				<p>The event may be photographed, recorded, or filmed for documentation, promotional, and communication purposes.</p>
+				<p>The use of identifiable participant images will be subject to applicable law and any required consent.</p>
+				<h3>10. Privacy and Personal Information</h3>
+				<p>Personal information submitted during registration will be handled in accordance with the separate Privacy Policy published on the official registration website.</p>
+				<p>Participants are advised to review the Privacy Policy before completing registration.</p>
+				<h3>11. Third-Party Services</h3>
+				<p>The registration and ticketing platform may use third-party services, including payment gateways, hosting providers, and other service providers.</p>
+				<p>The use of such services may be subject to their respective terms, conditions, and privacy policies.</p>
+				<h3>12. Limitation of Responsibility</h3>
+				<p>Rotary District 3234 is solely responsible for organising and managing the conference and for all event-related decisions, including registration fees, cancellations, and refunds.</p>
+				<p>JOD Events provides only the Registration &amp; Ticketing Platform Service. It is not responsible for event execution, programme decisions, venue arrangements, or the organiser's cancellation and refund decisions.</p>
+				<p>Nothing in these Terms &amp; Conditions excludes or limits any liability that cannot lawfully be excluded or limited under applicable law.</p>
+				<h3>13. Force Majeure</h3>
+				<p>Rotary District 3234 shall communicate any event-related changes arising from circumstances beyond its reasonable control, including natural disasters, government restrictions, public emergencies, or other unforeseen circumstances.</p>
+				<p>Any decisions concerning postponement, rescheduling, or cancellation of the event and their impact on registrations and payments will be the responsibility of Rotary District 3234, subject to applicable law.</p>
+				<h3>14. Amendments</h3>
+				<p>Rotary District 3234 reserves the right to amend these Terms &amp; Conditions when necessary. Updated terms will be published on the official registration website.</p>
+				<h3>15. Governing Law and Jurisdiction</h3>
+				<p>These Terms &amp; Conditions shall be governed by the applicable laws of India. Subject to applicable law, courts of competent jurisdiction in Chennai, Tamil Nadu, shall have jurisdiction over disputes arising from these Terms &amp; Conditions.</p>
+				<h3>16. Contact Information</h3>
+				<p>For event-related queries, registration matters, and questions regarding cancellation or refunds, participants should contact Rotary District 3234 through its official communication channels.</p>
+				<p>For issues relating to the registration and ticketing platform, participants may contact JOD Events through the designated platform support channels.</p>
+				<p><strong>Event Organiser:</strong> Rotary District 3234<br /><strong>Registration &amp; Ticketing Platform Service Provider:</strong> JOD Events</p>
+				<p>By completing the registration process, participants confirm that they have read, understood, and agreed to these Terms &amp; Conditions.</p>
+			</div>
+		</article>
+	</div>
+
+	<script src="js/action-360-landing.js?v=26"></script>
+	<script src="js/action-360-conference.js?v=38"></script>
 </body>
 </html>

@@ -30,6 +30,51 @@
 		});
 	}
 
+	const legalOverlay = document.getElementById("legalOverlay");
+	function closeLegal() {
+		if (!legalOverlay || !legalOverlay.classList.contains("is-open")) return;
+		legalOverlay.classList.remove("is-open");
+		legalOverlay.setAttribute("aria-hidden", "true");
+		document.body.classList.remove("legal-open");
+		legalOverlay.querySelectorAll(".legal-card").forEach((card) => {
+			card.hidden = true;
+		});
+	}
+	function openLegal(kind) {
+		if (!legalOverlay) return;
+		if (menuButton && mainNav) {
+			mainNav.classList.remove("mobile-open");
+			menuButton.setAttribute("aria-expanded", "false");
+			menuButton.setAttribute("aria-label", "Open navigation");
+		}
+		legalOverlay.querySelectorAll(".legal-card").forEach((card) => {
+			card.hidden = card.getAttribute("data-legal") !== kind;
+		});
+		legalOverlay.classList.add("is-open");
+		legalOverlay.setAttribute("aria-hidden", "false");
+		document.body.classList.add("legal-open");
+		const card = legalOverlay.querySelector('.legal-card[data-legal="' + kind + '"]');
+		const closeBtn = card ? card.querySelector(".legal-close") : null;
+		if (closeBtn) closeBtn.focus();
+	}
+	document.querySelectorAll("[data-legal-open]").forEach((el) => {
+		el.addEventListener("click", (event) => {
+			event.preventDefault();
+			openLegal(el.getAttribute("data-legal-open"));
+		});
+	});
+	if (legalOverlay) {
+		legalOverlay.addEventListener("click", (event) => {
+			if (event.target === legalOverlay) closeLegal();
+		});
+		legalOverlay.querySelectorAll("[data-legal-close]").forEach((btn) => {
+			btn.addEventListener("click", closeLegal);
+		});
+	}
+	document.addEventListener("keydown", (event) => {
+		if (event.key === "Escape") closeLegal();
+	});
+
 	/* -------- Sticky header scroll state -------- */
 	const siteHeader = document.getElementById("siteHeader");
 	function syncHeaderShadow() {
