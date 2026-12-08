@@ -42,6 +42,36 @@ def is_super_admin(user: Optional[User]) -> bool:
     return bool(user and owner and (user.email or "").strip().lower() == owner)
 
 
+# Invited admins who should get the Action 360 website studio in Hosting
+# (Hero / About slides / Save draft / Publish). Super admin is always included.
+DEFAULT_WEBSITE_STUDIO_EMAILS = frozenset({
+    "developer.jodbs@gmail.com",
+})
+
+
+def website_studio_emails() -> set[str]:
+    emails = set(DEFAULT_WEBSITE_STUDIO_EMAILS)
+    owner = super_admin_email()
+    if owner:
+        emails.add(owner)
+    extra = os.getenv("A360_STUDIO_EMAILS") or ""
+    for part in extra.split(","):
+        cleaned = part.strip().lower()
+        if cleaned:
+            emails.add(cleaned)
+    return emails
+
+
+def can_use_website_studio(user: Optional[User]) -> bool:
+    """Action 360 CMS in Admin Hosting — not the same as Access-tab super-admin."""
+    if user is None:
+        return False
+    if is_super_admin(user):
+        return True
+    email = (user.email or "").strip().lower()
+    return bool(email) and email in website_studio_emails()
+
+
 def get_current_super_admin(current_admin: User = Depends(get_current_admin)) -> User:
     if not is_super_admin(current_admin):
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Only the super admin can manage admin access.")
@@ -49,7 +79,7 @@ def get_current_super_admin(current_admin: User = Depends(get_current_admin)) ->
 
 
 A360_STUDIO_FORBIDDEN = (
-    "Only the main admin can edit the Action 360 website. Use Hosting to create your own event website."
+    "This Action 360 website studio is limited to the main admin and assigned website editors."
 )
 
 

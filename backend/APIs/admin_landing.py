@@ -23,7 +23,7 @@ from sqlalchemy import func
 from sqlalchemy.orm import Session
 
 from Authentication.dependencies import get_current_admin, get_current_user_optional
-from APIs.admin_access import A360_STUDIO_FORBIDDEN, is_super_admin, super_admin_email
+from APIs.admin_access import A360_STUDIO_FORBIDDEN, can_use_website_studio, super_admin_email
 from Models.admin_landing_page import AdminLandingPage
 from Models.base import get_db
 from Models.user import User
@@ -735,7 +735,7 @@ def get_admin_landing(
 
 
 def _require_a360_studio_admin(admin: User) -> None:
-    if not is_super_admin(admin):
+    if not can_use_website_studio(admin):
         raise HTTPException(status_code=403, detail=A360_STUDIO_FORBIDDEN)
 
 

@@ -2048,11 +2048,23 @@ async function initOrganizerDashboard() {
 		sessionStorage.setItem("verified_organizer_email", email);
 	} catch (_) {}
 
+	const WEBSITE_STUDIO_EMAILS = ["developer.jodbs@gmail.com"];
+	function emailHasWebsiteStudio(value) {
+		const cleaned = String(value || "").trim().toLowerCase();
+		return Boolean(cleaned) && WEBSITE_STUDIO_EMAILS.indexOf(cleaned) !== -1;
+	}
 	let isSuperAdmin = Boolean(
 		(currentUser && currentUser.is_super_admin)
 		|| (typeof window !== "undefined" && window.__adminMe && window.__adminMe.is_super_admin)
 	);
-	if (isAdminEmbed && isAdminUser && !isSuperAdmin) {
+	let hasWebsiteStudio = Boolean(
+		isSuperAdmin
+		|| (currentUser && currentUser.website_studio)
+		|| (typeof window !== "undefined" && window.__adminMe && window.__adminMe.website_studio)
+		|| emailHasWebsiteStudio(email)
+		|| emailHasWebsiteStudio(currentUser && currentUser.email)
+	);
+	if (isAdminEmbed && isAdminUser && (!isSuperAdmin || !hasWebsiteStudio)) {
 		try {
 			const origin = String(HOST_EVENTS_API_BASE || "").replace(/\/api\/host-events\/?$/, "");
 			const meRes = await fetch(`${origin}/api/admin/me`, {
@@ -2062,10 +2074,17 @@ async function initOrganizerDashboard() {
 			if (meRes.ok) {
 				const me = await meRes.json();
 				isSuperAdmin = Boolean(me && me.is_super_admin);
+				hasWebsiteStudio = Boolean(
+					isSuperAdmin
+					|| (me && me.website_studio)
+					|| emailHasWebsiteStudio(me && me.email)
+					|| emailHasWebsiteStudio(email)
+				);
 			}
 		} catch (_) {}
 	}
 	window.__jodIsSuperAdmin = isSuperAdmin;
+	window.__jodWebsiteStudio = hasWebsiteStudio;
 
 	/* Admin embed: skip host KYC / pending gates so admins can host inside Admin Portal */
 	if (!(isAdminEmbed && isAdminUser)) {
@@ -2109,7 +2128,7 @@ async function initOrganizerDashboard() {
 		try { sessionStorage.removeItem("jod_admin_host_toolkit_open"); } catch (_) {}
 	})();
 
-	if (isAdminEmbed && isAdminUser && isSuperAdmin) {
+	if (isAdminEmbed && isAdminUser && hasWebsiteStudio) {
 		window.__jodA360StudioActive = true;
 		(function loadAdminLandingStudio() {
 			function mountStudio() {
