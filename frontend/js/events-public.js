@@ -413,6 +413,10 @@
 
 		if (!event) {
 			setHeroEventState(null);
+			if (heroImg) {
+				heroImg.removeAttribute("src");
+				heroImg.alt = "";
+			}
 			if (heroTitle) heroTitle.textContent = "Stay tuned for our upcoming events.";
 			if (heroCategory) heroCategory.textContent = "";
 			if (heroMeta) heroMeta.innerHTML = "";
@@ -731,7 +735,7 @@
 		const countdownEl = document.getElementById("featuredModalCountdown");
 		const ctaEl = document.getElementById("featuredModalCta");
 
-		const img = resolveImage(event.home_banner || event.image_url);
+		const img = resolveImage(event.image_url || event.details_banner || event.details_banner_image);
 		if (imgEl) {
 			imgEl.src = img;
 			imgEl.alt = event.title || "Featured event";
