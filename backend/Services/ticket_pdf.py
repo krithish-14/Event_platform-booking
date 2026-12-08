@@ -993,8 +993,7 @@ def _choose_a360_canvas(entries, owner_email=None, official_host_id=None) -> Opt
             continue
         is_official_row = official and _compact_event_id(entry.get("host_event_id")) == official
         if not is_action360_title(title) and not is_official_row:
-            if not (_canvas_has_a360_club(layout) and _looks_like_new_a360(layout)):
-                continue
+            continue
         score = _a360_canvas_score(layout, entry.get("updated_at"))
         if best_score is None or score > best_score:
             best_score = score
@@ -1020,27 +1019,15 @@ def a360_host_ticket_layout(db, event_id=None) -> Optional[dict]:
     try:
         from APIs.admin_landing import _find_a360_host_event
         from Models.event_design import EventDesign
-        from Models.event_management import EventManagement
         from Services.ticket_templates import normalize_ticket_layout
-        from Utils.action360_registration import is_action360_title
     except Exception:
         return None
 
     official_host = None
-    official_email = ""
     try:
         official_host = _find_a360_host_event(db)
     except Exception:
         official_host = None
-    try:
-        from APIs.admin_access import super_admin_email
-
-        official_email = (
-            (getattr(official_host, "organizer_email", None) or "").strip().lower()
-            or (super_admin_email() or "").strip().lower()
-        )
-    except Exception:
-        official_email = (getattr(official_host, "organizer_email", None) or "").strip().lower()
 
     if event_id is not None:
         public_title = ""
@@ -1066,99 +1053,48 @@ def a360_host_ticket_layout(db, event_id=None) -> Optional[dict]:
         if not _this_event_is_action360(event_id, public_title, host_title, official_host):
             return None
 
-    entries = []
-    seen = set()
+    if official_host is None:
+        return None
 
-    def _host_email(host) -> str:
-        return (getattr(host, "organizer_email", None) or "").strip().lower() if host is not None else ""
-
-    def _add_design(design, host=None) -> None:
-        if design is None:
-            return
-        host = host or getattr(design, "event_management", None)
-        email = _host_email(host)
-        if official_email and email and email != official_email:
-            return
-        key = _compact_event_id(getattr(design, "event_id", None) or getattr(design, "design_id", None))
-        if not key or key in seen:
-            return
-        seen.add(key)
-        entries.append(
-            {
-                "title": getattr(host, "event_title", "") if host is not None else "",
-                "published": design.ticket_layout_json if isinstance(getattr(design, "ticket_layout_json", None), dict) else {},
-                "draft": design.ticket_layout_draft_json if isinstance(getattr(design, "ticket_layout_draft_json", None), dict) else {},
-                "updated_at": getattr(design, "updated_at", None),
-                "template_id": getattr(design, "ticket_template_id", None),
-                "host_event_id": getattr(host, "event_id", None) if host is not None else getattr(design, "event_id", None),
-                "linked_event_id": getattr(host, "linked_event_id", None) if host is not None else None,
-                "organizer_email": email,
-            }
-        )
-
-    def _design_for_host(host) -> None:
-        if host is None:
-            return
-        if official_email and _host_email(host) and _host_email(host) != official_email:
-            return
-        design = None
-        own_ids = [getattr(host, "event_id", None)]
-        linked = getattr(host, "linked_event_id", None)
-        if linked:
-            own_ids.append(linked)
-        for cand in own_ids:
-            if not cand:
-                continue
-            try:
-                design = db.query(EventDesign).filter(EventDesign.event_id == cand).first()
-            except Exception:
-                design = None
-            if design:
-                break
-        _add_design(design, host)
-
-    _design_for_host(official_host)
-    try:
-        titled_hosts = (
-            db.query(EventManagement)
-            .order_by(EventManagement.updated_at.desc())
-            .limit(80)
-            .all()
-        )
-    except Exception:
-        titled_hosts = []
-    for host in titled_hosts:
-        if is_action360_title(getattr(host, "event_title", "")):
-            _design_for_host(host)
-
-    try:
-        recent = (
-            db.query(EventDesign)
-            .order_by(EventDesign.updated_at.desc())
-            .limit(40)
-            .all()
-        )
-    except Exception:
-        recent = []
-    for design in recent:
-        published = design.ticket_layout_json if isinstance(getattr(design, "ticket_layout_json", None), dict) else {}
-        draft = design.ticket_layout_draft_json if isinstance(getattr(design, "ticket_layout_draft_json", None), dict) else {}
-        if not (_canvas_has_a360_club(published) or _canvas_has_a360_club(draft)):
+    design = None
+    own_ids = [getattr(official_host, "event_id", None)]
+    linked = getattr(official_host, "linked_event_id", None)
+    if linked:
+        own_ids.append(linked)
+    for cand in own_ids:
+        if not cand:
             continue
-        host = None
-        try:
-            host = db.query(EventManagement).filter(EventManagement.event_id == design.event_id).first()
-        except Exception:
-            host = None
-        if host is not None and not is_action360_title(getattr(host, "event_title", "")):
-            if official_email and _host_email(host) != official_email:
-                continue
-        _add_design(design, host)
+        row = None
+        for lookup in _event_id_lookup_candidates(cand):
+            try:
+                row = db.query(EventDesign).filter(EventDesign.event_id == lookup).first()
+            except Exception:
+                row = None
+            if row is not None:
+                break
+        if row is None:
+            continue
+        if _compact_event_id(getattr(row, "event_id", None)) not in {
+            _compact_event_id(sid) for sid in own_ids if sid
+        }:
+            continue
+        design = row
+        break
+    if design is None:
+        return None
 
-    picked = _choose_a360_canvas(
-        entries,
-        owner_email=official_email,
-        official_host_id=getattr(official_host, "event_id", None),
+    canvas = _richer_a360_canvas(
+        design.ticket_layout_json if isinstance(getattr(design, "ticket_layout_json", None), dict) else {},
+        design.ticket_layout_draft_json if isinstance(getattr(design, "ticket_layout_draft_json", None), dict) else {},
+        getattr(design, "updated_at", None),
+    )
+    picked = _stamp_a360_pick(
+        canvas,
+        {
+            "template_id": getattr(design, "ticket_template_id", None),
+            "host_event_id": getattr(official_host, "event_id", None),
+            "linked_event_id": getattr(official_host, "linked_event_id", None),
+        },
     )
     if not _layout_has_placed_canvas(picked):
         return None

@@ -1114,30 +1114,37 @@ def _a360_checkin_workspace(
     event_mgt: EventManagement,
     current_user: Optional[User] = None,
 ) -> bool:
-    """Official Action 360 QRs belong on the main admin's hosting row, not invited admins' sites."""
+    """True only on the official Action 360 hosting row (or its public twin).
+
+    Super-admin ownership is not enough: Pongal and other events the same
+    admin hosts must not accept Action 360 QRs.
+    """
     if event_mgt is None:
         return False
     from Utils.action360_registration import is_action360_title
-    from APIs.admin_access import is_super_admin, super_admin_email
     from Utils.form_submission_query import event_id_compact
 
     if is_action360_title(event_mgt.event_title or ""):
-        return True
-    owner = super_admin_email()
-    event_email = (event_mgt.organizer_email or "").strip().lower()
-    if owner and event_email == owner:
-        return True
-    if is_super_admin(current_user):
         return True
     try:
         from APIs.admin_landing import _find_a360_host_event
 
         official = _find_a360_host_event(db)
-        if official is not None and event_id_compact(official.event_id) == event_id_compact(event_mgt.event_id):
-            return True
     except Exception:
-        pass
-    return False
+        official = None
+    if official is None:
+        return False
+    own = {
+        event_id_compact(event_mgt.event_id),
+        event_id_compact(getattr(event_mgt, "linked_event_id", None)),
+    }
+    official_ids = {
+        event_id_compact(getattr(official, "event_id", None)),
+        event_id_compact(getattr(official, "linked_event_id", None)),
+    }
+    own.discard("")
+    official_ids.discard("")
+    return bool(own & official_ids)
 
 
 def host_owns_ticket(
@@ -1148,9 +1155,8 @@ def host_owns_ticket(
 ) -> bool:
     """Whether this Event Day host may check in this QR.
 
-    Official Action 360 tickets belong on the Action 360 host row or the main
-    admin's Event Day. Invited admins host separate event websites and must
-    only check in tickets for those events.
+    Official Action 360 tickets belong only on the Action 360 hosting row.
+    Other hosts (Pongal, invited admins) check in only their own tickets.
     """
     if not ticket or event_mgt is None:
         return False
@@ -1172,7 +1178,8 @@ def host_owns_ticket(
         booking_eid = event_id_compact(getattr(booking, "event_id", None) if booking is not None else None)
         if booking_eid and booking_eid in own_ids:
             return True
-        if _titles_match(host_title, catalog_title):
+        host_is_a360 = is_action360_title(host_title)
+        if _titles_match(host_title, catalog_title) and host_is_a360 == bool(official_a360):
             return True
 
         if official_a360 and _a360_checkin_workspace(db, event_mgt, current_user):
@@ -3356,22 +3363,49 @@ def _checkin_ticket_details(db, event, ticket=None, session=None, registration=N
     if not venue:
         venue = (getattr(event, "venue", None) or getattr(event, "address", None) or "").strip()
     event_title = (getattr(event, "event_title", None) or "").strip() or "Event"
+    attendee_name = ""
+    attendee_email = ""
+    club = ""
     if ticket is not None:
         try:
+            from Utils.form_contact import ticket_holder_name
+
+            attendee_name = (ticket_holder_name(ticket) or "").strip()
+        except Exception:
+            attendee_name = (getattr(ticket, "attendee_name", None) or "").strip()
+        attendee_email = (
+            (getattr(ticket, "attendee_email", None) or "")
+            or ((booking.receiver_email if booking is not None else "") or "")
+        ).strip()
+        try:
             if _ticket_is_official_a360(db, ticket):
-                from APIs.bookings import _lookup_public_event
+                from APIs.bookings import _lookup_public_event, _form_answers_for_booking
+                from Utils.action360_registration import club_display_value
+
                 pub = getattr(ticket, "event", None) or _lookup_public_event(db, ticket.event_id)
                 catalog_title = (getattr(pub, "title", None) or "").strip()
                 if catalog_title:
                     event_title = catalog_title
+                answers = _form_answers_for_booking(db, booking) if booking is not None else {}
+                club = club_display_value(
+                    answers.get("a360_club") or answers.get("Club") or answers.get("Club Name") or "",
+                    answers.get("a360_position") or answers.get("Position") or "",
+                ) or ""
         except Exception:
             pass
+    if not attendee_name and registration is not None:
+        attendee_name = (getattr(registration, "attendee_name", None) or "").strip()
+    if not attendee_email and registration is not None:
+        attendee_email = (getattr(registration, "attendee_email", None) or "").strip()
     details = {
         "event_title": event_title,
         "event_start_display": _event_start_display(event),
         "venue": venue,
         "ticket_type": ticket_type or "General Admission",
         "seat_number": seat or "General Admission",
+        "attendee_name": attendee_name,
+        "attendee_email": attendee_email,
+        "club": club,
     }
     if session is not None:
         details["session_id"] = str(getattr(session, "session_id", "") or "")
@@ -3388,7 +3422,11 @@ def _checkin_ticket_details(db, event, ticket=None, session=None, registration=N
 def _with_checkin_details(payload: dict, db, event, ticket=None, session=None, registration=None) -> dict:
     details = _checkin_ticket_details(db, event, ticket=ticket, session=session, registration=registration)
     for key, value in details.items():
-        payload.setdefault(key, value)
+        if value in (None, ""):
+            continue
+        current = payload.get(key)
+        if current in (None, ""):
+            payload[key] = value
     return payload
 
 

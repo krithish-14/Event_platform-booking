@@ -449,7 +449,7 @@ class Action360TicketFields(unittest.TestCase):
         self.assertIn("(ANN)", ann_pdf)
         self.assertNotIn("(Rotary Club of Panaji)", ann_pdf)
 
-    def test_website_follows_new_canvas_saved_on_other_host_row(self):
+    def test_website_ignores_canvas_saved_on_other_host_row(self):
         from datetime import datetime
         from Services.ticket_pdf import _choose_a360_canvas
 
@@ -528,12 +528,8 @@ class Action360TicketFields(unittest.TestCase):
             official_host_id="a360-host",
         )
         self.assertIsNotNone(picked)
-        qids = [el.get("form_question_id") for el in picked["canvas_elements"]]
-        types = [el.get("type") for el in picked["canvas_elements"]]
-        self.assertIn("a360_club", qids)
-        self.assertIn("ticket_type", types)
-        self.assertIn("name", types)
-        self.assertEqual(picked["background_image"], "/api/media/new")
+        self.assertEqual(picked["background_image"], "/api/media/old")
+        self.assertEqual(picked.get("_a360_host_event_id"), "a360-host")
 
     def test_official_row_uses_new_draft_over_old_published(self):
         from datetime import datetime
@@ -774,6 +770,54 @@ class Action360TicketFields(unittest.TestCase):
             _validate_a360_billing("27AAAAA0000A1Z5", "")
         with self.assertRaises(HTTPException):
             _validate_a360_billing("", "Shah & Co")
+
+    def test_pongal_host_is_not_action360_checkin_workspace(self):
+        from types import SimpleNamespace
+        from unittest.mock import patch
+        from APIs.host_events_api import _a360_checkin_workspace
+
+        pongal = SimpleNamespace(
+            event_id="pongal-host",
+            linked_event_id="pongal-public",
+            event_title="RI District 3234 Pongal Vizha",
+            organizer_email="admin@jod.com",
+        )
+        a360 = SimpleNamespace(
+            event_id="a360-host",
+            linked_event_id="a360-public",
+            event_title="ACTION 360 Conference",
+            organizer_email="admin@jod.com",
+        )
+        with patch("APIs.admin_landing._find_a360_host_event", return_value=a360):
+            self.assertFalse(_a360_checkin_workspace(None, pongal, current_user=SimpleNamespace(email="admin@jod.com")))
+            self.assertTrue(_a360_checkin_workspace(None, a360, current_user=SimpleNamespace(email="admin@jod.com")))
+
+    def test_checkin_details_fill_empty_ticket_fields(self):
+        from types import SimpleNamespace
+        from APIs.host_events_api import _with_checkin_details
+
+        event = SimpleNamespace(
+            event_title="RI District 3234 Pongal Vizha",
+            event_start_date=None,
+            event_start_time=None,
+            venue="Injambakkam, Chennai",
+            address="",
+        )
+        ticket = SimpleNamespace(
+            seat_number="A12",
+            ticket_type="General Admission",
+            attendee_name="Test ananda",
+            attendee_email="se@example.com",
+            event_id="pongal-public",
+            booking=None,
+            event=None,
+        )
+        payload = {"success": True, "ticket_type": "", "attendee_name": "Test ananda"}
+        out = _with_checkin_details(payload, None, event, ticket=ticket)
+        self.assertEqual(out["event_title"], "RI District 3234 Pongal Vizha")
+        self.assertEqual(out["ticket_type"], "General Admission")
+        self.assertEqual(out["seat_number"], "A12")
+        self.assertEqual(out["venue"], "Injambakkam, Chennai")
 
 
 if __name__ == "__main__":

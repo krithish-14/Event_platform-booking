@@ -3409,6 +3409,7 @@ async function initOrganizerDashboard() {
 			["Time", when],
 			["Venue", data.venue || ""],
 			["Ticket", data.ticket_type || ""],
+			["Club", data.club || data.a360_club || ""],
 			["Seat", data.seat_number || ""],
 			["Ticket ID", data.ticket_id || data.attendee_ref || ""]
 		];
