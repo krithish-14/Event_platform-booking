@@ -1,7 +1,7 @@
 /**
- * Cloudflare Pages worker for /event-details.
+ * Cloudflare Pages worker.
+ * Pretty event URLs (/event-title) still serve event-details.html.
  * Injects event title, description, and image into Open Graph tags.
- * Always returns the real event-details.html for browsers.
  */
 const API_ORIGIN = "https://api.jodevents.com";
 const SITE_ORIGIN = "https://jodevents.com";
@@ -51,6 +51,50 @@ function absoluteMediaUrl(raw, apiOrigin, siteOrigin) {
 function isEventDetailsPath(pathname) {
 	const path = String(pathname || "").replace(/\/$/, "") || "/";
 	return path === "/event-details" || path === "/event-details.html";
+}
+
+function eventKeyFromUrl(url) {
+	const id = (url.searchParams.get("id") || "").trim();
+	if (id) return id;
+	const path = String(url.pathname || "").replace(/\/+$/, "") || "/";
+	const parts = path.split("/").filter(Boolean);
+	if ((parts[0] === "event-details" || parts[0] === "e") && parts[1]) {
+		try {
+			return decodeURIComponent(parts[1]);
+		} catch (_) {
+			return parts[1];
+		}
+	}
+	if (parts.length === 1 && parts[0] !== "event-details") {
+		try {
+			return decodeURIComponent(parts[0]);
+		} catch (_) {
+			return parts[0];
+		}
+	}
+	return "";
+}
+
+function isPrettyEventCandidate(pathname) {
+	const path = String(pathname || "").replace(/\/+$/, "") || "/";
+	const parts = path.split("/").filter(Boolean);
+	if (parts.length === 2 && (parts[0] === "event-details" || parts[0] === "e")) return true;
+	if (parts.length !== 1) return false;
+	const seg = parts[0];
+	if (!seg || seg.includes(".")) return false;
+	return true;
+}
+
+function canonicalEventPageUrl(event, siteOrigin, access) {
+	const slug = String((event && event.slug) || "").replace(/^\/+|\/+$/g, "");
+	const id = String((event && (event.id || event.event_id)) || "").trim();
+	let pageUrl = slug
+		? `${siteOrigin}/${slug}`
+		: id
+			? `${siteOrigin}/event-details?id=${encodeURIComponent(id)}`
+			: `${siteOrigin}/event-details`;
+	if (access) pageUrl += `${pageUrl.includes("?") ? "&" : "?"}access=${encodeURIComponent(access)}`;
+	return pageUrl;
 }
 
 function isLocalHost(hostname) {
@@ -238,15 +282,20 @@ async function loadEventDetailsHtml(env, origin) {
 	return null;
 }
 
+async function loadNotFoundHtml(env, origin) {
+	if (!env || !env.ASSETS || typeof env.ASSETS.fetch !== "function") return null;
+	const assetRes = await env.ASSETS.fetch(new URL("/404.html", origin).toString(), { method: "GET" });
+	if (assetRes && assetRes.ok) return assetRes;
+	return null;
+}
+
 async function handleEventDetails(request, env) {
 	const url = new URL(request.url);
 	const local = isLocalHost(url.hostname);
 	const apiOrigin = local ? `${url.protocol}//127.0.0.1:8001` : API_ORIGIN;
-	const siteOrigin = local ? url.origin : SITE_ORIGIN;
-	const eventId = (url.searchParams.get("id") || "").trim();
-	const pageUrl = eventId
- ? `${siteOrigin}/event-details?id=${encodeURIComponent(eventId)}`
- : `${siteOrigin}/event-details`;
+	const siteOrigin = local || String(url.hostname || "").endsWith(".pages.dev") ? url.origin : SITE_ORIGIN;
+	const eventKey = eventKeyFromUrl(url);
+	const access = (url.searchParams.get("access") || "").trim();
 
 	const assetRes = await loadEventDetailsHtml(env, url.origin);
 	if (!assetRes) {
@@ -256,11 +305,21 @@ async function handleEventDetails(request, env) {
  return new Response("Event details unavailable.", { status: 503 });
 	}
 
-	if (!eventId) return assetRes;
+	if (!eventKey) return assetRes;
 
 	try {
- const event = await fetchEvent(eventId, apiOrigin);
- if (!event) return assetRes;
+ const event = await fetchEvent(eventKey, apiOrigin);
+ if (!event) {
+ if (isEventDetailsPath(url.pathname)) return assetRes;
+ const missing = await loadNotFoundHtml(env, url.origin);
+ return missing || new Response("Event not found.", { status: 404 });
+ }
+ const pageUrl = canonicalEventPageUrl(event, siteOrigin, access);
+ const prettyPath = new URL(pageUrl).pathname + new URL(pageUrl).search;
+ const currentPath = url.pathname.replace(/\/+$/, "") + url.search;
+ if (prettyPath && prettyPath !== currentPath && String(event.slug || "").trim()) {
+ return Response.redirect(pageUrl, 302);
+ }
  let html = applyShareTags(await assetRes.text(), event, pageUrl, apiOrigin, siteOrigin);
  const headers = {
  "content-type": "text/html; charset=utf-8",
@@ -373,7 +432,12 @@ export default {
  if (isCinemaPausedPath(url.pathname) && !cinemaPreviewAllowed(url)) {
  return cinemaPausedResponse(request);
  }
- if (isEventDetailsPath(url.pathname)) {
+ if (isEventDetailsPath(url.pathname) || url.pathname.replace(/\/+$/, "").startsWith("/event-details/")) {
+ return handleEventDetails(request, env);
+ }
+ if (isPrettyEventCandidate(url.pathname) && env && env.ASSETS && typeof env.ASSETS.fetch === "function") {
+ const assetRes = await env.ASSETS.fetch(request);
+ if (assetRes && assetRes.ok) return assetRes;
  return handleEventDetails(request, env);
  }
  if (isMoviePath(url.pathname) && env && env.ASSETS && typeof env.ASSETS.fetch === "function") {

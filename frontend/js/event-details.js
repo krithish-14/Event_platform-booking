@@ -83,14 +83,40 @@ async function readyAuthSession() {
  }
 }
 
+function eventLookupKey() {
+ const params = new URLSearchParams(window.location.search);
+ const id = (params.get("id") || "").trim();
+ if (id) return id;
+ const parts = String(window.location.pathname || "").replace(/\/+$/, "").split("/").filter(Boolean);
+ if (!parts.length) return "";
+ if ((parts[0] === "event-details" || parts[0] === "e") && parts[1]) {
+ return decodeURIComponent(parts[1]);
+ }
+ if (parts.length === 1 && parts[0] !== "event-details") {
+ return decodeURIComponent(parts[0]);
+ }
+ return "";
+}
+
+function syncPrettyEventUrl(event) {
+ if (!event || !window.history || typeof window.history.replaceState !== "function") return;
+ if (!(window.JodUrls && typeof window.JodUrls.eventHref === "function")) return;
+ const nextPath = window.JodUrls.eventHref(event, { access: membersAccessKey });
+ if (!nextPath) return;
+ const current = window.location.pathname + window.location.search;
+ if (current === nextPath) return;
+ try {
+ window.history.replaceState(null, "", nextPath);
+ } catch (_) {}
+}
+
 async function initEventDetailsPage() {
- const urlParams = new URLSearchParams(window.location.search);
- const eventId = urlParams.get('id');
+ const lookupKey = eventLookupKey();
  const EP = window.JodEventsPublic;
 
  showLoadingState();
 
- if (!eventId) {
+ if (!lookupKey) {
  showUnavailableState("This event is currently unavailable.", "No event was selected.");
  return;
  }
@@ -100,11 +126,12 @@ async function initEventDetailsPage() {
  return;
  }
 
- await loadEventFromBackend(eventId);
- await applyBookingCtaState(eventId);
+ await loadEventFromBackend(lookupKey);
+ const canonicalId = (currentEventData && currentEventData.id) || lookupKey;
+ await applyBookingCtaState(canonicalId);
  document.addEventListener("visibilitychange", () => {
  if (document.visibilityState === "visible") {
- applyBookingCtaState(eventId);
+ applyBookingCtaState((currentEventData && currentEventData.id) || lookupKey);
  }
  });
 }
@@ -147,8 +174,9 @@ async function loadEventFromBackend(eventId) {
  const data = await EP.fetchPublishedEventById(eventId, membersAccessKey);
  currentEventData = data;
  renderEventDOM(data);
+ syncPrettyEventUrl(data);
  showEventContent();
- await loadRecommendedEvents(eventId);
+ await loadRecommendedEvents((data && data.id) || eventId);
  EP.startCountdownTicker();
  } catch (err) {
  console.warn('Event details load failed:', err);
@@ -1399,6 +1427,10 @@ function updateSelectedPriceUI(price, ticketName) {
 }
 
 function absoluteShareUrl(event) {
+ if (window.JodUrls && typeof window.JodUrls.eventHref === "function") {
+ const href = window.JodUrls.eventHref(event || {}, { origin: true });
+ if (href) return href;
+ }
  const id = event && event.id ? String(event.id) : "";
  const origin = (window.location && window.location.origin) || "https://jodevents.com";
  if (id) return `${origin.replace(/\/$/, "")}/event-details?id=${encodeURIComponent(id)}`;
@@ -1707,8 +1739,7 @@ async function applyBookingCtaState(eventId) {
 }
 
 async function triggerBookingModal() {
- const urlParams = new URLSearchParams(window.location.search);
- const eventId = currentEventData ? currentEventData.id : urlParams.get("id");
+ const eventId = (currentEventData && currentEventData.id) || eventLookupKey();
 
  if (!eventId || !currentEventData) {
  showToast("This event is currently unavailable.");

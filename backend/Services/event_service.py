@@ -305,15 +305,38 @@ def get_event_by_id(db: Session, event_id: UUID) -> Optional[Event]:
 
 def get_public_event_by_id(db: Session, event_id: UUID) -> Optional[Event]:
     """Return a published, non-cancelled event that has not ended yet."""
-    event = (
-        db.query(Event)
-        .filter(
-            _event_id_matches(event_id),
-            Event.is_published == True,
-            Event.is_cancelled == False,
+    return get_public_event_by_id_or_slug(db, event_id)
+
+
+def get_public_event_by_id_or_slug(db: Session, key) -> Optional[Event]:
+    """Published event by UUID or public title slug."""
+    from Utils.event_slug import looks_like_event_uuid
+
+    raw = str(key or "").strip()
+    if not raw:
+        return None
+    event = None
+    if looks_like_event_uuid(raw):
+        event = (
+            db.query(Event)
+            .filter(
+                _event_id_matches(raw),
+                Event.is_published == True,
+                Event.is_cancelled == False,
+            )
+            .first()
         )
-        .first()
-    )
+    if event is None:
+        slug = raw.strip("/").lower()
+        event = (
+            db.query(Event)
+            .filter(
+                func.lower(Event.slug) == slug,
+                Event.is_published == True,
+                Event.is_cancelled == False,
+            )
+            .first()
+        )
     if event is None or _event_has_ended(event):
         return None
     return event

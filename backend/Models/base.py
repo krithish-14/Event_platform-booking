@@ -342,6 +342,7 @@ def _migrate_tables(engine=None):
                 ("district", "VARCHAR(120)"),
                 ("region_key", "VARCHAR(40)"),
                 ("is_private", "BOOLEAN DEFAULT FALSE"),
+                ("slug", "VARCHAR(120)"),
             ]
             with engine.connect() as conn:
                 for col_name, col_type in event_migrations:
@@ -354,6 +355,15 @@ def _migrate_tables(engine=None):
                             print(f"  [DB MIGRATION] Added column events.{col_name}", flush=True)
                         except Exception as e:
                             print(f"  [DB MIGRATION WARN] Could not add column events.{col_name}: {e}", flush=True)
+                try:
+                    if is_pg:
+                        conn.execute(text(
+                            "CREATE UNIQUE INDEX IF NOT EXISTS ix_events_slug ON events (slug);"
+                        ))
+                    else:
+                        conn.execute(text("CREATE UNIQUE INDEX IF NOT EXISTS ix_events_slug ON events (slug);"))
+                except Exception as e:
+                    print(f"  [DB MIGRATION WARN] Could not index events.slug: {e}", flush=True)
                 conn.commit()
 
         if "bookings" in tables:

@@ -15,6 +15,7 @@ class Event(Base):
 
     id           = Column(GUID, primary_key=True, default=uuid.uuid4, index=True)
     title        = Column(String(300), nullable=False)
+    slug         = Column(String(120), nullable=True, unique=True, index=True)
     description  = Column(Text, nullable=True)
     location     = Column(String(500), nullable=True)
     venue        = Column(String(300), nullable=True)

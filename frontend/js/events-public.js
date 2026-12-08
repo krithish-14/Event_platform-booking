@@ -116,7 +116,13 @@
 	}
 
 	function eventDetailsUrl(event) {
-		const raw = `event-details.html?id=${encodeURIComponent(event.id)}`;
+		if (global.JodUrls && typeof global.JodUrls.eventHref === "function") {
+			return global.JodUrls.eventHref(event || {});
+		}
+		const slug = String((event && event.slug) || "").replace(/^\/+|\/+$/g, "");
+		if (slug) return `/${slug}`;
+		const id = event && (event.id || event.event_id);
+		const raw = id ? `event-details.html?id=${encodeURIComponent(id)}` : "event-details.html";
 		return (global.JodUrls && typeof global.JodUrls.prettyHref === "function")
 			? global.JodUrls.prettyHref(raw)
 			: raw;

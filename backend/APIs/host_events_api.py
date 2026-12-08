@@ -198,6 +198,22 @@ def _event_design_row(db: Session, event: EventManagement) -> Optional[EventDesi
     return max(rows, key=lambda row: row.updated_at or datetime.min)
 
 
+def _catalog_slug_for_event(db: Session, event_id) -> Optional[str]:
+    if not event_id:
+        return None
+    try:
+        from Models.event import Event
+        from Utils.event_slug import ensure_event_slug
+
+        row = db.query(Event).filter(Event.id == event_id).first()
+        if row is None:
+            return None
+        return ensure_event_slug(db, row) or getattr(row, "slug", None)
+    except Exception:
+        db.rollback()
+        return None
+
+
 def _reject_foreign_event(
     event: Optional[EventManagement],
     email_clean: str,
@@ -522,6 +538,7 @@ def empty_dashboard_summary(customer_id: Optional[str], host_id: Optional[str]) 
         "overview_ready": False,
         "event_id": None,
         "event_title": None,
+        "slug": None,
         "event_status": None,
         "lifecycle": None,
         "customer_id": customer_id,
@@ -1955,6 +1972,12 @@ def sync_published_event_to_public_catalog(db: Session, event_mgt: EventManageme
             public_event.ticket_types = ticket_types
         public_event.terms = terms_text
 
+    try:
+        from Utils.event_slug import ensure_event_slug
+
+        ensure_event_slug(db, public_event)
+    except Exception as exc:
+        print(f"[EVENT PUBLISH] slug failed event_id={event_mgt.event_id}: {exc}", flush=True)
     public_event.updated_at = datetime.utcnow()
     db.commit()
 
@@ -2429,6 +2452,7 @@ def save_manage_event(
         "event": {
             "event_id": str(event.event_id),
             "event_title": event.event_title,
+            "slug": _catalog_slug_for_event(db, event.event_id),
             "event_category": event.event_category,
             "event_mode": event.event_mode,
             "venue": event.venue,
@@ -2948,6 +2972,7 @@ def get_current_host_event(
             "customer_id": event.customer_id or customer_id,
             "host_id": event.host_id or host_id,
             "event_title": event.event_title,
+            "slug": _catalog_slug_for_event(db, event.event_id),
             "event_category": event.event_category,
             "event_mode": event.event_mode,
             "event_type": event.event_type,
@@ -4579,6 +4604,7 @@ def get_dashboard_summary(
         )
         summary["event_id"] = str(event.event_id)
         summary["event_title"] = event.event_title
+        summary["slug"] = _catalog_slug_for_event(db, event.event_id)
         summary["event_status"] = event.event_status
         summary["lifecycle"] = compute_event_lifecycle(event)
         summary["has_event"] = False
@@ -4633,6 +4659,7 @@ def get_dashboard_summary(
         "overview_ready": True,
         "event_id": str(event.event_id),
         "event_title": event.event_title,
+        "slug": _catalog_slug_for_event(db, event.event_id),
         "event_status": event.event_status,
         "is_private": bool(getattr(event, "is_private", False)),
         "lifecycle": compute_event_lifecycle(event),

@@ -42,6 +42,9 @@
  if (document.body && document.body.classList.contains("error-404-page")) {
  return "404.html";
  }
+ if (document.body && document.body.classList.contains("event-details-page")) {
+ return "event-details.html";
+ }
  if (window.JodUrls && typeof window.JodUrls.currentPageFile === "function") {
  return window.JodUrls.currentPageFile();
  }

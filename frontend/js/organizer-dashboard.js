@@ -359,6 +359,10 @@ async function initOrganizerDashboard() {
 	const VERIFICATION_UI_ENABLED = false;
 
 	let activeEventId = null;
+	let activeEventSlug = "";
+	function rememberPublicSlug(value) {
+		activeEventSlug = String(value || "").replace(/^\/+|\/+$/g, "");
+	}
 	let activeEventSchedule = { status: "", start: "", end: "" };
 	let hostEventCancelled = false;
 	let activeCustomerId = null;
@@ -569,6 +573,7 @@ async function initOrganizerDashboard() {
 		const keepOverview = captureEndedOverview(hostData);
 		clearHostWorkspaceForms();
 		activeEventId = null;
+		rememberPublicSlug("");
 		sessionStorage.removeItem(`active_event_id_${email}`);
 		rememberEventSchedule(null);
 		canPublishNew = hostData.can_publish_new !== false;
@@ -2954,10 +2959,11 @@ async function initOrganizerDashboard() {
 		const title = (data && data.event_title) || (headline && headline.textContent) || "My Event";
 		const isLive = data && String(data.event_status || "").toLowerCase() === "published";
 
+		if (data && data.slug) activeEventSlug = String(data.slug).replace(/^\/+|\/+$/g, "");
 		if (link) {
-			link.href = eventId
-				? `event-details.html?id=${encodeURIComponent(eventId)}`
-				: "event-details.html";
+			link.href = (window.JodUrls && typeof window.JodUrls.eventHref === "function")
+				? window.JodUrls.eventHref({ slug: (data && data.slug) || activeEventSlug, id: eventId, event_id: eventId })
+				: (eventId ? `event-details.html?id=${encodeURIComponent(eventId)}` : "event-details.html");
 		}
 		if (banner) {
 			const imgSrc = (data && (data.details_banner_image || data.banner_image || data.image_url))
@@ -2999,6 +3005,7 @@ async function initOrganizerDashboard() {
 	function paintEmptyHostDashboard() {
 		hasEvent = false;
 		activeEventId = null;
+		rememberPublicSlug("");
 		currentLifecycle = "draft";
 		canPublishNew = true;
 		canCreateNew = true;
@@ -3113,6 +3120,8 @@ async function initOrganizerDashboard() {
 				const d = await res.json();
 				if (d.customer_id) activeCustomerId = d.customer_id;
 				if (d.host_id) activeHostId = d.host_id;
+				if (d.slug) rememberPublicSlug(d.slug);
+				else if (d.event && d.event.slug) rememberPublicSlug(d.event.slug);
 				const life = String(d.lifecycle || d.event_status || currentLifecycle || "").toLowerCase();
 				if (life === "cancelled" || life === "unpublished") {
 					if (!isEndedOverviewActive()) paintEmptyHostDashboard();
@@ -3165,6 +3174,7 @@ async function initOrganizerDashboard() {
 						}
 						currentLifecycle = "draft";
 						activeEventId = null;
+						rememberPublicSlug("");
 						sessionStorage.removeItem(`active_event_id_${email}`);
 					} else if (d.lifecycle) {
 						currentLifecycle = String(d.lifecycle).toLowerCase();
@@ -3172,6 +3182,7 @@ async function initOrganizerDashboard() {
 							activeEventId = d.event_id;
 							sessionStorage.setItem(`active_event_id_${email}`, String(activeEventId));
 						}
+						rememberPublicSlug(d.slug || (d.event && d.event.slug) || activeEventSlug);
 					}
 					syncEventLiveNowBadge();
 					if (d.event_title && dashEventTitle) dashEventTitle.textContent = d.event_title;
@@ -4755,11 +4766,22 @@ async function initOrganizerDashboard() {
 	var lastDashboardSummary;
 
 	function eventPageUrl() {
+		if (window.JodUrls && typeof window.JodUrls.eventHref === "function") {
+			return window.JodUrls.eventHref({ slug: activeEventSlug, id: activeEventId, event_id: activeEventId });
+		}
 		return activeEventId ? `event-details.html?id=${encodeURIComponent(activeEventId)}` : "";
 	}
 
-	function shareableEventUrl() {
-		return activeEventId ? `${window.location.origin}/event-details?id=${encodeURIComponent(activeEventId)}` : "";
+	function shareableEventUrl(accessKey) {
+		if (window.JodUrls && typeof window.JodUrls.eventHref === "function") {
+			return window.JodUrls.eventHref(
+				{ slug: activeEventSlug, id: activeEventId, event_id: activeEventId },
+				{ origin: true, access: accessKey || "" }
+			);
+		}
+		if (!activeEventId) return "";
+		const base = `${window.location.origin}/event-details?id=${encodeURIComponent(activeEventId)}`;
+		return accessKey ? `${base}&access=${encodeURIComponent(accessKey)}` : base;
 	}
 
 	function readIsPrivate() {
@@ -4994,7 +5016,7 @@ async function initOrganizerDashboard() {
 
 	function membersLinkUrl() {
 		if (!activeEventId || !activeMembersKey) return "";
-		return `${shareableEventUrl()}&access=${encodeURIComponent(activeMembersKey)}`;
+		return shareableEventUrl(activeMembersKey);
 	}
 
 	function renderMembersLinkPanel() {
@@ -5094,7 +5116,12 @@ async function initOrganizerDashboard() {
 		const view = document.getElementById("liveEventViewPage");
 		if (view) {
 			const eid = (ended && endedOverview && endedOverview.eventId) || activeEventId;
-			if (eid) view.href = `event-details.html?id=${encodeURIComponent(eid)}`;
+			const slug = (ended && endedOverview && endedOverview.slug) || (d && d.slug) || activeEventSlug;
+			if (eid || slug) {
+				view.href = (window.JodUrls && typeof window.JodUrls.eventHref === "function")
+					? window.JodUrls.eventHref({ slug, id: eid, event_id: eid })
+					: `event-details.html?id=${encodeURIComponent(eid)}`;
+			}
 		}
 		const privateBadge = document.getElementById("liveEventPrivate");
 		if (privateBadge) privateBadge.hidden = !(d && typeof d.is_private === "boolean" ? d.is_private : readIsPrivate());

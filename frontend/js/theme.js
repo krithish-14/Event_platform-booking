@@ -6,11 +6,41 @@
 	"use strict";
 
 	function currentPageFile() {
+ try {
+ var body = global.document && global.document.body;
+ if (body && body.classList && body.classList.contains("event-details-page")) {
+ return "event-details.html";
+ }
+ } catch (_) {}
  var path = String((global.location && global.location.pathname) || "/").replace(/\/+$/, "") || "/";
  var pop = path.split("/").pop().toLowerCase();
  if (!pop || pop === "index" || pop === "index.html") return "index.html";
+ if (pop === "event-details" || pop === "event-details.html") return "event-details.html";
  if (pop.slice(-5) === ".html") return pop;
  return pop + ".html";
+	}
+
+	function eventHref(eventOrId, opts) {
+ opts = opts || {};
+ var slug = "";
+ var id = "";
+ if (eventOrId && typeof eventOrId === "object") {
+ slug = String(eventOrId.slug || "").replace(/^\/+|\/+$/g, "");
+ id = String(eventOrId.id || eventOrId.event_id || "");
+ } else {
+ id = String(eventOrId || "");
+ }
+ var path;
+ if (slug) path = "/" + encodeURI(slug);
+ else if (id) path = "/event-details?id=" + encodeURIComponent(id);
+ else path = "/event-details";
+ var access = opts.access ? String(opts.access).trim() : "";
+ if (access) path += (path.indexOf("?") >= 0 ? "&" : "?") + "access=" + encodeURIComponent(access);
+ if (opts.origin) {
+ var origin = (global.location && global.location.origin) || "https://jodevents.com";
+ return String(origin).replace(/\/$/, "") + path;
+ }
+ return path;
 	}
 
 	function prettyHref(href) {
@@ -101,6 +131,7 @@
 	global.JodUrls = {
  currentPageFile: currentPageFile,
  prettyHref: prettyHref,
+ eventHref: eventHref,
  pageFileFromHref: pageFileFromHref,
  isLoginOrSignupHref: isLoginOrSignupHref,
  rewriteLinks: rewriteLinks,

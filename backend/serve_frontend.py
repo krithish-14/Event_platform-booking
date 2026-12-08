@@ -63,11 +63,12 @@ def _absolute_media_url(raw: str, site_origin: str) -> str:
 
 
 def _fetch_public_event(event_id: str) -> dict | None:
+	key = str(event_id or "").strip()
 	urls = [
-		"%s/api/events/public/%s" % (API_ORIGIN, urllib.parse.quote(event_id, safe="")),
+		"%s/api/events/public/%s" % (API_ORIGIN, urllib.parse.quote(key, safe="")),
 		"%s/api/events/public" % API_ORIGIN,
 	]
-	for url in urls:
+	for index, url in enumerate(urls):
 		req = urllib.request.Request(url, headers={"Accept": "application/json", "User-Agent": "JOD-Events-OG-local/1.0"})
 		try:
 			with urllib.request.urlopen(req, timeout=4) as res:
@@ -77,14 +78,16 @@ def _fetch_public_event(event_id: str) -> dict | None:
 		except (urllib.error.URLError, TimeoutError, json.JSONDecodeError, ValueError, OSError):
 			continue
 		if isinstance(data, dict) and (data.get("title") or data.get("image_url") or data.get("description")):
-			if str(data.get("id") or "") == event_id or str(data.get("event_id") or "") == event_id:
+			if index == 0:
+				return data
+			if str(data.get("id") or "") == key or str(data.get("event_id") or "") == key or str(data.get("slug") or "") == key:
 				return data
 			continue
 		if isinstance(data, list):
 			for row in data:
 				if not isinstance(row, dict):
 					continue
-				if str(row.get("id") or "") == event_id or str(row.get("event_id") or "") == event_id:
+				if str(row.get("id") or "") == key or str(row.get("event_id") or "") == key or str(row.get("slug") or "") == key:
 					return row
 	return None
 
@@ -148,7 +151,11 @@ class PrettyHTMLHandler(SimpleHTTPRequestHandler):
 			return
 		event = _fetch_public_event(event_id)
 		if event:
-			page_url = "%s/event-details?id=%s" % (self._site_origin(), urllib.parse.quote(event_id))
+			slug = str(event.get("slug") or "").strip().strip("/")
+			if slug:
+				page_url = "%s/%s" % (self._site_origin(), slug)
+			else:
+				page_url = "%s/event-details?id=%s" % (self._site_origin(), urllib.parse.quote(str(event.get("id") or event_id)))
 			doc = _inject_event_og(doc, event, page_url, self._site_origin())
 		payload = doc.encode("utf-8")
 		self.send_response(200)
@@ -157,6 +164,15 @@ class PrettyHTMLHandler(SimpleHTTPRequestHandler):
 		self.send_header("Cache-Control", "no-store")
 		self.end_headers()
 		self.wfile.write(payload)
+
+	def _looks_like_event_slug(self, path: str) -> bool:
+		parts = [part for part in str(path or "").split("/") if part]
+		if len(parts) == 2 and parts[0] in ("event-details", "e"):
+			return True
+		if len(parts) != 1:
+			return False
+		seg = parts[0]
+		return bool(seg) and "." not in seg
 
 	def _map_pretty_path(self) -> None:
 		parsed = urllib.parse.urlsplit(self.path)
@@ -192,6 +208,11 @@ class PrettyHTMLHandler(SimpleHTTPRequestHandler):
 		fs_path = self.translate_path(candidate)
 		if os.path.isfile(fs_path):
 			self.path = candidate + query
+			return
+		if self._looks_like_event_slug(path):
+			segments = [part for part in path.split("/") if part]
+			self._event_slug_key = segments[-1] if segments else ""
+			self.path = "/event-details.html" + query
 
 	def do_GET(self) -> None:
 		try:
@@ -200,10 +221,12 @@ class PrettyHTMLHandler(SimpleHTTPRequestHandler):
 			return
 		parsed = urllib.parse.urlsplit(self.path)
 		pathname = (parsed.path or "/").rstrip("/") or "/"
-		if pathname in ("/event-details", "/event-details.html"):
-			event_id = (urllib.parse.parse_qs(parsed.query).get("id") or [""])[0].strip()
-			if event_id:
-				return self._serve_event_details_og(event_id)
+		event_id = (urllib.parse.parse_qs(parsed.query).get("id") or [""])[0].strip()
+		slug_key = getattr(self, "_event_slug_key", "") or ""
+		if pathname in ("/event-details", "/event-details.html") or slug_key:
+			lookup = event_id or slug_key
+			if lookup:
+				return self._serve_event_details_og(lookup)
 		return SimpleHTTPRequestHandler.do_GET(self)
 
 	def copyfile(self, source, outputfile):

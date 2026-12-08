@@ -1,31 +1,17 @@
 {
   "version": 1,
   "include": [
-    "/event-details",
-    "/event-details/",
-    "/movie",
-    "/movie/",
-    "/movies",
-    "/movies/",
-    "/movies.html",
-    "/movie.html",
-    "/movie-ticket",
-    "/movie-ticket/",
-    "/movie-ticket.html",
-    "/seat-booking",
-    "/seat-booking/",
-    "/seat-booking.html",
-    "/theatre-dashboard",
-    "/theatre-dashboard/",
-    "/theatre-dashboard.html",
-    "/theatre-setup",
-    "/theatre-setup/",
-    "/theatre-setup.html",
-    "/theatre-status",
-    "/theatre-status/",
-    "/theatre-status.html",
-    "/a360-pay/*",
-    "/api/*"
+    "/*"
   ],
-  "exclude": []
+  "exclude": [
+    "/css/*",
+    "/js/*",
+    "/images/*",
+    "/components/*",
+    "/uploads/*",
+    "/favicon.ico",
+    "/favicon.png",
+    "/robots.txt",
+    "/sitemap.xml"
+  ]
 }

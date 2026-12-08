@@ -105,7 +105,16 @@ export async function onRequest(context) {
 	const local = host === "127.0.0.1" || host === "localhost";
 	const apiOrigin = local ? `${url.protocol}//127.0.0.1:8001` : API_ORIGIN;
 	const siteOrigin = local ? url.origin : SITE_ORIGIN;
-	const eventId = (url.searchParams.get("id") || "").trim();
+	const queryId = (url.searchParams.get("id") || "").trim();
+	const parts = String(url.pathname || "").replace(/\/+$/, "").split("/").filter(Boolean);
+	let pathKey = "";
+	if ((parts[0] === "event-details" || parts[0] === "e") && parts[1]) {
+		try { pathKey = decodeURIComponent(parts[1]); } catch (_) { pathKey = parts[1]; }
+	} else if (parts.length === 1 && parts[0] !== "event-details") {
+		try { pathKey = decodeURIComponent(parts[0]); } catch (_) { pathKey = parts[0]; }
+	}
+	const eventId = queryId || pathKey;
+	const access = (url.searchParams.get("access") || "").trim();
 	const pageUrl = eventId
  ? `${siteOrigin}/event-details?id=${encodeURIComponent(eventId)}`
  : `${siteOrigin}/event-details`;
@@ -117,7 +126,11 @@ export async function onRequest(context) {
 	try {
  const event = await fetchEvent(eventId, apiOrigin);
  if (!event) return assetRes;
- const html = applyShareTags(await assetRes.text(), event, pageUrl, apiOrigin, siteOrigin);
+ const slug = String(event.slug || "").replace(/^\/+|\/+$/g, "");
+ const canonical = slug
+ ? `${siteOrigin}/${slug}${access ? `?access=${encodeURIComponent(access)}` : ""}`
+ : pageUrl;
+ const html = applyShareTags(await assetRes.text(), event, canonical, apiOrigin, siteOrigin);
  return new Response(html, {
  status: 200,
  headers: {

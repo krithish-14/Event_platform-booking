@@ -93,5 +93,14 @@ export async function onRequest(context) {
 	if (path.startsWith("/api/")) {
 		return context.next();
 	}
-	return onEventDetailsRequest(context);
+	const clean = path.replace(/\/+$/, "") || "/";
+	if (
+		clean === "/event-details" ||
+		clean === "/event-details.html" ||
+		clean.startsWith("/event-details/") ||
+		clean.startsWith("/e/")
+	) {
+		return onEventDetailsRequest(context);
+	}
+	return context.next();
 }

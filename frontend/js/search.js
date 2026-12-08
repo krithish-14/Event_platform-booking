@@ -211,7 +211,11 @@ window.JodSearch = (() => {
  const highlightedTitle = highlightMatch(this.escapeHtml(ev.title), query);
  const highlightedVenue = highlightMatch(this.escapeHtml(ev.venue || ev.location || ""), query);
 
- const safeId = encodeURIComponent(ev.id);
+ const href = this.escapeHtml(
+ (window.JodUrls && typeof window.JodUrls.eventHref === "function")
+ ? window.JodUrls.eventHref(ev)
+ : `event-details.html?id=${encodeURIComponent(ev.id)}`
+ );
  const logoFb = (window.JodConfig && window.JodConfig.assetUrl)
  ? window.JodConfig.assetUrl("images/JOD Events Logo.png")
  : "https://assets.jodevents.com/images/JOD%20Events%20Logo.png";
@@ -220,7 +224,7 @@ window.JodSearch = (() => {
  : (ev.image_url || logoFb);
  const thumb = this.escapeHtml(thumbSrc);
  html += `
- <a href="event-details.html?id=${safeId}" class="search-suggestion-item" data-type="event" data-id="${this.escapeHtml(ev.id)}">
+ <a href="${href}" class="search-suggestion-item" data-type="event" data-id="${this.escapeHtml(ev.id)}">
  <img class="suggestion-thumb" src="${thumb}" alt="" />
  <div class="suggestion-info">
  <div class="suggestion-title">${highlightedTitle}</div>

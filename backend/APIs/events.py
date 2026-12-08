@@ -25,6 +25,7 @@ from Services.event_service import (
     create_event,
     get_event_by_id,
     get_public_event_by_id,
+    get_public_event_by_id_or_slug,
     list_events,
     list_nearby_events,
     search_events,
@@ -88,6 +89,7 @@ class EventUpdateRequest(BaseModel):
 
 class EventResponse(BaseModel):
     id: str
+    slug: Optional[str] = None
     title: str
     description: Optional[str]
     location: Optional[str]
@@ -525,8 +527,10 @@ def _event_to_response(
     if not isinstance(resolved_tickets, list):
         resolved_tickets = []
     resolved_tickets = public_ticket_rows(resolved_tickets, show_members=show_members)
+    slug = (getattr(event, "slug", None) or "").strip() or None
     return EventResponse(
         id=str(event.id),
+        slug=slug,
         title=event.title,
         description=event.description,
         location=event.location,
@@ -579,7 +583,14 @@ def search_events_endpoint(
     """
     if not q or not q.strip():
         return []
-    return [_event_to_response(e) for e in search_events(db, query_str=q, limit=limit)]
+    events = search_events(db, query_str=q, limit=limit)
+    try:
+        from Utils.event_slug import backfill_event_slugs
+
+        backfill_event_slugs(db, events)
+    except Exception:
+        db.rollback()
+    return [_event_to_response(e) for e in events]
 
 
 @router.get("/nearby", response_model=List[EventResponse])
@@ -596,6 +607,12 @@ def get_nearby_events(
     pairs = list_nearby_events(
         db, lat=lat, lon=lon, radius_km=radius_km, skip=skip, limit=limit, category=category
     )
+    try:
+        from Utils.event_slug import backfill_event_slugs
+
+        backfill_event_slugs(db, [event for event, _ in pairs])
+    except Exception:
+        db.rollback()
     return [_event_to_response(event, dist) for event, dist in pairs]
 
 
@@ -643,13 +660,21 @@ def _members_access(db: Session, event_id, access: Optional[str]) -> bool:
 
 
 @router.get("/public/{event_id}", response_model=EventResponse)
-def get_public_event(event_id: UUID, access: Optional[str] = Query(default=None, max_length=64), db: Session = Depends(get_db)):
-    """Get a single published event for public event details pages. ?access= unlocks members-only tickets."""
-    event = get_public_event_by_id(db, event_id)
+def get_public_event(event_id: str, access: Optional[str] = Query(default=None, max_length=64), db: Session = Depends(get_db)):
+    """Get a single published event by UUID or title slug. ?access= unlocks members-only tickets."""
+    event = get_public_event_by_id_or_slug(db, event_id)
     if not event:
         print(f"[EVENT DETAILS] unavailable event_id={event_id}", flush=True)
         raise HTTPException(status_code=404, detail="This event is currently unavailable.")
-    print(f"[EVENT DETAILS] event_id={event_id} title={event.title!r} published={event.is_published}", flush=True)
+    try:
+        from Utils.event_slug import ensure_event_slug
+
+        if not getattr(event, "slug", None):
+            ensure_event_slug(db, event)
+            db.commit()
+    except Exception:
+        db.rollback()
+    print(f"[EVENT DETAILS] event_id={event.id} slug={getattr(event, 'slug', None)!r} title={event.title!r} published={event.is_published}", flush=True)
 
     def _host_call(fn, default):
         try:
@@ -731,6 +756,12 @@ def get_events(
         location=location,
     )
     try:
+        from Utils.event_slug import backfill_event_slugs
+
+        backfill_event_slugs(db, events)
+    except Exception:
+        db.rollback()
+    try:
         print(
             f"[PUBLIC EVENTS] returned={len(events)} category={category!r} "
             f"titles={[e.title for e in events[:5]]}",
@@ -748,9 +779,9 @@ def get_events(
 
 
 @router.get("/{event_id}", response_model=EventResponse)
-def get_event(event_id: UUID, access: Optional[str] = Query(default=None, max_length=64), db: Session = Depends(get_db)):
-    """Get a single published event by ID (public catalog)."""
-    event = get_public_event_by_id(db, event_id)
+def get_event(event_id: str, access: Optional[str] = Query(default=None, max_length=64), db: Session = Depends(get_db)):
+    """Get a single published event by UUID or title slug (public catalog)."""
+    event = get_public_event_by_id_or_slug(db, event_id)
     if not event:
         raise HTTPException(status_code=404, detail="This event is currently unavailable.")
     policies = _host_policies_for_event(db, event.id)

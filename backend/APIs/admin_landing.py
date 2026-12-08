@@ -1263,6 +1263,12 @@ def _ensure_a360_public_event(db: Session):
             host_id=host.host_id,
         )
         db.add(public)
+        try:
+            from Utils.event_slug import ensure_event_slug
+
+            ensure_event_slug(db, public)
+        except Exception:
+            pass
         db.commit()
         db.refresh(public)
         return public
