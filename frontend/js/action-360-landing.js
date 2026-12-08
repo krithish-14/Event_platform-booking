@@ -129,7 +129,7 @@
 
 	function renderAboutDesc(el, text) {
 		if (!el) return;
-		var raw = String(text == null ? "" : text);
+		var raw = withGstFeeCopy(String(text == null ? "" : text));
 		if (/^[-•]\s+/m.test(raw) || /Session:\s*$/m.test(raw) || (/Session/i.test(raw) && /[-•]/.test(raw))) {
 			el.classList.add("about-programme");
 			revealTarget(el).innerHTML = programmeHtml(raw);
@@ -186,6 +186,68 @@
 	function moneyInr2(n) {
 		var num = Number(n) || 0;
 		return "₹" + num.toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+	}
+
+	var GST_UNITS = {
+		conference: { base: 4237, gst: 762, total: 4999 },
+		youth: { base: 1695, gst: 304, total: 1999 },
+		pre: { base: 1271, gst: 228, total: 1499 }
+	};
+
+	function moneyInrPlain(n) {
+		return "₹" + Math.round(Number(n) || 0).toLocaleString("en-IN");
+	}
+
+	function gstSplit(kind, inclusiveTotal) {
+		var unit = GST_UNITS[kind] || GST_UNITS.conference;
+		var total = Math.round(Number(inclusiveTotal) || 0);
+		if (total <= 0) return { base: 0, gst: 0, total: 0, qty: 0 };
+		var qty = Math.max(1, Math.round(total / unit.total));
+		return { base: unit.base * qty, gst: unit.gst * qty, total: unit.total * qty, qty: qty };
+	}
+
+	function gstSplitText(kind, inclusiveTotal) {
+		var unit = GST_UNITS[kind] || GST_UNITS.conference;
+		var split = gstSplit(kind, inclusiveTotal == null ? unit.total : inclusiveTotal);
+		return moneyInrPlain(split.base) + " + GST 18% (" + moneyInrPlain(split.gst) + ")";
+	}
+
+	function gstTotalText(kind, inclusiveTotal) {
+		var unit = GST_UNITS[kind] || GST_UNITS.conference;
+		var split = gstSplit(kind, inclusiveTotal == null ? unit.total : inclusiveTotal);
+		return "Total price: " + moneyInrPlain(split.total);
+	}
+
+	function gstPriceHtml(kind, inclusiveTotal) {
+		return (
+			'<span class="price-gst-split">' +
+			escapeHtml(gstSplitText(kind, inclusiveTotal)) +
+			"</span>" +
+			'<span class="price-gst-total">' +
+			escapeHtml(gstTotalText(kind, inclusiveTotal)) +
+			"</span>"
+		);
+	}
+
+	function withGstFeeCopy(text) {
+		return String(text || "").replace(
+			/Registration Fee:\s*₹?\s*4,?999(?:\/-)?/i,
+			"Registration Fee: ₹4,237 + GST 18% (₹762). Total: ₹4,999"
+		);
+	}
+
+	function youthLabelCopy(value) {
+		var fallback = "Youth conference — 6th March 2027 (8:30 AM to 5:30 PM)";
+		var text = String(value == null ? "" : value).trim();
+		if (!text || /december/i.test(text) || !/8:30/i.test(text)) return fallback;
+		return text;
+	}
+
+	function preLabelCopy(value) {
+		var fallback = "Pre-conference — 6th March 2027 (6:00 PM to 10:00 PM)";
+		var text = String(value == null ? "" : value).trim();
+		if (!text || /december/i.test(text) || !/(6:00|6\s*pm)/i.test(text)) return fallback;
+		return text;
 	}
 
 	function fetchPublished() {
@@ -349,13 +411,19 @@
 		if (ticketTitle) {
 			ticketTitle.innerHTML = "<strong>" + escapeHtml(conferenceTitleCopy(reg.ticket_title, "Action 360 Rotary International District 3234")) + "</strong>";
 		}
-		var defaultPoints = ["Main Conference — 7th March 2027"];
+		var defaultPoints = [
+			"Main Conference — 7th March 2027",
+			"Youth conference — 6th March 2027 (8:30 AM to 5:30 PM)",
+			"Pre-conference — 6th March 2027 (6:00 PM to 10:00 PM)"
+		];
 		var points = Array.isArray(reg.points) ? reg.points : [];
+		var hasYouth = points.some(function (p) { return /youth conference/i.test(String(p)); });
+		var hasPre = points.some(function (p) { return /pre-?conference/i.test(String(p)); });
 		if (
 			!points.length ||
-			points.some(function (p) {
-				return /december|youth conference|pre-?conference/i.test(String(p));
-			})
+			points.some(function (p) { return /december/i.test(String(p)); }) ||
+			!hasYouth ||
+			!hasPre
 		) {
 			points = defaultPoints;
 		}
@@ -368,16 +436,16 @@
 		setText(document.querySelector(".ticket-card-category"), reg.category);
 		function setPriceRow(key, value) {
 			var el = document.querySelector('[data-price-row="' + key + '"] strong');
-			if (el && value != null) el.textContent = moneyInr(value);
+			if (el && value != null) el.innerHTML = gstPriceHtml(key, value);
 		}
 		reg.conference_price = conferencePriceValue(reg.conference_price);
 		setPriceRow("conference", reg.conference_price);
 		var priceEl = document.querySelector(".ticket-price-total strong");
 		if (priceEl && !document.querySelector("[data-price-row]")) {
-			priceEl.textContent = moneyInr(reg.conference_price);
+			priceEl.innerHTML = gstPriceHtml("conference", reg.conference_price);
 		}
 		var note =
-			"GST included. Youth conference and Pre-conference can be added for each attendee during registration.";
+			"Youth conference and Pre-conference can be added for each attendee during registration.";
 		setText(document.querySelector(".ticket-breakdown-note"), note);
 
 		var footer = content.footer || {};
@@ -428,17 +496,23 @@
 
 		reg.youth_price = youthPriceValue(reg.youth_price);
 		reg.pre_price = prePriceValue(reg.pre_price);
+		reg.youth_label = youthLabelCopy(reg.youth_label);
+		reg.pre_label = preLabelCopy(reg.pre_label);
+		var conferencePriceEl = document.getElementById("conferencePriceLabel");
+		if (conferencePriceEl) conferencePriceEl.innerHTML = gstPriceHtml("conference", reg.conference_price);
 		document.querySelectorAll('[data-addon="youth"]').forEach(function (youth) {
 			youth.dataset.price = String(reg.youth_price);
 			var youthTitle = youth.querySelector(".interest-card-title");
-			if (youthTitle) youthTitle.innerHTML = escapeHtml(reg.youth_label || "Youth conference — 6th March 2027") + " <em>*</em>";
-			setText(youth.querySelector(".interest-card-price"), moneyInr2(reg.youth_price));
+			if (youthTitle) youthTitle.innerHTML = escapeHtml(reg.youth_label) + " <em>*</em>";
+			var youthPrice = youth.querySelector(".interest-card-price");
+			if (youthPrice) youthPrice.innerHTML = gstPriceHtml("youth", reg.youth_price);
 		});
 		document.querySelectorAll('[data-addon="pre"]').forEach(function (pre) {
 			pre.dataset.price = String(reg.pre_price);
 			var preTitle = pre.querySelector(".interest-card-title");
-			if (preTitle) preTitle.innerHTML = escapeHtml(reg.pre_label || "Pre conference — 6th March 2027") + " <em>*</em>";
-			setText(pre.querySelector(".interest-card-price"), moneyInr2(reg.pre_price));
+			if (preTitle) preTitle.innerHTML = escapeHtml(reg.pre_label) + " <em>*</em>";
+			var prePrice = pre.querySelector(".interest-card-price");
+			if (prePrice) prePrice.innerHTML = gstPriceHtml("pre", reg.pre_price);
 		});
 
 		var help = document.getElementById("registerClubHelp");
@@ -473,5 +547,10 @@
 		fetchPublished: fetchPublished,
 		applyConference: applyConference,
 		applyRegister: applyRegister,
+		GST_UNITS: GST_UNITS,
+		gstSplit: gstSplit,
+		gstSplitText: gstSplitText,
+		gstTotalText: gstTotalText,
+		gstPriceHtml: gstPriceHtml
 	};
 })(window);

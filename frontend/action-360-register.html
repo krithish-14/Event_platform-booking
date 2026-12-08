@@ -47,7 +47,7 @@
 	<link rel="preconnect" href="https://fonts.googleapis.com" />
 	<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
 	<link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Playfair+Display:ital,wght@0,500;0,600;0,700;1,500;1,600;1,700&display=swap" rel="stylesheet" />
-	<link rel="stylesheet" href="css/action-360-conference.css?v=105" />
+	<link rel="stylesheet" href="css/action-360-conference.css?v=107" />
 </head>
 <body class="register-page">
 	<!-- Google Tag Manager (noscript) -->
@@ -76,20 +76,25 @@
 				</div>
 
 				<div class="register-step-view is-active" data-view="1" id="registerStep1">
-					<p class="register-selected">Main Conference ticket includes GST.</p>
+					<p class="register-selected">Main Conference ticket includes GST 18%.</p>
 					<div class="register-ticket-pick register-ticket-pick-single">
 						<article class="reg-ticket-card is-selected" id="conferenceTicket" data-price="4999">
 							<span class="reg-ticket-check" aria-hidden="true"></span>
 							<span class="reg-ticket-body">
 								<span class="reg-ticket-date">7th March 2027</span>
 								<span class="reg-ticket-title">Main Conference</span>
-								<span class="reg-ticket-price" id="conferencePriceLabel">₹4,999</span>
+								<span class="reg-ticket-price" id="conferencePriceLabel">
+									<span class="price-gst-split">₹4,237 + GST 18% (₹762)</span>
+									<span class="price-gst-total">Total price: ₹4,999</span>
+								</span>
 							</span>
 						</article>
 					</div>
 					<div class="register-summary" id="registerSummaryStep1">
-						<div class="register-summary-row is-total"><span>Total payable</span><strong id="sumTotal2">₹4,999</strong></div>
-						<p class="register-gst-note">GST included</p>
+						<div class="register-summary-row"><span>Price (excl. GST)</span><strong id="sumBase2">₹4,237</strong></div>
+						<div class="register-summary-row"><span>GST 18%</span><strong id="sumGst2">₹762</strong></div>
+						<div class="register-summary-row is-total"><span>Total price</span><strong id="sumTotal2">₹4,999</strong></div>
+						<p class="register-gst-note">GST 18% included in the total.</p>
 					</div>
 					<div class="register-actions">
 						<button type="button" class="register-buy-btn" id="registerBuy">Continue to registration</button>
@@ -198,8 +203,8 @@
 										<div class="interest-cards">
 											<div class="interest-card" data-addon="youth" data-price="1999">
 												<div class="interest-card-copy">
-													<p class="interest-card-title">Youth conference — 6th March 2027 <em>*</em></p>
-													<p class="interest-card-price">₹1,999.00</p>
+													<p class="interest-card-title">Youth conference — 6th March 2027 (8:30 AM to 5:30 PM) <em>*</em></p>
+													<p class="interest-card-price"><span class="price-gst-split">₹1,695 + GST 18% (₹304)</span><span class="price-gst-total">Total price: ₹1,999</span></p>
 												</div>
 												<div class="interest-toggle" role="group" aria-label="Youth conference interest">
 													<label class="interest-toggle-opt">
@@ -214,8 +219,8 @@
 											</div>
 											<div class="interest-card" data-addon="pre" data-price="1499">
 												<div class="interest-card-copy">
-													<p class="interest-card-title">Pre conference — 6th March 2027 <em>*</em></p>
-													<p class="interest-card-price">₹1,499.00</p>
+													<p class="interest-card-title">Pre-conference — 6th March 2027 (6:00 PM to 10:00 PM) <em>*</em></p>
+													<p class="interest-card-price"><span class="price-gst-split">₹1,271 + GST 18% (₹228)</span><span class="price-gst-total">Total price: ₹1,499</span></p>
 												</div>
 												<div class="interest-toggle" role="group" aria-label="Pre conference interest">
 													<label class="interest-toggle-opt">
@@ -270,11 +275,19 @@
 							<div class="summary-card-divider" aria-hidden="true"></div>
 							<div class="summary-card-lines" id="summaryLines"></div>
 							<div class="summary-card-totals">
+								<div class="summary-totals-row">
+									<span>Price (excl. GST)</span>
+									<strong id="sumBaseLine">₹0.00</strong>
+								</div>
+								<div class="summary-totals-row">
+									<span>GST 18%</span>
+									<strong id="sumGstLine">₹0.00</strong>
+								</div>
 								<div class="summary-totals-row summary-totals-total">
-									<span>Total</span>
+									<span>Total price</span>
 									<strong id="sumTotalLine">₹0.00</strong>
 								</div>
-								<p class="summary-gst-note">GST included</p>
+								<p class="summary-gst-note">GST 18% included in the total.</p>
 								<div class="summary-to-pay">
 									<span>To pay</span>
 									<strong id="sumTotal3">₹0.00</strong>
@@ -302,11 +315,19 @@
 							<div class="summary-card-divider" aria-hidden="true"></div>
 							<div class="summary-card-lines" id="billSummaryLines"></div>
 							<div class="summary-card-totals">
+								<div class="summary-totals-row">
+									<span>Price (excl. GST)</span>
+									<strong id="billBaseLine">₹0.00</strong>
+								</div>
+								<div class="summary-totals-row">
+									<span>GST 18%</span>
+									<strong id="billGstLine">₹0.00</strong>
+								</div>
 								<div class="summary-totals-row summary-totals-total">
-									<span>Total</span>
+									<span>Total price</span>
 									<strong id="billTotalLine">₹0.00</strong>
 								</div>
-								<p class="summary-gst-note">GST included</p>
+								<p class="summary-gst-note">GST 18% included in the total.</p>
 								<div class="summary-to-pay">
 									<span>To pay</span>
 									<strong id="billToPay">₹0.00</strong>
@@ -412,8 +433,8 @@
 					<div class="interest-cards">
 						<div class="interest-card" data-addon="youth" data-price="1999">
 							<div class="interest-card-copy">
-								<p class="interest-card-title extra-youth-title">Youth conference — 6th March 2027 <em>*</em></p>
-								<p class="interest-card-price extra-youth-price">₹1,999.00</p>
+								<p class="interest-card-title extra-youth-title">Youth conference — 6th March 2027 (8:30 AM to 5:30 PM) <em>*</em></p>
+								<p class="interest-card-price extra-youth-price"><span class="price-gst-split">₹1,695 + GST 18% (₹304)</span><span class="price-gst-total">Total price: ₹1,999</span></p>
 							</div>
 							<div class="interest-toggle" role="group" aria-label="Youth conference">
 								<label class="interest-toggle-opt"><input type="radio" name="extraYouth" value="yes" /><span>Yes</span></label>
@@ -422,8 +443,8 @@
 						</div>
 						<div class="interest-card" data-addon="pre" data-price="1499">
 							<div class="interest-card-copy">
-								<p class="interest-card-title extra-pre-title">Pre conference — 6th March 2027 <em>*</em></p>
-								<p class="interest-card-price extra-pre-price">₹1,499.00</p>
+								<p class="interest-card-title extra-pre-title">Pre-conference — 6th March 2027 (6:00 PM to 10:00 PM) <em>*</em></p>
+								<p class="interest-card-price extra-pre-price"><span class="price-gst-split">₹1,271 + GST 18% (₹228)</span><span class="price-gst-total">Total price: ₹1,499</span></p>
 							</div>
 							<div class="interest-toggle" role="group" aria-label="Pre conference">
 								<label class="interest-toggle-opt"><input type="radio" name="extraPre" value="yes" /><span>Yes</span></label>
@@ -445,8 +466,8 @@
 	<script src="js/api-config.js?v=4"></script>
 	<script src="js/health.js?v=3"></script>
 	<script src="js/auth.js?v=58"></script>
-	<script src="js/action-360-landing.js?v=26"></script>
+	<script src="js/action-360-landing.js?v=27"></script>
 	<script src="js/action-360-district-3234.js?v=1"></script>
-	<script src="js/action-360-register.js?v=29"></script>
+	<script src="js/action-360-register.js?v=30"></script>
 </body>
 </html>

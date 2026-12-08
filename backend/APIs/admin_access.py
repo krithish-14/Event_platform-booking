@@ -48,6 +48,11 @@ def get_current_super_admin(current_admin: User = Depends(get_current_admin)) ->
     return current_admin
 
 
+A360_STUDIO_FORBIDDEN = (
+    "Only the main admin can edit the Action 360 website. Use Hosting to create your own event website."
+)
+
+
 def _hash_token(raw: str) -> str:
     return hashlib.sha256((raw or "").encode("utf-8")).hexdigest()
 

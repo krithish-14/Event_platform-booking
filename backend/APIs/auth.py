@@ -329,6 +329,7 @@ class UserResponse(BaseModel):
     location_lon: float | None = None
     is_active: bool
     is_admin: bool
+    is_super_admin: bool = False
     role: str = "attendee"
     auth_provider: str | None = None
     google_profile_complete: bool | None = None
@@ -383,6 +384,8 @@ def _serialize_user(user) -> dict:
     """Convert a User ORM object to a dict suitable for JSON/Pydantic."""
     if user is None:
         return None
+    from APIs.admin_access import is_super_admin as _is_super_admin
+
     role = "admin" if bool(getattr(user, "is_admin", False)) else "attendee"
     gpc = getattr(user, "google_profile_complete", None)
     return {
@@ -399,6 +402,7 @@ def _serialize_user(user) -> dict:
         "location_lon": getattr(user, "location_lon", None) or getattr(user, "longitude", None),
         "is_active": bool(getattr(user, "is_active", True)),
         "is_admin": bool(getattr(user, "is_admin", False)),
+        "is_super_admin": _is_super_admin(user),
         "role": role,
         "auth_provider": getattr(user, "auth_provider", None),
         "google_profile_complete": gpc if gpc is None else bool(gpc),

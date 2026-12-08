@@ -141,6 +141,24 @@ class Action360TicketFields(unittest.TestCase):
         self.assertEqual(cleaned["registration"]["conference_price"], 4999)
         self.assertEqual(cleaned["registration"]["youth_price"], 1999)
         self.assertEqual(cleaned["registration"]["pre_price"], 1499)
+        self.assertEqual(len(cleaned["registration"]["points"]), 3)
+        self.assertIn("Youth conference", cleaned["registration"]["points"][1])
+        self.assertIn("Pre-conference", cleaned["registration"]["points"][2])
+        old_fee = _sanitize_content(
+            {
+                "about": {
+                    "slides": [
+                        {
+                            "title": "Action 360 Conference",
+                            "meta": "Rotary District 3234",
+                            "desc": "Welcome\n\nRegistration Fee: ₹4,999",
+                        }
+                    ]
+                }
+            }
+        )
+        self.assertIn("₹4,237 + GST 18% (₹762)", old_fee["about"]["slides"][0]["desc"])
+        self.assertIn("Total: ₹4,999", old_fee["about"]["slides"][0]["desc"])
 
     def test_about_redesign_replaces_legacy_slides(self):
         from APIs.admin_landing import DEFAULT_CONTENT, _is_legacy_about, _sanitize_content
@@ -154,6 +172,8 @@ class Action360TicketFields(unittest.TestCase):
         self.assertEqual(titles[2], "Morning Session")
         self.assertEqual(titles[3], "Afternoon & Evening Sessions")
         self.assertIn("4,999", cleaned["about"]["slides"][0]["desc"])
+        self.assertIn("GST 18%", cleaned["about"]["slides"][0]["desc"])
+        self.assertIn("4,237", cleaned["about"]["slides"][0]["desc"])
         self.assertEqual(cleaned["hero"]["banner_mode"], "image")
         self.assertIn("hero/banner.jpg", cleaned["hero"]["banner_url"])
 
@@ -189,7 +209,22 @@ class Action360TicketFields(unittest.TestCase):
         self.assertEqual(cleaned["footer"]["title"], "Rotary Office Address")
         self.assertIn("Thousand Lights", cleaned["footer"]["copy"])
         self.assertIn("Sire Mansion", cleaned["footer"]["copy"])
-        self.assertEqual(cleaned["registration"]["points"], ["Main Conference — 7th March 2027"])
+        self.assertEqual(
+            cleaned["registration"]["points"],
+            [
+                "Main Conference — 7th March 2027",
+                "Youth conference — 6th March 2027 (8:30 AM to 5:30 PM)",
+                "Pre-conference — 6th March 2027 (6:00 PM to 10:00 PM)",
+            ],
+        )
+        self.assertEqual(
+            cleaned["registration"]["youth_label"],
+            "Youth conference — 6th March 2027 (8:30 AM to 5:30 PM)",
+        )
+        self.assertEqual(
+            cleaned["registration"]["pre_label"],
+            "Pre-conference — 6th March 2027 (6:00 PM to 10:00 PM)",
+        )
 
     def test_checkin_sessions_match_action_360_schedule(self):
         from APIs.admin_landing import A360_SESSIONS

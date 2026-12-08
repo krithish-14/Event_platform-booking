@@ -2043,6 +2043,25 @@ async function initOrganizerDashboard() {
 		sessionStorage.setItem("verified_organizer_email", email);
 	} catch (_) {}
 
+	let isSuperAdmin = Boolean(
+		(currentUser && currentUser.is_super_admin)
+		|| (typeof window !== "undefined" && window.__adminMe && window.__adminMe.is_super_admin)
+	);
+	if (isAdminEmbed && isAdminUser && !isSuperAdmin) {
+		try {
+			const origin = String(HOST_EVENTS_API_BASE || "").replace(/\/api\/host-events\/?$/, "");
+			const meRes = await fetch(`${origin}/api/admin/me`, {
+				credentials: "include",
+				headers: getAuthHeaders()
+			});
+			if (meRes.ok) {
+				const me = await meRes.json();
+				isSuperAdmin = Boolean(me && me.is_super_admin);
+			}
+		} catch (_) {}
+	}
+	window.__jodIsSuperAdmin = isSuperAdmin;
+
 	/* Admin embed: skip host KYC / pending gates so admins can host inside Admin Portal */
 	if (!(isAdminEmbed && isAdminUser)) {
 	try {
@@ -2085,7 +2104,7 @@ async function initOrganizerDashboard() {
 		try { sessionStorage.removeItem("jod_admin_host_toolkit_open"); } catch (_) {}
 	})();
 
-	if (isAdminEmbed && isAdminUser) {
+	if (isAdminEmbed && isAdminUser && isSuperAdmin) {
 		window.__jodA360StudioActive = true;
 		(function loadAdminLandingStudio() {
 			function mountStudio() {
@@ -2109,6 +2128,8 @@ async function initOrganizerDashboard() {
 			};
 			document.head.appendChild(script);
 		})();
+	} else {
+		window.__jodA360StudioActive = false;
 	}
 
 	// \u2500\u2500 Organizer Verification State Management \u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500
@@ -5833,7 +5854,7 @@ async function initOrganizerDashboard() {
 	}
 
 	function isAction360TicketContext() {
-		if (isAdminEmbed && isAdminUser) return true;
+		if (window.__jodA360StudioActive) return true;
 		const title = ((eventTitleInput && eventTitleInput.value) || "").trim();
 		return /action\s*360/i.test(title);
 	}

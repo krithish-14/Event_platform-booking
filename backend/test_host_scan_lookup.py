@@ -256,8 +256,9 @@ class HostScanLookupTests(unittest.TestCase):
         res = self.scan("JOD-TKT-WRONGEVENT0001")
         self.assertEqual(res.status_code, 404, res.text)
 
-    def test_admin_on_sandbox_event_still_checks_in_a360_ticket(self):
-        """Admin Event Day often has a different activeEventId than the catalog QR."""
+    @mock.patch.dict(os.environ, {"ADMIN_EMAIL": "owner@example.com"})
+    def test_invited_admin_sandbox_cannot_check_in_a360_ticket(self):
+        """Invited admins host a separate event website; A360 QRs stay on the main admin workspace."""
         db = self.Session()
         public = db.query(Event).filter(Event.id == self.public_event_id).first()
         public.title = "ACTION 360 - Rotary International District 3234 Conference"
@@ -293,11 +294,53 @@ class HostScanLookupTests(unittest.TestCase):
             "qr_token": token,
             "scan_method": "qr",
         })
+        self.assertEqual(res.status_code, 404, res.text)
+
+    @mock.patch.dict(os.environ, {"ADMIN_EMAIL": "owner@example.com"})
+    def test_invited_admin_checks_in_own_hosted_event_ticket(self):
+        db = self.Session()
+        admin = User(
+            customer_id="CUST-ADMINOWN", email="admin-own@example.com", username="adminown",
+            full_name="Invited Admin", hashed_password="x", is_admin=True,
+        )
+        db.add(admin)
+        sandbox_id = uuid.uuid4()
+        start = datetime.utcnow() + timedelta(days=1)
+        db.add(EventManagement(
+            event_id=sandbox_id,
+            customer_id="CUST-ADMINOWN",
+            host_id="HST-ADMINOWN",
+            organizer_email="admin-own@example.com",
+            event_title="Admin Two Gala",
+            event_category="Gala",
+            venue="Hall",
+            event_status="published",
+            published_at=datetime.utcnow(),
+            event_start_date=start,
+            event_end_date=start + timedelta(hours=2),
+        ))
+        db.add(Event(
+            id=sandbox_id, title="Admin Two Gala", start_date=start,
+            customer_id="CUST-ADMINOWN", is_published=True,
+        ))
+        db.commit()
+        db.refresh(admin)
+        db.expunge(admin)
+        db.close()
+        token = self.add_ticket(event_id=sandbox_id, token="JOD-TKT-INVITEDOWN00001", ticket_type="General")
+        self.current = admin
+        res = self.client.post("/api/host-events/registrations/checkin", json={
+            "event_id": str(sandbox_id),
+            "organizer_email": "admin-own@example.com",
+            "qr_token": token,
+            "scan_method": "qr",
+        })
         self.assertNotEqual(res.status_code, 404, res.text)
         self.assertTrue(res.json().get("valid"), res.json())
 
+    @mock.patch.dict(os.environ, {"ADMIN_EMAIL": "admin2@example.com"})
     def test_my_new_event_checks_in_every_a360_session_and_lists_attendees(self):
-        """Admin Event Day titled My New Event still checks Main / Youth / Pre QRs and lists them."""
+        """Main admin Event Day titled My New Event still checks Main / Youth / Pre QRs and lists them."""
         db = self.Session()
         public = db.query(Event).filter(Event.id == self.public_event_id).first()
         public.title = "ACTION 360 - Rotary International District 3234 Conference"

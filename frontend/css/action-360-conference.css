@@ -1223,13 +1223,19 @@ button, a { -webkit-tap-highlight-color: transparent; }
 }
 .ticket-price-row {
 	display: flex;
-	align-items: baseline;
+	align-items: flex-start;
 	justify-content: space-between;
 	gap: 16px;
 	padding: 11px 0;
 	border-bottom: 1px solid rgba(21, 36, 92, .1);
 	color: #15245c;
 	font-size: 14px;
+}
+.ticket-price-row > span:first-child {
+	flex: 1 1 auto;
+	min-width: 7.5em;
+	line-height: 1.35;
+	font-weight: 600;
 }
 .ticket-price-list .ticket-price-row:last-child {
 	border-bottom: 0;
@@ -1241,8 +1247,29 @@ button, a { -webkit-tap-highlight-color: transparent; }
 	font-size: 12px;
 }
 .ticket-price-row strong {
+	display: flex;
+	flex-direction: column;
+	align-items: flex-end;
+	gap: 4px;
 	font-weight: 700;
-	white-space: nowrap;
+	flex: 0 1 auto;
+	max-width: 58%;
+	white-space: normal;
+	text-align: right;
+}
+.price-gst-split {
+	display: block;
+	color: #3a4568;
+	font-size: 13px;
+	font-weight: 600;
+	line-height: 1.4;
+}
+.price-gst-total {
+	display: block;
+	color: #15245c;
+	font-size: 16px;
+	font-weight: 800;
+	line-height: 1.3;
 }
 .ticket-price-total {
 	border-bottom: 0;
@@ -1708,9 +1735,19 @@ button, a { -webkit-tap-highlight-color: transparent; }
 	font-weight: 700;
 }
 .reg-ticket-price {
+	display: flex;
+	flex-direction: column;
+	align-items: flex-start;
+	gap: 2px;
 	color: #15245c;
 	font-size: 22px;
 	font-weight: 700;
+}
+.reg-ticket-price .price-gst-split {
+	font-size: 14px;
+}
+.reg-ticket-price .price-gst-total {
+	font-size: 20px;
 }
 .reg-ticket-note {
 	color: #7a8299;
@@ -2264,11 +2301,19 @@ button, a { -webkit-tap-highlight-color: transparent; }
 	font-style: normal;
 }
 .interest-card-price {
+	display: flex;
+	flex-direction: column;
+	gap: 2px;
 	margin: 0;
 	color: #7a849e;
 	font-size: 13px;
 	font-weight: 500;
 	line-height: 1.4;
+}
+.interest-card-price .price-gst-total {
+	color: #15245c;
+	font-size: 14px;
+	font-weight: 700;
 }
 .interest-toggle {
 	display: inline-flex;

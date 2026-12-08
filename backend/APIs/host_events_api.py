@@ -1105,6 +1105,37 @@ def _ticket_catalog_title(db: Session, ticket) -> str:
         return ""
 
 
+def _a360_checkin_workspace(
+    db: Session,
+    event_mgt: EventManagement,
+    current_user: Optional[User] = None,
+) -> bool:
+    """Official Action 360 QRs belong on the main admin's hosting row, not invited admins' sites."""
+    if event_mgt is None:
+        return False
+    from Utils.action360_registration import is_action360_title
+    from APIs.admin_access import is_super_admin, super_admin_email
+    from Utils.form_submission_query import event_id_compact
+
+    if is_action360_title(event_mgt.event_title or ""):
+        return True
+    owner = super_admin_email()
+    event_email = (event_mgt.organizer_email or "").strip().lower()
+    if owner and event_email == owner:
+        return True
+    if is_super_admin(current_user):
+        return True
+    try:
+        from APIs.admin_landing import _find_a360_host_event
+
+        official = _find_a360_host_event(db)
+        if official is not None and event_id_compact(official.event_id) == event_id_compact(event_mgt.event_id):
+            return True
+    except Exception:
+        pass
+    return False
+
+
 def host_owns_ticket(
     db: Session,
     event_mgt: EventManagement,
@@ -1113,10 +1144,9 @@ def host_owns_ticket(
 ) -> bool:
     """Whether this Event Day host may check in this QR.
 
-    Admin Event Day is often a differently titled hosting row (e.g. My New Event)
-    while the QR lives on the Action 360 catalog. Official A360 tickets belong
-    when the host is scanning as admin, the host itself is Action 360, or the
-    host has Main / Youth / Pre-conference sessions.
+    Official Action 360 tickets belong on the Action 360 host row or the main
+    admin's Event Day. Invited admins host separate event websites and must
+    only check in tickets for those events.
     """
     if not ticket or event_mgt is None:
         return False
@@ -1126,10 +1156,8 @@ def host_owns_ticket(
 
         catalog_title = _ticket_catalog_title(db, ticket)
         official_a360 = is_action360_title(catalog_title) or _ticket_is_official_a360(db, ticket)
-        scanner_is_admin = bool(current_user and getattr(current_user, "is_admin", False))
         host_title = event_mgt.event_title or ""
-        host_is_a360 = is_action360_title(host_title)
-        if official_a360 and (scanner_is_admin or host_is_a360):
+        if official_a360 and _a360_checkin_workspace(db, event_mgt, current_user):
             return True
 
         own_ids = _host_event_id_compacts(db, event_mgt)
@@ -1143,7 +1171,7 @@ def host_owns_ticket(
         if _titles_match(host_title, catalog_title):
             return True
 
-        if official_a360:
+        if official_a360 and _a360_checkin_workspace(db, event_mgt, current_user):
             from Services.event_sessions import (
                 host_bookable_sessions,
                 session_name_matches_ticket,
@@ -1155,12 +1183,6 @@ def host_owns_ticket(
             a360_keys = {"main conference", "youth conference", "pre conference"}
             host_keys = {_ticket_type_key(session.session_name) for session in sessions}
             if host_keys & a360_keys:
-                return True
-            from APIs.admin_landing import _find_a360_host_event
-            official_host = _find_a360_host_event(db)
-            if official_host is not None and event_id_compact(official_host.event_id) == event_id_compact(
-                event_mgt.event_id
-            ):
                 return True
         return False
     except Exception:

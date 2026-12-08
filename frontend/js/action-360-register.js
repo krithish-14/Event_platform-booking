@@ -7,8 +7,13 @@
 	let CONFERENCE_PRICE = 4999;
 	let YOUTH_PRICE = 1999;
 	let PRE_PRICE = 1499;
-	let YOUTH_LABEL = "Youth conference — 6th March 2027";
-	let PRE_LABEL = "Pre conference — 6th March 2027";
+	let YOUTH_LABEL = "Youth conference — 6th March 2027 (8:30 AM to 5:30 PM)";
+	let PRE_LABEL = "Pre-conference — 6th March 2027 (6:00 PM to 10:00 PM)";
+	const GST_UNITS = {
+		conference: { base: 4237, gst: 762, total: 4999 },
+		youth: { base: 1695, gst: 304, total: 1999 },
+		pre: { base: 1271, gst: 228, total: 1499 }
+	};
 	const BILL_STORAGE_KEY = "jod_action360_pending_bill";
 	const GSTIN_RE = /^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z][1-9A-Z]Z[0-9A-Z]$/i;
 	const PHONE_RE = /^[6-9]\d{9}$/;
@@ -80,6 +85,61 @@
 	function itemPayable(base) {
 		const tickets = Math.round(Number(base) || 0);
 		return { base: tickets, total: tickets };
+	}
+
+	function gstApi() {
+		return window.JodAction360Landing || {};
+	}
+
+	function gstSplit(kind, inclusiveTotal) {
+		if (typeof gstApi().gstSplit === "function") return gstApi().gstSplit(kind, inclusiveTotal);
+		const unit = GST_UNITS[kind] || GST_UNITS.conference;
+		const total = Math.round(Number(inclusiveTotal) || 0);
+		if (total <= 0) return { base: 0, gst: 0, total: 0, qty: 0 };
+		const qty = Math.max(1, Math.round(total / unit.total));
+		return { base: unit.base * qty, gst: unit.gst * qty, total: unit.total * qty, qty };
+	}
+
+	function gstSplitText(kind, inclusiveTotal) {
+		if (typeof gstApi().gstSplitText === "function") return gstApi().gstSplitText(kind, inclusiveTotal);
+		const split = gstSplit(kind, inclusiveTotal);
+		return money(split.base) + " + GST 18% (" + money(split.gst) + ")";
+	}
+
+	function gstPriceHtml(kind, inclusiveTotal) {
+		if (typeof gstApi().gstPriceHtml === "function") return gstApi().gstPriceHtml(kind, inclusiveTotal);
+		return (
+			'<span class="price-gst-split">' +
+			escapeHtml(gstSplitText(kind, inclusiveTotal)) +
+			"</span>" +
+			'<span class="price-gst-total">Total price: ' +
+			escapeHtml(money(gstSplit(kind, inclusiveTotal).total)) +
+			"</span>"
+		);
+	}
+
+	function gstCart(totals) {
+		const conference = gstSplit("conference", totals.conference);
+		const youth = gstSplit("youth", totals.youth);
+		const pre = gstSplit("pre", totals.pre);
+		return {
+			base: conference.base + youth.base + pre.base,
+			gst: conference.gst + youth.gst + pre.gst,
+			total: conference.total + youth.total + pre.total
+		};
+	}
+
+	function setElText(id, value) {
+		const el = document.getElementById(id);
+		if (el) el.textContent = value;
+	}
+
+	function paintGstTotals(ids, totals) {
+		const cart = gstCart(totals);
+		if (ids.base) setElText(ids.base, money2(cart.base));
+		if (ids.gst) setElText(ids.gst, money2(cart.gst));
+		if (ids.total) setElText(ids.total, money2(cart.total));
+		if (ids.pay) setElText(ids.pay, money2(cart.total));
 	}
 
 	function apiBase() {
@@ -187,7 +247,7 @@
 		if (!needsClub(cat)) return "";
 		if (usesClubDropdown(cat)) {
 			if (isRotarianOthers()) return (clubOtherInput && clubOtherInput.value.trim()) || "";
-			return (clubSelect && clubSelect.value) || "";
+		return (clubSelect && clubSelect.value) || "";
 		}
 		return (clubTextInput && clubTextInput.value.trim()) || "";
 	}
@@ -195,7 +255,7 @@
 	function getPersonName() {
 		const cat = currentCategory();
 		if (usesClubDropdown(cat) && clubSelect && clubSelect.value && clubSelect.value !== "Others") {
-			return (nameSelect && nameSelect.value) || "";
+		return (nameSelect && nameSelect.value) || "";
 		}
 		return (nameTextInput && nameTextInput.value.trim()) || "";
 	}
@@ -246,20 +306,24 @@
 
 	function paintStep1() {
 		const fees = feeBreakdown(conferenceUnitPrice());
+		const split = gstSplit("conference", fees.total);
 		const priceLabel = document.getElementById("conferencePriceLabel");
-		const tot = document.getElementById("sumTotal2");
-		if (priceLabel) priceLabel.textContent = money(fees.total);
-		if (tot) tot.textContent = money(fees.total);
+		if (priceLabel) priceLabel.innerHTML = gstPriceHtml("conference", fees.total);
+		setElText("sumBase2", money(split.base));
+		setElText("sumGst2", money(split.gst));
+		setElText("sumTotal2", money(split.total));
 		return fees;
 	}
 
-	function summaryLineHtml(label, payable) {
+	function summaryLineHtml(label, kind, inclusive) {
+		const payable = itemPayable(inclusive);
 		return `
 			<div class="summary-line">
 				<div class="summary-line-main">
 					<span>${escapeHtml(label)}</span>
 					<strong>${money2(payable.total)}</strong>
 				</div>
+				<p class="summary-line-note">${escapeHtml(gstSplitText(kind, inclusive))}</p>
 			</div>
 		`;
 	}
@@ -268,14 +332,14 @@
 		const lines = document.getElementById(containerId);
 		if (!lines) return;
 		const confLabel = totals.qty > 1 ? "Main Conference — 7th March 2027 × " + totals.qty : "Main Conference — 7th March 2027";
-		let html = summaryLineHtml(confLabel, itemPayable(totals.conference));
+		let html = summaryLineHtml(confLabel, "conference", totals.conference);
 		if (totals.youth > 0) {
 			const youthLabel = (totals.youthCount || 1) > 1 ? YOUTH_LABEL + " × " + totals.youthCount : YOUTH_LABEL;
-			html += summaryLineHtml(youthLabel, itemPayable(totals.youth));
+			html += summaryLineHtml(youthLabel, "youth", totals.youth);
 		}
 		if (totals.pre > 0) {
 			const preLabel = (totals.preCount || 1) > 1 ? PRE_LABEL + " × " + totals.preCount : PRE_LABEL;
-			html += summaryLineHtml(preLabel, itemPayable(totals.pre));
+			html += summaryLineHtml(preLabel, "pre", totals.pre);
 		}
 		lines.innerHTML = html;
 	}
@@ -322,13 +386,11 @@
 	function updateStep2Summary() {
 		const totals = buildTotals(attendeeCount());
 		paintSummaryLines("summaryLines", totals);
-		const setText = function (id, value) {
-			const el = document.getElementById(id);
-			if (el) el.textContent = value;
-		};
-		setText("sumTotalLine", money2(totals.total));
-		setText("sumTotal3", money2(totals.total));
-		setText("mobilePayTotal", money2(totals.total));
+		paintGstTotals(
+			{ base: "sumBaseLine", gst: "sumGstLine", total: "sumTotalLine", pay: "sumTotal3" },
+			totals
+		);
+		setElText("mobilePayTotal", money2(totals.total));
 		syncBillingRequired();
 		setContinueEnabled(validatePrimary(false) && extrasValid());
 		return totals;
@@ -504,14 +566,19 @@
 				})
 				.join("");
 		}
-		paintSummaryLines("billSummaryLines", {
+		const billTotals = {
 			qty: pendingBill.qty,
 			conference: pendingBill.conferenceBase,
 			youth: pendingBill.youthBase,
 			pre: pendingBill.preBase,
 			youthCount: pendingBill.youthCount,
 			preCount: pendingBill.preCount
-		});
+		};
+		paintSummaryLines("billSummaryLines", billTotals);
+		paintGstTotals(
+			{ base: "billBaseLine", gst: "billGstLine", total: "billTotalLine", pay: "billToPay" },
+			billTotals
+		);
 		const setText = function (id, value) {
 			const el = document.getElementById(id);
 			if (el) el.textContent = value;
@@ -1111,7 +1178,7 @@
 			sessionStorage.setItem(BILL_STORAGE_KEY, JSON.stringify(pendingBill));
 		} catch (_) {}
 		paintBill();
-		setStep(3);
+			setStep(3);
 	}
 
 	function applyLanding(payload) {
@@ -1147,11 +1214,12 @@
 			el.innerHTML = escapeHtml(PRE_LABEL) + " <em>*</em>";
 		});
 		document.querySelectorAll(".extra-youth-price").forEach(function (el) {
-			el.textContent = money2(YOUTH_PRICE);
+			el.innerHTML = gstPriceHtml("youth", YOUTH_PRICE);
 		});
 		document.querySelectorAll(".extra-pre-price").forEach(function (el) {
-			el.textContent = money2(PRE_PRICE);
+			el.innerHTML = gstPriceHtml("pre", PRE_PRICE);
 		});
+		paintStep1();
 	}
 
 	function startRegister() {
@@ -1171,7 +1239,7 @@
 		["clubOtherInput", "clubTextInput", "nameTextInput", "primaryPhone", "primaryEmail", "primaryCompany"].forEach(
 			function (id) {
 				const el = document.getElementById(id);
-				if (!el) return;
+		if (!el) return;
 				el.addEventListener("input", updateStep2Summary);
 				el.addEventListener("change", updateStep2Summary);
 			}

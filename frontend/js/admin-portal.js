@@ -231,9 +231,9 @@
 	function ensureHostingFrame() {
 		const frame = document.getElementById("adminHostingFrame");
 		if (!frame) return;
-		const src = frame.getAttribute("data-src") || "organizer-dashboard.html?adminEmbed=1&v=176";
+		const src = frame.getAttribute("data-src") || "organizer-dashboard.html?adminEmbed=1&v=177";
 		const current = frame.getAttribute("src") || "";
-		if (!current || current === "about:blank" || current.indexOf("v=152") === -1) {
+		if (!current || current === "about:blank" || current.indexOf("v=177") === -1) {
 			frame.setAttribute("src", src);
 		}
 	}
@@ -513,7 +513,11 @@
 
 		if (showingHosting) {
 			if (pageTitle) pageTitle.textContent = "Hosting";
-			if (hint) hint.textContent = "Create and manage events with the host dashboard. Open the right-side toolkit for host tabs.";
+			if (hint) {
+				hint.textContent = canManageAccess()
+					? "This is the main admin Hosting workspace (Action 360). Invited admins each get a separate Hosting workspace for their own event website."
+					: "This Hosting workspace is yours. Create and publish your own event website. It is separate from other admins' hosted events, including Action 360.";
+			}
 			window.__adminData = payload;
 			return;
 		}

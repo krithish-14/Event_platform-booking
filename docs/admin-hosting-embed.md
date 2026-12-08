@@ -37,7 +37,10 @@ No token postMessage bridge is required. If the iframe session is missing, it re
 
 - `is_admin` users skip organizer KYC when `ORGANIZER_VERIFICATION_REQUIRED` is on.
 - Manage/publish from the embed stamps `event_management.event_type = "admin_hosting"` for later filtering.
-- Events are scoped to the signed-in admin user (`host_id` / `customer_id`), same as a normal host workspace. Multi-host impersonation is out of scope for this phase.
+- Events are scoped to the signed-in admin user (`organizer_email` / `host_id` / `customer_id`), same as a normal host workspace. Multi-host impersonation is out of scope for this phase.
+- The Action 360 landing studio mounts only for the super admin (`ADMIN_EMAIL`). Invited admins get a blank host dashboard and publish their own event website.
+- Landing PUT / publish / image / media require the super admin. Invited admins cannot edit the live Action 360 page.
+- Official Action 360 QR check-in belongs to the Action 360 host row or the super admin's Event Day, not an invited admin's separate event.
 
 ## How to verify
 

@@ -23,6 +23,7 @@ from sqlalchemy import func
 from sqlalchemy.orm import Session
 
 from Authentication.dependencies import get_current_admin, get_current_user_optional
+from APIs.admin_access import A360_STUDIO_FORBIDDEN, is_super_admin
 from Models.admin_landing_page import AdminLandingPage
 from Models.base import get_db
 from Models.user import User
@@ -124,7 +125,7 @@ DEFAULT_CONTENT: Dict[str, Any] = {
             {
                 "title": "Action 360 Conference",
                 "meta": "Rotary District 3234",
-                "desc": "New Perspective, New Connection, New Experience\n\nA dynamic gathering of Rotary members, business leaders, and professionals, bringing together inspiring voices, fresh ideas, and opportunities to make a meaningful impact.\n\nRegistration Fee: ₹4,999",
+                "desc": "New Perspective, New Connection, New Experience\n\nA dynamic gathering of Rotary members, business leaders, and professionals, bringing together inspiring voices, fresh ideas, and opportunities to make a meaningful impact.\n\nRegistration Fee: ₹4,237 + GST 18% (₹762). Total: ₹4,999",
                 "label": "Action 360 Conference",
                 "src": "images/action-360/about/slide-1.jpg",
                 "alt": "Action 360 Conference main stage and panel",
@@ -201,14 +202,16 @@ DEFAULT_CONTENT: Dict[str, Any] = {
         "ticket_title": "Action 360 Rotary International District 3234",
         "points": [
             "Main Conference — 7th March 2027",
+            "Youth conference — 6th March 2027 (8:30 AM to 5:30 PM)",
+            "Pre-conference — 6th March 2027 (6:00 PM to 10:00 PM)",
         ],
         "category": "Delegate",
-        "price_note": "GST included. Youth conference and Pre-conference can be added for each attendee during registration.",
+        "price_note": "Youth conference and Pre-conference can be added for each attendee during registration.",
         "conference_price": 4999,
         "youth_price": 1999,
         "pre_price": 1499,
-        "youth_label": "Youth conference — 6th March 2027",
-        "pre_label": "Pre conference — 6th March 2027",
+        "youth_label": "Youth conference — 6th March 2027 (8:30 AM to 5:30 PM)",
+        "pre_label": "Pre-conference — 6th March 2027 (6:00 PM to 10:00 PM)",
         "ticket_date": "7th March 2027",
         "register_brand": "Action 360 Conference",
         "register_meta": "ITC Grand Chola · 7th March, 2027",
@@ -365,6 +368,14 @@ def _is_generic_conference_title(value: Any) -> bool:
     return re.fullmatch(r"conference", str(value or "").strip(), re.I) is not None
 
 
+_REG_FEE_PLAIN_RE = re.compile(r"Registration Fee:\s*₹?\s*4,?999(?:/-)?", re.I)
+_REG_FEE_GST_COPY = "Registration Fee: ₹4,237 + GST 18% (₹762). Total: ₹4,999"
+
+
+def _rewrite_registration_fee_copy(value: Any) -> str:
+    return _REG_FEE_PLAIN_RE.sub(_REG_FEE_GST_COPY, str(value or ""))
+
+
 def _strip_goa_locations(content: Dict[str, Any]) -> Dict[str, Any]:
     """Keep published copy, but never show Goa as the event location."""
     defaults = DEFAULT_CONTENT
@@ -398,18 +409,9 @@ def _strip_goa_locations(content: Dict[str, Any]) -> Dict[str, Any]:
             registration.get("ticket_title") or ""
         ).strip() in {"Main Conference", "Conference"}:
             registration["ticket_title"] = dreg["ticket_title"]
-        points = registration.get("points")
-        if isinstance(points, list) and (
-            any(_mentions_december(item) for item in points)
-            or any(re.search(r"youth conference|pre-?conference", str(item or ""), re.I) for item in points)
-        ):
-            registration["points"] = list(dreg["points"])
-        if _mentions_december(registration.get("price_note")):
-            registration["price_note"] = dreg["price_note"]
-        if _mentions_december(registration.get("youth_label")) or str(registration.get("youth_label") or "").strip().lower() == "youth conference":
-            registration["youth_label"] = dreg["youth_label"]
-        if _mentions_december(registration.get("pre_label")) or str(registration.get("pre_label") or "").strip().lower() in {"pre conference", "pre-conference"}:
-            registration["pre_label"] = dreg["pre_label"]
+        registration["points"] = list(dreg["points"])
+        registration["youth_label"] = dreg["youth_label"]
+        registration["pre_label"] = dreg["pre_label"]
         registration["conference_price"] = int(dreg.get("conference_price") or 4999)
         registration["youth_price"] = int(dreg.get("youth_price") or 1999)
         registration["pre_price"] = int(dreg.get("pre_price") or 1499)
@@ -419,6 +421,11 @@ def _strip_goa_locations(content: Dict[str, Any]) -> Dict[str, Any]:
         slides = about.get("slides")
         if isinstance(slides, list) and _is_legacy_about(slides):
             about["slides"] = copy.deepcopy(DEFAULT_CONTENT["about"]["slides"])
+        slides = about.get("slides")
+        if isinstance(slides, list):
+            for slide in slides:
+                if isinstance(slide, dict) and slide.get("desc"):
+                    slide["desc"] = _rewrite_registration_fee_copy(slide["desc"])
     footer = content.get("footer")
     if isinstance(footer, dict):
         copy = str(footer.get("copy") or "")
@@ -727,6 +734,11 @@ def get_admin_landing(
     )
 
 
+def _require_a360_studio_admin(admin: User) -> None:
+    if not is_super_admin(admin):
+        raise HTTPException(status_code=403, detail=A360_STUDIO_FORBIDDEN)
+
+
 def _upsert_row(db: Session, slug: str, admin: User) -> AdminLandingPage:
     row = _row_or_none(db, slug)
     if row:
@@ -750,6 +762,7 @@ def put_admin_landing(
     db: Session = Depends(get_db),
     admin: User = Depends(get_current_admin),
 ):
+    _require_a360_studio_admin(admin)
     slug = _require_slug(slug)
     content = _sanitize_content(body.content)
     row = _upsert_row(db, slug, admin)
@@ -781,6 +794,7 @@ def publish_admin_landing(
     db: Session = Depends(get_db),
     admin: User = Depends(get_current_admin),
 ):
+    _require_a360_studio_admin(admin)
     slug = _require_slug(slug)
     row = _upsert_row(db, slug, admin)
     content = _sanitize_content(row.draft_json or DEFAULT_CONTENT)
@@ -811,6 +825,7 @@ async def upload_landing_image(
     db: Session = Depends(get_db),
     admin: User = Depends(get_current_admin),
 ):
+    _require_a360_studio_admin(admin)
     slug = _require_slug(slug)
     filename = file.filename or "image.jpg"
     if not is_allowed_image_filename(filename):
@@ -846,6 +861,7 @@ async def upload_landing_media(
     admin: User = Depends(get_current_admin),
 ):
     """Hero banner image or video for the Action 360 page."""
+    _require_a360_studio_admin(admin)
     slug = _require_slug(slug)
     filename = file.filename or "banner.bin"
     lower = filename.lower()
