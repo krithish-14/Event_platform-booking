@@ -5789,7 +5789,25 @@ async function initOrganizerDashboard() {
 	}
 
 	function sameTicketEvent(a, b) {
-		return !!(a && b && String(a) === String(b));
+		const left = String(a || "").replace(/-/g, "").trim().toLowerCase();
+		const right = String(b || "").replace(/-/g, "").trim().toLowerCase();
+		return !!(left && right && left === right);
+	}
+
+	function layoutBoundEventId(layout) {
+		return String((layout && (layout.event_id || layout.eventId)) || "").trim();
+	}
+
+	function layoutBelongsToEvent(layout, eventId) {
+		const stamped = layoutBoundEventId(layout);
+		if (!stamped || !eventId) return true;
+		return sameTicketEvent(stamped, eventId);
+	}
+
+	function stampTicketLayout(layout, eventId) {
+		const out = cloneTicketLayout(layout || {});
+		if (eventId) out.event_id = String(eventId);
+		return out;
 	}
 
 	function hydrateTicketLayoutFromDesign(d, eventId) {
@@ -5804,11 +5822,16 @@ async function initOrganizerDashboard() {
 		const draft = (d && d.ticket_layout_draft_json && typeof d.ticket_layout_draft_json === "object")
 			? d.ticket_layout_draft_json
 			: null;
-		const source = draft || published || {};
+		let source = draft || published || {};
+		if (source && !layoutBelongsToEvent(source, eid)) {
+			if (published && layoutBelongsToEvent(published, eid)) source = published;
+			else if (draft && layoutBelongsToEvent(draft, eid)) source = draft;
+			else source = {};
+		}
 		const tid = (d && d.ticket_template_id) || source.template_id || "classic";
-		ticketLayoutState = cloneTicketLayout(Object.assign({}, source, { template_id: tid }));
-		ticketPublishedLayoutState = published
-			? cloneTicketLayout(Object.assign({}, published, { template_id: published.template_id || tid }))
+		ticketLayoutState = stampTicketLayout(Object.assign({}, source, { template_id: tid }), eid);
+		ticketPublishedLayoutState = published && layoutBelongsToEvent(published, eid)
+			? stampTicketLayout(Object.assign({}, published, { template_id: published.template_id || tid }), eid)
 			: null;
 		ticketDraftDirty = !!(draft && published && JSON.stringify(draft) !== JSON.stringify(published));
 		if (draft && !published) ticketDraftDirty = true;
@@ -5842,7 +5865,8 @@ async function initOrganizerDashboard() {
 		if (!ticketLayoutState && window.JodTicketCanvas) {
 			ticketLayoutState = cloneTicketLayout(window.JodTicketCanvas.DEFAULT_LAYOUT);
 		}
-		return ticketLayoutState || { template_id: "classic", show_jod_logo: true };
+		const layout = ticketLayoutState || { template_id: "classic", show_jod_logo: true };
+		return stampTicketLayout(layout, activeEventId || ticketLayoutEventId);
 	}
 
 	function action360TicketQuestions() {
@@ -5854,7 +5878,6 @@ async function initOrganizerDashboard() {
 	}
 
 	function isAction360TicketContext() {
-		if (window.__jodA360StudioActive) return true;
 		const title = ((eventTitleInput && eventTitleInput.value) || "").trim();
 		return /action\s*360/i.test(title);
 	}
@@ -6032,7 +6055,10 @@ async function initOrganizerDashboard() {
 					if (ticketLayoutEventId && activeEventId && !sameTicketEvent(ticketLayoutEventId, activeEventId)) {
 						return;
 					}
-					ticketLayoutState = cloneTicketLayout(layout);
+					if (layout && !layoutBelongsToEvent(layout, activeEventId || ticketLayoutEventId)) {
+						return;
+					}
+					ticketLayoutState = stampTicketLayout(layout, activeEventId || ticketLayoutEventId);
 					ticketDraftDirty = true;
 					updateTicketPublishUi();
 					setTicketSaveStatus("Saving draft…", "is-saving");

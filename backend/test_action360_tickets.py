@@ -15,6 +15,81 @@ class Action360TicketFields(unittest.TestCase):
         self.assertTrue(is_action360_title("ACTION360"))
         self.assertTrue(is_action360_title("Action 360 Conference"))
         self.assertFalse(is_action360_title("Rotary Institute"))
+        self.assertFalse(is_action360_title("RI District 3234 Pongal Vizha"))
+        self.assertFalse(is_action360_title("Mannum Manamum Soil and Soul"))
+
+    def test_pongal_event_is_not_treated_as_action360(self):
+        from types import SimpleNamespace
+        from Services.ticket_pdf import _this_event_is_action360
+
+        official = SimpleNamespace(event_id="a360-host", linked_event_id="a360-public")
+        self.assertFalse(_this_event_is_action360(
+            "pongal-host",
+            public_title="RI District 3234 Pongal Vizha",
+            host_title="Mannum Manamum Soil and Soul",
+            official_host=official,
+        ))
+        self.assertFalse(_this_event_is_action360(
+            "a360-public",
+            public_title="RI District 3234 Pongal Vizha",
+            host_title="Pongal Vizha",
+            official_host=official,
+        ))
+        self.assertTrue(_this_event_is_action360(
+            "a360-host",
+            public_title="ACTION 360 Conference",
+            host_title="ACTION 360 Conference",
+            official_host=official,
+        ))
+        self.assertFalse(_this_event_is_action360(
+            "pongal-public",
+            public_title="RI District 3234 Pongal Vizha",
+            host_title="ACTION 360 Conference",
+            official_host=official,
+        ))
+
+    def test_pongal_rejects_action360_club_canvas(self):
+        from Services.ticket_pdf import _layout_usable_for_event
+
+        pongal = {
+            "canvas_mode": "custom",
+            "layout_version": 11,
+            "canvas_elements": [
+                {"type": "qr"},
+                {"type": "text", "form_question_id": "q_name", "form_label": "Member Full Name"},
+            ],
+        }
+        leaked = {
+            "canvas_mode": "custom",
+            "layout_version": 11,
+            "canvas_elements": [
+                {"type": "name"},
+                {"type": "text", "form_question_id": "a360_club", "form_label": "Club"},
+            ],
+        }
+        branded = {
+            "canvas_mode": "custom",
+            "layout_version": 11,
+            "background_image": "/media/ACTION360-poster.png",
+            "canvas_elements": [
+                {"type": "qr"},
+                {"type": "text", "text": "ACTION 360"},
+            ],
+        }
+        self.assertTrue(_layout_usable_for_event(pongal, is_action360=False))
+        self.assertFalse(_layout_usable_for_event(leaked, is_action360=False))
+        self.assertFalse(_layout_usable_for_event(branded, is_action360=False))
+        self.assertTrue(_layout_usable_for_event(leaked, is_action360=True))
+
+    def test_own_event_ids_do_not_include_foreign_host(self):
+        from types import SimpleNamespace
+        from Services.ticket_pdf import _own_event_id_set
+
+        host = SimpleNamespace(event_id="pongal-host", linked_event_id="pongal-public")
+        public = SimpleNamespace(id="pongal-public")
+        ids = _own_event_id_set("pongal-public", host, public)
+        self.assertEqual(ids, {"pongalhost", "pongalpublic"})
+        self.assertNotIn("a360host", ids)
 
     def test_field_answers_alias_club_and_ticket_type(self):
         answers = field_answers(
@@ -437,14 +512,20 @@ class Action360TicketFields(unittest.TestCase):
                     "published": old,
                     "draft": old,
                     "updated_at": datetime(2026, 12, 3, 12, 17, 11),
+                    "organizer_email": "owner@example.com",
+                    "host_event_id": "a360-host",
                 },
                 {
                     "title": "My New Event",
                     "published": new,
                     "draft": new,
                     "updated_at": datetime(2026, 12, 5, 13, 3, 45),
+                    "organizer_email": "owner@example.com",
+                    "host_event_id": "new-event",
                 },
-            ]
+            ],
+            owner_email="owner@example.com",
+            official_host_id="a360-host",
         )
         self.assertIsNotNone(picked)
         qids = [el.get("form_question_id") for el in picked["canvas_elements"]]
@@ -453,6 +534,117 @@ class Action360TicketFields(unittest.TestCase):
         self.assertIn("ticket_type", types)
         self.assertIn("name", types)
         self.assertEqual(picked["background_image"], "/api/media/new")
+
+    def test_official_row_uses_new_draft_over_old_published(self):
+        from datetime import datetime
+        from Services.ticket_pdf import _choose_a360_canvas
+
+        old = {
+            "canvas_mode": "custom",
+            "orientation": "portrait",
+            "layout_version": 11,
+            "background_image": "/api/media/old",
+            "canvas_elements": [
+                {"id": "qr", "type": "qr", "x": 33.0, "y": 75.8, "w": 34.0, "h": 13.7},
+                {"id": "jod_logo", "type": "jod_logo"},
+            ],
+        }
+        new = {
+            "canvas_mode": "custom",
+            "orientation": "portrait",
+            "layout_version": 11,
+            "background_image": "/api/media/new",
+            "canvas_elements": [
+                {"id": "qr", "type": "qr", "x": 57.0, "y": 70.5, "w": 30.7, "h": 17.4},
+                {"id": "name", "type": "name"},
+                {"id": "ticket_type", "type": "ticket_type"},
+                {"id": "form_a360_club", "type": "text", "form_question_id": "a360_club"},
+            ],
+        }
+        picked = _choose_a360_canvas(
+            [
+                {
+                    "title": "ACTION 360 Conference",
+                    "published": old,
+                    "draft": new,
+                    "updated_at": datetime(2026, 12, 8, 14, 0, 0),
+                    "organizer_email": "owner@example.com",
+                    "host_event_id": "a360-host",
+                }
+            ],
+            owner_email="owner@example.com",
+            official_host_id="a360-host",
+        )
+        self.assertEqual(picked["background_image"], "/api/media/new")
+        self.assertIn("ticket_type", [el.get("type") for el in picked["canvas_elements"]])
+
+    def test_other_host_pongal_canvas_is_not_used_for_action360(self):
+        from datetime import datetime
+        from Services.ticket_pdf import _choose_a360_canvas
+
+        a360 = {
+            "canvas_mode": "custom",
+            "orientation": "portrait",
+            "layout_version": 11,
+            "background_image": "/api/media/a360",
+            "canvas_elements": [
+                {"id": "qr", "type": "qr", "x": 57.0, "y": 70.5, "w": 30.7, "h": 17.4},
+                {"id": "name", "type": "name", "x": 13.5, "y": 76.7, "w": 34.1, "h": 5.0},
+                {"id": "ticket_type", "type": "ticket_type", "x": 0.6, "y": 70.5, "w": 60.0, "h": 5.0},
+                {
+                    "id": "form_a360_club",
+                    "type": "text",
+                    "form_question_id": "a360_club",
+                    "form_label": "Club",
+                },
+            ],
+        }
+        pongal = {
+            "canvas_mode": "custom",
+            "orientation": "portrait",
+            "layout_version": 11,
+            "background_image": "/api/media/pongal",
+            "canvas_elements": [
+                {"id": "qr", "type": "qr", "x": 33.0, "y": 75.8, "w": 34.0, "h": 13.7},
+                {
+                    "id": "form_q_1",
+                    "type": "text",
+                    "form_question_id": "a360_club",
+                    "form_label": "Club Name (Club ID)",
+                },
+                {
+                    "id": "form_q_2",
+                    "type": "text",
+                    "form_question_id": "q_name",
+                    "form_label": "Member Full Name",
+                },
+            ],
+        }
+        picked = _choose_a360_canvas(
+            [
+                {
+                    "title": "ACTION 360 - Rotary International District 3234 Conference",
+                    "published": a360,
+                    "draft": a360,
+                    "updated_at": datetime(2026, 12, 3, 12, 17, 11),
+                    "organizer_email": "owner@example.com",
+                    "host_event_id": "a360-host",
+                },
+                {
+                    "title": "Mannum Manamum Soil and Soul",
+                    "published": pongal,
+                    "draft": pongal,
+                    "updated_at": datetime(2026, 12, 8, 13, 3, 45),
+                    "organizer_email": "pongal-host@example.com",
+                    "host_event_id": "pongal-host",
+                },
+            ],
+            owner_email="owner@example.com",
+            official_host_id="a360-host",
+        )
+        self.assertIsNotNone(picked)
+        self.assertEqual(picked["background_image"], "/api/media/a360")
+        self.assertEqual(picked.get("_a360_host_event_id"), "a360-host")
 
     def test_host_canvas_prefers_draft_when_published_is_empty(self):
         from types import SimpleNamespace
@@ -473,6 +665,16 @@ class Action360TicketFields(unittest.TestCase):
         self.assertTrue(_layout_has_placed_canvas(draft))
         picked = _pick_design_canvas(SimpleNamespace(ticket_layout_json=published, ticket_layout_draft_json=draft))
         self.assertEqual(picked, draft)
+
+    def test_foreign_ticket_layout_stamp_is_rejected(self):
+        from types import SimpleNamespace
+        from APIs.host_events_api import _ticket_layout_stamp_ok
+
+        event = SimpleNamespace(event_id="a360-host", linked_event_id="public-a360")
+        self.assertTrue(_ticket_layout_stamp_ok({"event_id": "a360-host"}, event))
+        self.assertTrue(_ticket_layout_stamp_ok({"event_id": "public-a360"}, event))
+        self.assertTrue(_ticket_layout_stamp_ok({}, event))
+        self.assertFalse(_ticket_layout_stamp_ok({"event_id": "pongal-host"}, event))
 
     def test_host_canvas_stamp_survives_normalize(self):
         from types import SimpleNamespace

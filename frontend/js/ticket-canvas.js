@@ -781,10 +781,10 @@
 		if (isPlaceholderAnswer(value)) value = "";
 		const answered = answerForFormField(answers, el);
 		if (answered) value = answered;
-		const liveContext = answers && typeof answers === "object";
+		/* Empty stays empty here. The designer paints a ghost; live tickets stay blank. */
 		return {
 			label: label || "Field",
-			value: value || (liveContext ? "" : "Sample"),
+			value: value,
 		};
 	}
 
@@ -2588,22 +2588,32 @@
 		const portraitCard = custom && L.orientation === "portrait" && !eticketCard;
 		const landscapeCard = custom && L.orientation !== "portrait";
 		const withLabel = elementShowsLabel(el);
+		const designer = !this.readOnly;
+		const valueOnlyHtml = function (label, value, cls) {
+			const text = String(value || "").trim();
+			const ghost = designer && !text;
+			const shown = text || (ghost ? String(label || "Sample") : "");
+			return '<div class="' + cls + (ghost ? " tc-el-placeholder" : "") + '">' + escapeHtml(shown) + "</div>";
+		};
 		const field = function (label, value) {
 			if (!withLabel) {
-				return '<div class="tc-field is-value-only"><strong>' + escapeHtml(value) + "</strong></div>";
+				const text = String(value || "").trim();
+				const ghost = designer && !text;
+				const shown = text || (ghost ? String(label || "Sample") : "");
+				return '<div class="tc-field is-value-only"><strong' + (ghost ? ' class="tc-el-placeholder"' : "") + ">" + escapeHtml(shown) + "</strong></div>";
 			}
 			return '<div class="tc-field"><span>' + escapeHtml(label) + "</span><strong>" + escapeHtml(value) + "</strong></div>";
 		};
 		const row = function (label, value) {
 			/* Value-only uses plain text — avoids flex space-between pushing the value right. */
 			if (!withLabel) {
-				return '<div class="tc-el-text strong tc-value-only">' + escapeHtml(value) + "</div>";
+				return valueOnlyHtml(label, value, "tc-el-text strong tc-value-only");
 			}
 			return '<div class="tc-el-row"><span>' + escapeHtml(label) + "</span><strong>" + escapeHtml(value) + "</strong></div>";
 		};
 		const priceRow = function (label, value) {
 			if (!withLabel) {
-				return '<div class="tc-el-text strong tc-value-only">' + escapeHtml(value) + "</div>";
+				return valueOnlyHtml(label, value, "tc-el-text strong tc-value-only");
 			}
 			return '<div class="tc-el-price"><span class="tc-price-label">' + escapeHtml(label) + '</span><strong class="tc-price-value">' + escapeHtml(value) + "</strong></div>";
 		};
@@ -2948,6 +2958,8 @@
 				: '<button type="button" class="tc-node-remove" data-remove title="Delete" aria-label="Delete" tabindex="-1">&times;</button>';
 			const labeled = elementShowsLabel(el);
 			const canToggleLabel = isLabelableElement(el);
+			const valueOnlyEmpty = !self.readOnly && !labeled && canToggleLabel && isFormFieldElement(el) &&
+				!String(formFieldParts(el, self.formAnswers).value || "").trim();
 			const labelToggle = (self.readOnly || !canToggleLabel)
 				? ""
 				: ('<button type="button" class="tc-label-toggle' + (labeled ? "" : " is-value-only") + '" data-toggle-label title="' +
@@ -2964,6 +2976,7 @@
 					(align ? " is-align-" + align : "") +
 					(customFont ? " has-font-size" : "") +
 					(!labeled && canToggleLabel ? " is-value-only" : "") +
+					(valueOnlyEmpty ? " is-placeholder" : "") +
 					'" data-id="' + escapeHtml(el.id) + '" data-type="' + el.type +
 					'" style="left:' + el.x + "%;top:" + el.y + "%;width:" + el.w + "%;height:" + el.h +
 					"%;--tc-font-scale:" + scale + ";" + (customFont ? "--tc-font-px:" + fontPx + "px;" : "") + (paint ? "color:" + paint + ";" : "") +

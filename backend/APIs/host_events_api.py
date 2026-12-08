@@ -851,14 +851,18 @@ def _event_public_ids(db: Session, event_mgt: EventManagement) -> List[Any]:
         # different customer_id / UUID than Hosting. Hosting titles sometimes
         # omit "Action 360" (Rotary district name only).
         try:
-            extra = list(extra) + db.query(Event).filter(func.lower(Event.title).like("%action%360%")).all()
+            extra = list(extra) + (
+                db.query(Event).filter(func.lower(Event.title).like("%action%360%")).all()
+                if host_is_a360
+                else []
+            )
         except Exception:
             db.rollback()
         try:
             from APIs.admin_landing import _find_a360_event, _find_a360_host_event
-            a360_public = _find_a360_event(db)
-            a360_host = _find_a360_host_event(db)
-            if a360_public is not None:
+            a360_public = _find_a360_event(db) if host_is_a360 else None
+            a360_host = _find_a360_host_event(db) if host_is_a360 else None
+            if host_is_a360 and a360_public is not None:
                 extra.append(a360_public)
             if host_is_a360 and a360_host is not None:
                 if a360_host.event_id not in ids:
@@ -2437,6 +2441,25 @@ def save_manage_event(
     }
 
 
+def _compact_layout_event_id(value) -> str:
+    return str(value or "").replace("-", "").strip().lower()
+
+
+def _ticket_layout_stamp_ok(layout, event) -> bool:
+    """Reject a canvas that was saved for a different host's event."""
+    if not isinstance(layout, dict) or event is None:
+        return True
+    stamped = _compact_layout_event_id(layout.get("event_id"))
+    if not stamped:
+        return True
+    allowed = {
+        _compact_layout_event_id(getattr(event, "event_id", None)),
+        _compact_layout_event_id(getattr(event, "linked_event_id", None)),
+    }
+    allowed.discard("")
+    return stamped in allowed
+
+
 def _bind_ticket_layout_to_host_event(layout: dict, event) -> dict:
     """Stamp Admin Hosting event ids onto a published/draft canvas.
 
@@ -2449,6 +2472,8 @@ def _bind_ticket_layout_to_host_event(layout: dict, event) -> dict:
     linked = str(getattr(event, "linked_event_id", None) or "").strip()
     if linked:
         layout["linked_event_id"] = linked
+    else:
+        layout.pop("linked_event_id", None)
     return layout
 
 
@@ -2544,6 +2569,21 @@ def save_event_design(
 
     from Services.ticket_templates import normalize_ticket_layout, ticket_layout_publish_error
     premium = _organizer_is_premium(db, email_clean, customer_id, host_id)
+
+    if payload.ticket_layout_draft_json is not None and not _ticket_layout_stamp_ok(
+        payload.ticket_layout_draft_json, event
+    ):
+        raise HTTPException(
+            status_code=400,
+            detail="That ticket design belongs to a different event.",
+        )
+    if payload.ticket_layout_json is not None and not _ticket_layout_stamp_ok(
+        payload.ticket_layout_json, event
+    ):
+        raise HTTPException(
+            status_code=400,
+            detail="That ticket design belongs to a different event.",
+        )
 
     # Draft autosave — does not change attendee/PDF layout until publish.
     if payload.ticket_layout_draft_json is not None:

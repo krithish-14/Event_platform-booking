@@ -406,10 +406,51 @@
 		return title.indexOf("action360") >= 0;
 	}
 
+	function compactBrandText(value) {
+		return String(value || "").toLowerCase().replace(/[^a-z0-9]+/g, "");
+	}
+
+	function layoutLooksLikeAction360(layout) {
+		if (!layout || typeof layout !== "object") return false;
+		const els = Array.isArray(layout.canvas_elements) ? layout.canvas_elements : [];
+		if (els.some(function (el) {
+			if (!el) return false;
+			const blob = [
+				el.form_question_id, el.formQuestionId, el.id, el.form_label, el.formLabel
+			].map(function (v) { return String(v || "").toLowerCase(); }).join(" ");
+			return blob.indexOf("a360_club") >= 0 || blob.indexOf("a360_position") >= 0;
+		})) return true;
+		const branded = [
+			layout.background_image, layout.backgroundImage, layout.template_id, layout.name, layout.title
+		];
+		els.forEach(function (el) {
+			if (!el) return;
+			branded.push(el.text, el.label, el.form_label, el.formLabel);
+		});
+		return branded.some(function (value) {
+			return compactBrandText(value).indexOf("action360") >= 0;
+		});
+	}
+
+	function canvasForEvent(data) {
+		const layout = data && data.ticket_layout && typeof data.ticket_layout === "object"
+			? data.ticket_layout
+			: null;
+		if (!layout) return null;
+		if (!isAction360Event(data) && layoutLooksLikeAction360(layout)) return null;
+		return layout;
+	}
+
 	async function attachAction360HostCanvas(data) {
-		if (!data || !isAction360Event(data)) return data;
+		if (!data || !isAction360Event(data)) {
+			if (data && !isAction360Event(data) && layoutLooksLikeAction360(data.ticket_layout)) {
+				delete data.ticket_layout;
+			}
+			return data;
+		}
 		try {
-			const res = await fetch(getApiBase() + "/api/landing/action-360/ticket-layout", {
+			const eid = encodeURIComponent(String((data && (data.event_id || data.eventId)) || "").trim());
+			const res = await fetch(getApiBase() + "/api/landing/action-360/ticket-layout" + (eid ? ("?event_id=" + eid) : ""), {
 				cache: "no-store",
 				credentials: "include",
 				headers: { Accept: "application/json" }
@@ -608,9 +649,7 @@
 		const wrap = document.getElementById("ticketDesignedWrap");
 		const host = document.getElementById("ticketDesignedHost");
 		if (!wrap || !host) return;
-		const rawLayout = data && data.ticket_layout && typeof data.ticket_layout === "object"
-			? data.ticket_layout
-			: null;
+		const rawLayout = canvasForEvent(data);
 		const layout = hydrateTicketLayout(rawLayout, data);
 		const custom = hasHostCanvasLayout(layout);
 		if (!custom || !window.JodTicketCanvas) {

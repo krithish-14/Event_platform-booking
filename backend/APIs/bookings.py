@@ -150,6 +150,34 @@ def _lookup_public_event(db: Session, event_id):
         return None
 
 
+def _pick_linked_host_event(db: Session, matches, event_id):
+    """When several hosts link to the same catalog id, keep this event's host."""
+    rows = [row for row in (matches or []) if row is not None]
+    if not rows:
+        return None
+    if len(rows) == 1:
+        return rows[0]
+    try:
+        from Utils.action360_registration import is_action360_title
+    except Exception:
+        is_action360_title = lambda _title: False  # noqa: E731
+    public = _lookup_public_event(db, event_id)
+    pub_title = getattr(public, "title", "") if public is not None else ""
+    titled = [row for row in rows if _titles_match(getattr(row, "event_title", None), pub_title)]
+    if titled:
+        rows = titled
+    if pub_title and is_action360_title(pub_title):
+        a360 = [row for row in rows if is_action360_title(getattr(row, "event_title", None) or "")]
+        if a360:
+            rows = a360
+    else:
+        others = [row for row in rows if not is_action360_title(getattr(row, "event_title", None) or "")]
+        if others:
+            rows = others
+    rows.sort(key=lambda row: getattr(row, "updated_at", None) or datetime.min, reverse=True)
+    return rows[0]
+
+
 def _lookup_host_event(db: Session, event_id):
     eid = str(event_id or "").strip()
     if not eid:
@@ -166,15 +194,16 @@ def _lookup_host_event(db: Session, event_id):
         if row:
             return row
         # Public Event.id is often stored as linked_event_id on Hosting.
-        row = db.query(EventManagement).filter(
+        # Several hosts can share a catalog id — never return another user's row.
+        linked = db.query(EventManagement).filter(
             cast(EventManagement.linked_event_id, String) == eid
-        ).first()
-        if row:
-            return row
-        return db.query(EventManagement).filter(
-            func.lower(func.replace(cast(EventManagement.linked_event_id, String), "-", ""))
-            == compact
-        ).first()
+        ).all()
+        if not linked:
+            linked = db.query(EventManagement).filter(
+                func.lower(func.replace(cast(EventManagement.linked_event_id, String), "-", ""))
+                == compact
+            ).all()
+        return _pick_linked_host_event(db, linked, eid)
     except Exception:
         _safe_db_rollback(db)
         return None

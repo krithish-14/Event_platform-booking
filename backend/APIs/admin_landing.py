@@ -23,7 +23,7 @@ from sqlalchemy import func
 from sqlalchemy.orm import Session
 
 from Authentication.dependencies import get_current_admin, get_current_user_optional
-from APIs.admin_access import A360_STUDIO_FORBIDDEN, is_super_admin
+from APIs.admin_access import A360_STUDIO_FORBIDDEN, is_super_admin, super_admin_email
 from Models.admin_landing_page import AdminLandingPage
 from Models.base import get_db
 from Models.user import User
@@ -1033,9 +1033,10 @@ def _a360_host_score(row) -> int:
 
 
 def _find_a360_host_event(db: Session):
+    """Official Action 360 hosting row for the super admin — never another host's event."""
     from Models.event import Event
     from Models.event_management import EventManagement
-    from Utils.action360_registration import is_action360_title, titles_are_same_event
+    from Utils.action360_registration import is_action360_title
 
     rows = (
         db.query(EventManagement)
@@ -1054,6 +1055,7 @@ def _find_a360_host_event(db: Session):
         except Exception:
             recent = []
         rows = [row for row in recent if is_action360_title(getattr(row, "event_title", ""))]
+    rows = [row for row in rows if is_action360_title(getattr(row, "event_title", ""))]
     try:
         public_rows = (
             db.query(Event)
@@ -1063,8 +1065,7 @@ def _find_a360_host_event(db: Session):
     except Exception:
         public_rows = []
     public_ids = {str(row.id or "").replace("-", "").lower() for row in public_rows if getattr(row, "id", None)}
-    public_titles = [row.title for row in public_rows]
-    if public_ids or public_titles:
+    if public_ids:
         try:
             candidates = (
                 db.query(EventManagement)
@@ -1076,20 +1077,26 @@ def _find_a360_host_event(db: Session):
             candidates = []
         seen = {str(getattr(row, "event_id", "") or "") for row in rows}
         for row in candidates:
+            if not is_action360_title(getattr(row, "event_title", "")):
+                continue
             key = str(getattr(row, "event_id", "") or "")
-            if key in seen:
+            if not key or key in seen:
                 continue
             eid = key.replace("-", "").lower()
             lid = str(getattr(row, "linked_event_id", "") or "").replace("-", "").lower()
             if (eid and eid in public_ids) or (lid and lid in public_ids):
                 rows.append(row)
                 seen.add(key)
-                continue
-            if any(titles_are_same_event(getattr(row, "event_title", "") or "", title or "") for title in public_titles):
-                rows.append(row)
-                seen.add(key)
     if not rows:
         return None
+    owner = (super_admin_email() or "").strip().lower()
+    if owner:
+        owned = [
+            row for row in rows
+            if (getattr(row, "organizer_email", None) or "").strip().lower() == owner
+        ]
+        if owned:
+            rows = owned
     rows.sort(key=lambda row: (_a360_host_score(row), str(getattr(row, "created_at", "") or "")), reverse=True)
     return rows[0]
 
@@ -1652,11 +1659,11 @@ class A360VerifyBody(BaseModel):
 
 
 @public_router.get("/api/landing/action-360/ticket-layout")
-async def a360_ticket_layout(db: Session = Depends(get_db)):
-    """Newest Admin Hosting Action 360 canvas (including a design saved on another hosting row)."""
+async def a360_ticket_layout(event_id: Optional[str] = None, db: Session = Depends(get_db)):
+    """Official Action 360 host canvas only — never another organizer's ticket design."""
     from Services.ticket_pdf import a360_host_ticket_layout
 
-    layout = a360_host_ticket_layout(db)
+    layout = a360_host_ticket_layout(db, event_id)
     return {"ticket_layout": layout}
 
 
