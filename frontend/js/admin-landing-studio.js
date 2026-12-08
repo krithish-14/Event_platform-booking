@@ -286,8 +286,8 @@
 
 	function previewSrc(bust) {
 		var page = state.previewPage === "register"
-			? "action-360-register.html"
-			: "action-360-conference.html";
+			? "/action-360-register.html"
+			: "/action-360-conference.html";
 		var url = page + "?jodPreview=1";
 		if (bust) url += "&r=" + Date.now();
 		return url;

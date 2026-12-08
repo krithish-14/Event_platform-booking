@@ -75,6 +75,60 @@ function eventKeyFromUrl(url) {
 	return "";
 }
 
+const SITE_PAGES = new Set([
+	"404",
+	"about",
+	"account-setup",
+	"action-360-conference",
+	"action-360-register",
+	"admin-invite",
+	"admin-portal",
+	"agenda",
+	"category",
+	"dashboard",
+	"event-details",
+	"forgot-password",
+	"gallery",
+	"help",
+	"host-pending",
+	"index",
+	"login",
+	"makeup-boutique-workshop",
+	"movie",
+	"movie-ticket",
+	"movies",
+	"notifications",
+	"orders",
+	"organizer-dashboard",
+	"payment",
+	"privacy-policy",
+	"published-form",
+	"published_form",
+	"return-and-refund-policy",
+	"scanner",
+	"seat-booking",
+	"services",
+	"signup",
+	"terms-and-conditions",
+	"thank-you",
+	"theatre-dashboard",
+	"theatre-setup",
+	"theatre-status",
+	"ticket-details",
+	"verify-email",
+	"volunteer-invite",
+	"volunteer-portal",
+	"volunteer-scanner",
+	"wishlist",
+]);
+
+function pageStem(value) {
+	return String(value || "")
+		.replace(/\.html$/i, "")
+		.trim()
+		.toLowerCase();
+}
+
 function isPrettyEventCandidate(pathname) {
 	const path = String(pathname || "").replace(/\/+$/, "") || "/";
 	const parts = path.split("/").filter(Boolean);
@@ -82,7 +136,53 @@ function isPrettyEventCandidate(pathname) {
 	if (parts.length !== 1) return false;
 	const seg = parts[0];
 	if (!seg || seg.includes(".")) return false;
+	if (SITE_PAGES.has(pageStem(seg))) return false;
 	return true;
+}
+
+function staticAssetCandidates(url) {
+	const origin = url.origin;
+	const path = String(url.pathname || "").replace(/\/+$/, "") || "/";
+	const parts = path.split("/").filter(Boolean);
+	const query = url.search || "";
+	const out = [];
+	const add = (pathname) => {
+		out.push(new URL(pathname + query, origin).toString());
+	};
+	if (path === "/") {
+		add("/index.html");
+		add("/");
+		return out;
+	}
+	if (/\.html$/i.test(path)) add(path);
+	else if (parts.length === 1 && !parts[0].includes(".")) {
+		add(`/${parts[0]}.html`);
+		add(`/${parts[0]}`);
+	} else {
+		add(path);
+	}
+	if (parts.length === 2 && SITE_PAGES.has(pageStem(parts[0]))) {
+		const leaf = /\.html$/i.test(parts[1]) ? parts[1] : `${pageStem(parts[1])}.html`;
+		add(`/${leaf}`);
+	}
+	return out;
+}
+
+async function fetchStaticPage(env, request) {
+	if (!env || !env.ASSETS || typeof env.ASSETS.fetch !== "function") return null;
+	const url = new URL(request.url);
+	const seen = new Set();
+	for (const href of staticAssetCandidates(url)) {
+		if (seen.has(href)) continue;
+		seen.add(href);
+		try {
+			const res = await env.ASSETS.fetch(new Request(href, { method: "GET" }));
+			if (res && res.ok) return res;
+		} catch (_) {
+			/* try next candidate */
+		}
+	}
+	return null;
 }
 
 function canonicalEventPageUrl(event, siteOrigin, access) {
@@ -435,13 +535,13 @@ export default {
  if (isEventDetailsPath(url.pathname) || url.pathname.replace(/\/+$/, "").startsWith("/event-details/")) {
  return handleEventDetails(request, env);
  }
- if (isPrettyEventCandidate(url.pathname) && env && env.ASSETS && typeof env.ASSETS.fetch === "function") {
- const assetRes = await env.ASSETS.fetch(request);
- if (assetRes && assetRes.ok) return assetRes;
- return handleEventDetails(request, env);
- }
  if (isMoviePath(url.pathname) && env && env.ASSETS && typeof env.ASSETS.fetch === "function") {
  return handleMovie(request, env);
+ }
+ const staticRes = await fetchStaticPage(env, request);
+ if (staticRes) return staticRes;
+ if (isPrettyEventCandidate(url.pathname)) {
+ return handleEventDetails(request, env);
  }
  if (env && env.ASSETS && typeof env.ASSETS.fetch === "function") {
  return env.ASSETS.fetch(request);

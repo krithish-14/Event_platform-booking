@@ -228,12 +228,19 @@
 	const SECTION_KEY = "jod_admin_section";
 	const VALID_SECTIONS = ["overview", "host", "payment", "cancel", "host-data", "hosting", "support", "access"];
 
+	function hostingFrameSrc() {
+		const frame = document.getElementById("adminHostingFrame");
+		const raw = (frame && frame.getAttribute("data-src")) || "/organizer-dashboard.html?adminEmbed=1&v=180";
+		if (/^https?:\/\//i.test(raw) || raw.charAt(0) === "/") return raw;
+		return `/${raw.replace(/^\.\//, "")}`;
+	}
+
 	function ensureHostingFrame() {
 		const frame = document.getElementById("adminHostingFrame");
 		if (!frame) return;
-		const src = frame.getAttribute("data-src") || "organizer-dashboard.html?adminEmbed=1&v=179";
+		const src = hostingFrameSrc();
 		const current = frame.getAttribute("src") || "";
-		if (!current || current === "about:blank" || current.indexOf("v=177") === -1) {
+		if (!current || current === "about:blank" || current.indexOf("adminEmbed=1") === -1) {
 			frame.setAttribute("src", src);
 		}
 	}
