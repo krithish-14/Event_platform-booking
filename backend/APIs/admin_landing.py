@@ -97,6 +97,9 @@ A360_SESSIONS = (
 MAX_STR = 4000
 MAX_LIST = 80
 MAX_MEMBERS = 400
+MAX_HEADER_LOGOS = 8
+MAX_ABOUT_SLIDES = 12
+MAX_VENUE_SLIDES = 8
 
 DEFAULT_CONTENT: Dict[str, Any] = {
     "page_title": "Action 360 Conference | ITC Grand Chola",
@@ -597,8 +600,10 @@ def _strip_goa_locations(content: Dict[str, Any]) -> Dict[str, Any]:
 
 
 def _is_legacy_about(slides: Any) -> bool:
-    if not isinstance(slides, list) or not slides:
+    if not isinstance(slides, list):
         return True
+    if not slides:
+        return False
     first = slides[0] if isinstance(slides[0], dict) else {}
     meta = str(first.get("meta") or "")
     desc = str(first.get("desc") or "")
@@ -613,7 +618,7 @@ def _is_legacy_about(slides: Any) -> bool:
         return True
     if "Youth Conference" in titles or "Pre-Conference Evening" in titles or "Conference Programme Schedule" in titles:
         return True
-    return "Morning Session" not in titles or "Conference Venue" not in titles
+    return False
 
 
 def _defaults_for_slug(slug: str) -> Dict[str, Any]:
@@ -646,7 +651,7 @@ def _sanitize_site_content(raw: Any) -> Dict[str, Any]:
     logos_in = header.get("logos") if isinstance(header.get("logos"), list) else None
     if logos_in is not None:
         logos = []
-        for item in logos_in[:6]:
+        for item in logos_in[:MAX_HEADER_LOGOS]:
             row = item if isinstance(item, dict) else {}
             src_url = _clean_url(row.get("src")) or ""
             if "action-360" in src_url.lower():
@@ -657,9 +662,7 @@ def _sanitize_site_content(raw: Any) -> Dict[str, Any]:
                     "alt": _clean_str(row.get("alt"), 120),
                 }
             )
-        while len(logos) < 3:
-            logos.append({"src": "", "alt": ""})
-        base["header"]["logos"] = logos[:3]
+        base["header"]["logos"] = logos[:MAX_HEADER_LOGOS]
     if header.get("cta_label") is not None:
         base["header"]["cta_label"] = _clean_str(header.get("cta_label"), 40) or "Register Now"
 
@@ -689,7 +692,7 @@ def _sanitize_site_content(raw: Any) -> Dict[str, Any]:
     slides_in = about.get("slides") if isinstance(about.get("slides"), list) else None
     if slides_in is not None:
         slides = []
-        for item in slides_in[:4]:
+        for item in slides_in[:MAX_ABOUT_SLIDES]:
             row = item if isinstance(item, dict) else {}
             src_url = _clean_url(row.get("src"))
             if "action-360" in src_url.lower():
@@ -708,8 +711,7 @@ def _sanitize_site_content(raw: Any) -> Dict[str, Any]:
             if maps_url:
                 slide["maps_url"] = maps_url
             slides.append(slide)
-        if slides:
-            base["about"]["slides"] = slides
+        base["about"]["slides"] = slides
 
     venue = src.get("venue") if isinstance(src.get("venue"), dict) else {}
     if venue.get("eyebrow") is not None:
@@ -719,7 +721,7 @@ def _sanitize_site_content(raw: Any) -> Dict[str, Any]:
     venue_slides = venue.get("slides") if isinstance(venue.get("slides"), list) else None
     if venue_slides is not None:
         slides = []
-        for item in venue_slides[:8]:
+        for item in venue_slides[:MAX_VENUE_SLIDES]:
             row = item if isinstance(item, dict) else {}
             src_url = _clean_url(row.get("src"))
             if "action-360" in src_url.lower():
@@ -732,8 +734,7 @@ def _sanitize_site_content(raw: Any) -> Dict[str, Any]:
                     "lead": _clean_str(row.get("lead"), 400),
                 }
             )
-        if slides:
-            base["venue"]["slides"] = slides
+        base["venue"]["slides"] = slides
 
     registration = src.get("registration") if isinstance(src.get("registration"), dict) else {}
     for key in (
@@ -812,8 +813,7 @@ def _sanitize_content(raw: Any) -> Dict[str, Any]:
     logos_in = header.get("logos") if isinstance(header.get("logos"), list) else None
     if logos_in is not None:
         logos = []
-        defaults = DEFAULT_CONTENT["header"]["logos"]
-        for item in logos_in[:6]:
+        for item in logos_in[:MAX_HEADER_LOGOS]:
             row = item if isinstance(item, dict) else {}
             logos.append(
                 {
@@ -821,14 +821,7 @@ def _sanitize_content(raw: Any) -> Dict[str, Any]:
                     "alt": _clean_str(row.get("alt"), 120),
                 }
             )
-        while len(logos) < 3:
-            logos.append({"src": "", "alt": ""})
-        for index, row in enumerate(logos[:3]):
-            if not (row.get("src") or "").strip() and index < len(defaults):
-                row["src"] = defaults[index]["src"]
-                if not (row.get("alt") or "").strip():
-                    row["alt"] = defaults[index]["alt"]
-        base["header"]["logos"] = logos[:3]
+        base["header"]["logos"] = logos[:MAX_HEADER_LOGOS]
     if header.get("cta_label") is not None:
         base["header"]["cta_label"] = _clean_str(header.get("cta_label"), 40) or base["header"]["cta_label"]
 
@@ -845,21 +838,24 @@ def _sanitize_content(raw: Any) -> Dict[str, Any]:
         base["hero"]["banner_url"] = _clean_url(hero.get("banner_url"))
     if hero.get("bg_color") is not None:
         base["hero"]["bg_color"] = _clean_hex_color(hero.get("bg_color"))
-    if base["hero"].get("banner_mode") in {"default", ""} or not base["hero"].get("banner_url"):
-        base["hero"]["banner_mode"] = "image"
-        base["hero"]["banner_url"] = DEFAULT_CONTENT["hero"]["banner_url"]
-        base["hero"]["bg_color"] = DEFAULT_CONTENT["hero"]["bg_color"]
+    mode = str(base["hero"].get("banner_mode") or "").lower()
+    url = str(base["hero"].get("banner_url") or "")
+    if mode == "color":
+        pass
+    elif mode in {"image", "video"} and url:
+        pass
     else:
-        # Keep the conference page on the current Action 360 hero asset.
         base["hero"]["banner_mode"] = "image"
         base["hero"]["banner_url"] = DEFAULT_CONTENT["hero"]["banner_url"]
+        if not base["hero"].get("bg_color"):
+            base["hero"]["bg_color"] = DEFAULT_CONTENT["hero"]["bg_color"]
 
     about = src.get("about") if isinstance(src.get("about"), dict) else {}
     slides_in = about.get("slides") if isinstance(about.get("slides"), list) else None
     if slides_in is not None:
         slides = []
         default_slides = DEFAULT_CONTENT["about"]["slides"]
-        for index, item in enumerate(slides_in[:4]):
+        for index, item in enumerate(slides_in[:MAX_ABOUT_SLIDES]):
             row = item if isinstance(item, dict) else {}
             fallback = default_slides[index] if index < len(default_slides) else {}
             slide = {
@@ -867,7 +863,7 @@ def _sanitize_content(raw: Any) -> Dict[str, Any]:
                 "meta": _clean_str(row.get("meta"), 160),
                 "desc": _clean_str(row.get("desc"), 2000),
                 "label": _clean_str(row.get("label"), 80),
-                "src": _clean_url(row.get("src")) or fallback.get("src", ""),
+                "src": _clean_url(row.get("src")) or "",
                 "alt": _clean_str(row.get("alt"), 160) or fallback.get("alt", ""),
                 "cta": _clean_str(row.get("cta"), 80),
                 "cta_href": _clean_str(row.get("cta_href"), 80) or "action-360-register.html",
@@ -879,8 +875,7 @@ def _sanitize_content(raw: Any) -> Dict[str, Any]:
             if maps_url:
                 slide["maps_url"] = maps_url
             slides.append(slide)
-        if slides:
-            base["about"]["slides"] = slides
+        base["about"]["slides"] = slides
     if _is_legacy_about(base["about"]["slides"]):
         base["about"]["slides"] = copy.deepcopy(DEFAULT_CONTENT["about"]["slides"])
 
@@ -892,7 +887,7 @@ def _sanitize_content(raw: Any) -> Dict[str, Any]:
     venue_slides = venue.get("slides") if isinstance(venue.get("slides"), list) else None
     if venue_slides is not None:
         slides = []
-        for item in venue_slides[:8]:
+        for item in venue_slides[:MAX_VENUE_SLIDES]:
             row = item if isinstance(item, dict) else {}
             slides.append(
                 {
@@ -902,8 +897,7 @@ def _sanitize_content(raw: Any) -> Dict[str, Any]:
                     "lead": _clean_str(row.get("lead"), 400),
                 }
             )
-        if slides:
-            base["venue"]["slides"] = slides
+        base["venue"]["slides"] = slides
 
     registration = src.get("registration") if isinstance(src.get("registration"), dict) else {}
     for key in (

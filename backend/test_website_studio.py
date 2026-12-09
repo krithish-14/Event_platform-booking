@@ -85,17 +85,34 @@ class WebsiteStudioAccess(unittest.TestCase):
         self.assertEqual(len(srcs), 3)
         self.assertTrue(all("action-360/header" in src for src in srcs))
 
-    def test_a360_empty_header_logos_restore_defaults(self):
-        from APIs.admin_landing import DEFAULT_CONTENT, _sanitize_landing
+    def test_a360_empty_header_logos_can_be_removed(self):
+        from APIs.admin_landing import _sanitize_landing
+
+        cleaned = _sanitize_landing({"header": {"logos": []}}, "action-360")
+        self.assertEqual(cleaned["header"]["logos"], [])
+
+    def test_a360_keeps_custom_hero_image(self):
+        from APIs.admin_landing import _sanitize_landing
 
         cleaned = _sanitize_landing(
-            {"header": {"logos": [{"src": ""}, {"src": ""}, {"src": ""}]}},
+            {
+                "hero": {
+                    "banner_mode": "image",
+                    "banner_url": "/api/media/landing/hero.png",
+                }
+            },
             "action-360",
         )
-        self.assertEqual(
-            [row["src"] for row in cleaned["header"]["logos"]],
-            [row["src"] for row in DEFAULT_CONTENT["header"]["logos"]],
-        )
+        self.assertEqual(cleaned["hero"]["banner_url"], "/api/media/landing/hero.png")
+        self.assertEqual(cleaned["hero"]["banner_mode"], "image")
+
+    def test_about_slides_can_grow(self):
+        from APIs.admin_landing import _sanitize_landing
+
+        slides = [{"title": "One"}, {"title": "Two"}, {"title": "Three"}, {"title": "Four"}, {"title": "Five"}]
+        cleaned = _sanitize_landing({"about": {"slides": slides}}, "action-360")
+        self.assertEqual(len(cleaned["about"]["slides"]), 5)
+        self.assertEqual(cleaned["about"]["slides"][4]["title"], "Five")
 
     def test_site_header_logo_upload_is_kept(self):
         from APIs.admin_landing import _sanitize_landing

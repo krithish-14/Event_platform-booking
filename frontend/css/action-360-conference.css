@@ -242,7 +242,9 @@ button, a { -webkit-tap-highlight-color: transparent; }
 .brand-logo[hidden],
 .brand-logos img:not([src]),
 .brand-logos img[src=""],
-.footer-rotary-logo[hidden] {
+.footer-rotary-logo[hidden],
+.about[hidden],
+.venue[hidden] {
 	display: none !important;
 }
 .brand-logo-rotary { height: 78px; }

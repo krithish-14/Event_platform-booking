@@ -132,6 +132,25 @@
 		cur[parts[parts.length - 1]] = value;
 	}
 
+	function isStudioVisible(root) {
+		if (!root) return false;
+		var node = root;
+		while (node && node !== document.documentElement) {
+			if (node.hidden) return false;
+			if (node.getAttribute && node.getAttribute("hidden") != null) return false;
+			try {
+				if (node.style && node.style.display === "none") return false;
+			} catch (_) {}
+			if (node.classList && node.classList.contains("active-tab")) return true;
+			node = node.parentElement;
+		}
+		try {
+			return !!(root.offsetWidth || root.offsetHeight || root.getClientRects().length);
+		} catch (_) {
+			return true;
+		}
+	}
+
 	function sessionPark() {
 		var park = document.getElementById("evsessPark");
 		if (park) return park;
@@ -260,33 +279,135 @@
 		);
 	}
 
-	function ensureHeaderLogos() {
+	var MAX_LOGOS = 8;
+	var MAX_ABOUT = 12;
+	var MAX_VENUE = 8;
+
+	function ensureDraftLists() {
 		if (!state.draft) return;
 		if (!state.draft.header || typeof state.draft.header !== "object") state.draft.header = {};
 		if (!Array.isArray(state.draft.header.logos)) state.draft.header.logos = [];
-		while (state.draft.header.logos.length < 3) {
-			state.draft.header.logos.push({ src: "", alt: "Logo " + (state.draft.header.logos.length + 1) });
-		}
-		state.draft.header.logos = state.draft.header.logos.slice(0, 3).map(function (item, index) {
+		state.draft.header.logos = state.draft.header.logos.slice(0, MAX_LOGOS).map(function (item, index) {
 			var row = item && typeof item === "object" ? item : {};
-			return {
-				src: row.src || "",
-				alt: row.alt || ("Logo " + (index + 1))
-			};
+			return { src: row.src || "", alt: row.alt || ("Logo " + (index + 1)) };
 		});
+		if (!state.draft.hero || typeof state.draft.hero !== "object") state.draft.hero = {};
+		if (!state.draft.about || typeof state.draft.about !== "object") state.draft.about = {};
+		if (!Array.isArray(state.draft.about.slides)) state.draft.about.slides = [];
+		if (!state.draft.venue || typeof state.draft.venue !== "object") state.draft.venue = {};
+		if (!Array.isArray(state.draft.venue.slides)) state.draft.venue.slides = [];
+		if (!state.draft.gallery || typeof state.draft.gallery !== "object") state.draft.gallery = { images: [] };
+		if (!Array.isArray(state.draft.gallery.images)) state.draft.gallery.images = [];
+	}
+
+	function cardTop(title) {
+		return '<div class="a360-card-top"><h3>' + esc(title) + "</h3>";
+	}
+
+	function heroCard() {
+		return (
+			'<div class="a360-card">' +
+			cardTop("Hero") + "</div>" +
+			'<p class="a360-empty" style="padding:0 0 0.85rem">This is the top banner. Upload an image or video, or pick a colour. Save draft, then Publish.</p>' +
+			'<div class="a360-grid">' +
+			field("Eyebrow", "hero.eyebrow") +
+			field("Lead line", "hero.lead") +
+			field("Register button", "hero.cta_label") +
+			field("Browser tab title", "page_title") +
+			selectField("Background type", "hero.banner_mode", [
+				{ value: "default", label: "Default / none" },
+				{ value: "color", label: "Solid colour" },
+				{ value: "image", label: "Uploaded image" },
+				{ value: "video", label: "Uploaded video" },
+			]) +
+			colorField("Hero colour", "hero.bg_color") +
+			"</div>" +
+			imageField("Hero image", "hero.banner_url") +
+			videoField("Hero video", "hero.banner_url") +
+			"</div>"
+		);
 	}
 
 	function headerLogoCard() {
-		var labels = isA360()
-			? ["Rotary logo", "DSJ logo", "Impact logo"]
-			: ["Header logo 1", "Header logo 2", "Header logo 3"];
+		var logos = (state.draft.header && state.draft.header.logos) || [];
 		var html =
-			'<div class="a360-card"><h3>Header logos</h3>' +
-			'<p class="a360-empty" style="padding:0 0 0.85rem">These appear in the top-left of the conference page. PNG or WEBP with a transparent background works best. Upload, then Save draft or Publish.</p>';
-		for (var i = 0; i < 3; i += 1) {
-			html += imageField(labels[i], "header.logos." + i + ".src", "is-logo");
+			'<div class="a360-card">' +
+			cardTop("Header logos") + "</div>" +
+			'<p class="a360-empty" style="padding:0 0 0.85rem">Add or remove logos. They appear in the top-left of the website. PNG or WEBP with a transparent background works best.</p>';
+		logos.forEach(function (_logo, i) {
+			html +=
+				'<div class="a360-repeat" data-logo-index="' + i + '">' +
+				'<div class="a360-repeat-head"><strong>Logo ' + (i + 1) + '</strong>' +
+				'<button type="button" class="a360-btn ghost" data-remove-logo>Remove</button></div>' +
+				imageField("Image", "header.logos." + i + ".src", "is-logo") +
+				field("Alt text", "header.logos." + i + ".alt") +
+				"</div>";
+		});
+		if (!logos.length) html += '<p class="a360-empty">No header logos yet.</p>';
+		if (logos.length < MAX_LOGOS) {
+			html += '<button type="button" class="a360-btn ghost" data-add-logo>+ Add header logo</button>';
 		}
 		html += "</div>";
+		return html;
+	}
+
+	function aboutCards() {
+		var slides = ((state.draft.about && state.draft.about.slides) || []);
+		var html = slides.map(function (_slide, i) {
+			return (
+				'<div class="a360-card" data-about-index="' + i + '">' +
+				cardTop("About slide " + (i + 1)) +
+				'<button type="button" class="a360-btn ghost" data-remove-about>Remove</button></div>' +
+				imageField("Slide image", "about.slides." + i + ".src") +
+				'<div class="a360-grid">' +
+				field("Title", "about.slides." + i + ".title") +
+				field("Meta line", "about.slides." + i + ".meta") +
+				field("Description", "about.slides." + i + ".desc", true, "is-wide") +
+				field("Visual label", "about.slides." + i + ".label") +
+				field("Button label", "about.slides." + i + ".cta") +
+				field("Maps link", "about.slides." + i + ".maps_url") +
+				"</div></div>"
+			);
+		}).join("");
+		html +=
+			'<div class="a360-card a360-card-add">' +
+			(slides.length ? "" : '<p class="a360-empty">No about slides yet.</p>') +
+			(slides.length < MAX_ABOUT
+				? '<button type="button" class="a360-btn ghost" data-add-about>+ Add about slide</button>'
+				: "") +
+			"</div>";
+		return html;
+	}
+
+	function venueCards() {
+		var slides = ((state.draft.venue && state.draft.venue.slides) || []);
+		var html =
+			'<div class="a360-card">' +
+			cardTop("Venue") + "</div>" +
+			'<div class="a360-grid">' +
+			field("Section eyebrow", "venue.eyebrow") +
+			field("Maps link", "venue.maps_url") +
+			"</div></div>";
+		html += slides.map(function (_slide, i) {
+			return (
+				'<div class="a360-card" data-venue-index="' + i + '">' +
+				cardTop("Venue slide " + (i + 1)) +
+				'<button type="button" class="a360-btn ghost" data-remove-venue>Remove</button></div>' +
+				imageField("Photo", "venue.slides." + i + ".src") +
+				'<div class="a360-grid" style="margin-top:0.8rem">' +
+				field("Title", "venue.slides." + i + ".title") +
+				field("Caption", "venue.slides." + i + ".lead", true) +
+				field("Alt text", "venue.slides." + i + ".alt") +
+				"</div></div>"
+			);
+		}).join("");
+		html +=
+			'<div class="a360-card a360-card-add">' +
+			(slides.length ? "" : '<p class="a360-empty">No venue photos yet.</p>') +
+			(slides.length < MAX_VENUE
+				? '<button type="button" class="a360-btn ghost" data-add-venue>+ Add venue slide</button>'
+				: "") +
+			"</div>";
 		return html;
 	}
 
@@ -507,7 +628,9 @@
 			var fn = window[name];
 			if (typeof fn !== "function" || fn.__a360Preview) return;
 			var wrapped = function () {
+				collectAll();
 				var result = fn.apply(this, arguments);
+				if (state.draft && STUDIO_TABS.indexOf(currentStudioTab()) !== -1) renderAll();
 				syncPreviewVisibility();
 				return result;
 			};
@@ -527,18 +650,6 @@
 
 	function renderManage(root) {
 		parkSessionBuilder();
-		var slides = ((state.draft.about && state.draft.about.slides) || []);
-		var slideHtml = slides.map(function (slide, i) {
-			return (
-				'<div class="a360-card"><h3>About slide ' + (i + 1) + "</h3><div class=\"a360-grid\">" +
-				field("Title", "about.slides." + i + ".title") +
-				field("Meta line", "about.slides." + i + ".meta") +
-				field("Description", "about.slides." + i + ".desc", true, "is-wide") +
-				field("Visual label", "about.slides." + i + ".label") +
-				field("Button label", "about.slides." + i + ".cta") +
-				"</div></div>"
-			);
-		}).join("");
 		var points = ((state.draft.registration && state.draft.registration.points) || []).join("\n");
 		var sessionsCard = isA360()
 			? '<div class="a360-card" id="a360EvsessCard">' +
@@ -547,17 +658,16 @@
 				'<div id="a360EvsessMount"></div></div>'
 			: "";
 		root.innerHTML =
-			headHtml("Page content", "Update the words on the conference page. Save a draft, then publish when it should go live.") +
+			headHtml(
+				"Page content",
+				"Build the website in blocks. Add or remove logos, about slides, and venue photos the same way. Upload a hero image here. Save a draft, then publish when it should go live."
+			) +
 			barHtml() +
 			sessionsCard +
-			'<div class="a360-card"><h3>Hero</h3><div class="a360-grid">' +
-			field("Eyebrow", "hero.eyebrow") +
-			field("Lead line", "hero.lead") +
-			field("Register button", "hero.cta_label") +
-			field("Browser tab title", "page_title") +
-			"</div></div>" +
+			heroCard() +
 			headerLogoCard() +
-			slideHtml +
+			aboutCards() +
+			venueCards() +
 			'<div class="a360-card"><h3>Registration card (on the one-pager)</h3><div class="a360-grid">' +
 			field("Section eyebrow", "registration.eyebrow") +
 			field("Section title", "registration.section_title") +
@@ -579,18 +689,6 @@
 	}
 
 	function renderDesign(root) {
-		var venueSlides = ((state.draft.venue && state.draft.venue.slides) || []);
-		var venueHtml = venueSlides.map(function (_slide, i) {
-			return (
-				'<div class="a360-card"><h3>Venue slide ' + (i + 1) + "</h3>" +
-				imageField("Photo", "venue.slides." + i + ".src") +
-				'<div class="a360-grid" style="margin-top:0.8rem">' +
-				field("Title", "venue.slides." + i + ".title") +
-				field("Caption", "venue.slides." + i + ".lead", true) +
-				field("Alt text", "venue.slides." + i + ".alt") +
-				"</div></div>"
-			);
-		}).join("");
 		var gallery = ((state.draft.gallery && state.draft.gallery.images) || []);
 		var galleryHtml = gallery.length
 			? '<div class="a360-gallery-list">' +
@@ -604,33 +702,15 @@
 				"</div>"
 			: '<p class="a360-empty">No gallery photos yet. The live page keeps the “coming soon” note until you add images.</p>';
 		root.innerHTML =
-			headHtml("Images", "Upload header logos, the hero mark, venue photos, and gallery images. JPG, PNG, or WEBP up to 5 MB.") +
+			headHtml("Images", "Same add/remove blocks as Page content, plus gallery photos. JPG, PNG, or WEBP up to 5 MB.") +
 			barHtml() +
-			headerLogoCard() +
-			'<div class="a360-card"><h3>Hero banner</h3><div class="a360-grid">' +
-			selectField("Background type", "hero.banner_mode", [
-				{ value: "default", label: "Default stairs" },
-				{ value: "color", label: "Solid colour" },
-				{ value: "image", label: "Uploaded image" },
-				{ value: "video", label: "Uploaded video" },
-			]) +
-			colorField("Hero colour", "hero.bg_color") +
-			"</div>" +
-			imageField("Hero image", "hero.banner_url") +
-			videoField("Hero video", "hero.banner_url") +
-			"<p class=\"a360-empty\" style=\"padding:0.6rem 0 0\">Pick a type, then upload a video, an image, or choose a colour. Publish to show it on the live page.</p>" +
-			"</div>" +
+			heroCard() +
 			'<div class="a360-card"><h3>Hero logo</h3>' +
 			imageField(isA360() ? "Action 360 mark" : "Hero logo", "hero.logo_url") +
 			"</div>" +
-			'<div class="a360-card"><h3>About slide photos</h3>' +
-			"<p class=\"a360-empty\" style=\"padding:0 0 0.8rem\">Slide 1 is the conference overview, Slide 2 Youth, Slide 3 Pre-Conference Evening, Slide 4 Conference Day.</p>" +
-			imageField("Slide 1 — Conference", "about.slides.0.src") +
-			imageField("Slide 2 — Youth Conference", "about.slides.1.src") +
-			imageField("Slide 3 — Pre-Conference Evening", "about.slides.2.src") +
-			imageField("Slide 4 — Conference Day", "about.slides.3.src") +
-			"</div>" +
-			venueHtml +
+			headerLogoCard() +
+			aboutCards() +
+			venueCards() +
 			'<div class="a360-card"><h3>Gallery</h3>' +
 			field("Gallery title", "gallery.title") +
 			field("Empty-state text", "gallery.body", true) +
@@ -685,7 +765,7 @@
 
 	function renderAll() {
 		if (!state.draft) return;
-		ensureHeaderLogos();
+		ensureDraftLists();
 		var overview = document.getElementById("a360Studio-sectionOverview");
 		var manage = document.getElementById("a360Studio-sectionManage");
 		var design = document.getElementById("a360Studio-sectionDesign");
@@ -705,26 +785,32 @@
 		});
 	}
 
-	function collectFrom(root) {
+	function collectFrom(root, seen) {
 		if (!root || !state.draft) return;
+		seen = seen || {};
 		root.querySelectorAll("[data-path]").forEach(function (input) {
 			var path = input.getAttribute("data-path");
-			if (!path) return;
+			if (!path || seen[path]) return;
+			seen[path] = true;
 			var value = input.value;
 			if (input.getAttribute("data-kind") === "number") value = Number(value || 0);
 			setPath(state.draft, path, value);
 		});
 		var points = root.querySelector("[data-points]");
-		if (points) {
+		if (points && !seen["registration.points"]) {
+			seen["registration.points"] = true;
 			state.draft.registration.points = points.value.split(/\n+/).map(function (s) { return s.trim(); }).filter(Boolean);
 		}
 		var positions = root.querySelector("[data-positions]");
-		if (positions) {
+		if (positions && !seen["registration.positions"]) {
+			seen["registration.positions"] = true;
 			state.draft.registration.positions = positions.value.split(/\n+/).map(function (s) { return s.trim(); }).filter(Boolean);
 		}
 		root.querySelectorAll("[data-club-index]").forEach(function (card) {
 			var index = Number(card.getAttribute("data-club-index"));
-			if (!state.draft.registration.clubs[index]) return;
+			var clubKey = "registration.clubs." + index;
+			if (!state.draft.registration.clubs[index] || seen[clubKey]) return;
+			seen[clubKey] = true;
 			var nameInput = card.querySelector("[data-club-name]");
 			var membersInput = card.querySelector("[data-club-members]");
 			state.draft.registration.clubs[index].name = nameInput ? nameInput.value.trim() : "";
@@ -735,7 +821,14 @@
 	}
 
 	function collectAll() {
-		document.querySelectorAll(".a360-studio").forEach(collectFrom);
+		var seen = {};
+		var studios = Array.prototype.slice.call(document.querySelectorAll(".a360-studio"));
+		studios.sort(function (a, b) {
+			return (isStudioVisible(b) ? 1 : 0) - (isStudioVisible(a) ? 1 : 0);
+		});
+		studios.forEach(function (root) {
+			collectFrom(root, seen);
+		});
 	}
 
 	async function saveDraft(publish) {
@@ -857,6 +950,73 @@
 				var gIndex = Number(item && item.getAttribute("data-gallery-index"));
 				collectAll();
 				if (!Number.isNaN(gIndex)) state.draft.gallery.images.splice(gIndex, 1);
+				renderAll();
+				return;
+			}
+			if (event.target.closest("[data-add-logo]")) {
+				collectAll();
+				ensureDraftLists();
+				if (state.draft.header.logos.length < MAX_LOGOS) {
+					state.draft.header.logos.push({ src: "", alt: "Logo " + (state.draft.header.logos.length + 1) });
+				}
+				renderAll();
+				return;
+			}
+			var removeLogo = event.target.closest("[data-remove-logo]");
+			if (removeLogo) {
+				var logoCard = removeLogo.closest("[data-logo-index]");
+				var logoIndex = Number(logoCard && logoCard.getAttribute("data-logo-index"));
+				collectAll();
+				ensureDraftLists();
+				if (!Number.isNaN(logoIndex)) state.draft.header.logos.splice(logoIndex, 1);
+				renderAll();
+				return;
+			}
+			if (event.target.closest("[data-add-about]")) {
+				collectAll();
+				ensureDraftLists();
+				if (state.draft.about.slides.length < MAX_ABOUT) {
+					state.draft.about.slides.push({
+						title: "New section",
+						meta: "",
+						desc: "",
+						label: "New section",
+						src: "",
+						alt: "",
+						cta: "Register Now",
+						cta_href: isA360() ? "action-360-register.html" : "",
+						maps_url: ""
+					});
+				}
+				renderAll();
+				return;
+			}
+			var removeAbout = event.target.closest("[data-remove-about]");
+			if (removeAbout) {
+				var aboutCard = removeAbout.closest("[data-about-index]");
+				var aboutIndex = Number(aboutCard && aboutCard.getAttribute("data-about-index"));
+				collectAll();
+				ensureDraftLists();
+				if (!Number.isNaN(aboutIndex)) state.draft.about.slides.splice(aboutIndex, 1);
+				renderAll();
+				return;
+			}
+			if (event.target.closest("[data-add-venue]")) {
+				collectAll();
+				ensureDraftLists();
+				if (state.draft.venue.slides.length < MAX_VENUE) {
+					state.draft.venue.slides.push({ src: "", alt: "", title: "Venue", lead: "" });
+				}
+				renderAll();
+				return;
+			}
+			var removeVenue = event.target.closest("[data-remove-venue]");
+			if (removeVenue) {
+				var venueCard = removeVenue.closest("[data-venue-index]");
+				var venueIndex = Number(venueCard && venueCard.getAttribute("data-venue-index"));
+				collectAll();
+				ensureDraftLists();
+				if (!Number.isNaN(venueIndex)) state.draft.venue.slides.splice(venueIndex, 1);
 				renderAll();
 			}
 		});

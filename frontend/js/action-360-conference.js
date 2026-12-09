@@ -204,9 +204,15 @@
 	const nextBtn = document.getElementById("aboutNext");
 
 	if (about && slidesWrap) {
-		const slides = Array.from(slidesWrap.querySelectorAll(".about-slide"));
-		const dots = dotsWrap ? Array.from(dotsWrap.querySelectorAll(".about-dot")) : [];
-		const total = slides.length;
+		function slideEls() {
+			return Array.from(slidesWrap.querySelectorAll(".about-slide"));
+		}
+		function dotEls() {
+			return dotsWrap ? Array.from(dotsWrap.querySelectorAll(".about-dot")) : [];
+		}
+		function totalCount() {
+			return Math.max(slideEls().length, 1);
+		}
 		const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 		const venue = document.getElementById("venue");
 		const home = document.getElementById("home");
@@ -221,7 +227,7 @@
 		}
 
 		function unitScroll() {
-			return extraScroll() / total;
+			return extraScroll() / totalCount();
 		}
 
 		function docTop() {
@@ -233,26 +239,28 @@
 		}
 
 		function isPinned() {
+			if (about.hidden) return false;
 			const rect = about.getBoundingClientRect();
 			const vh = window.innerHeight || 1;
 			return rect.top <= 12 && rect.bottom >= vh - 4;
 		}
 
 		function topForSlide(index) {
-			const target = Math.max(0, Math.min(total - 1, index));
+			const target = Math.max(0, Math.min(totalCount() - 1, index));
 			return docTop() + unitScroll() * (target + 0.12);
 		}
 
 		function paint(next) {
+			const total = totalCount();
 			const target = Math.max(0, Math.min(total - 1, next));
-			slides.forEach((slide, index) => {
+			slideEls().forEach((slide, index) => {
 				slide.classList.toggle("is-active", index === target);
 				slide.classList.toggle("is-past", index < target);
 			});
 			active = target;
 			about.dataset.active = String(active);
 
-			dots.forEach((dot, index) => {
+			dotEls().forEach((dot, index) => {
 				const on = index === active;
 				dot.classList.toggle("is-active", on);
 				dot.setAttribute("aria-selected", on ? "true" : "false");
@@ -261,8 +269,10 @@
 
 		function syncFromScroll() {
 			if (locked) return;
+			if (about.hidden) return;
 			const rect = about.getBoundingClientRect();
 			if (rect.bottom <= 0 || rect.top >= window.innerHeight) return;
+			const total = totalCount();
 			const progress = scrolledThrough() / extraScroll();
 			const index = Math.min(total - 1, Math.max(0, Math.floor(progress * total + 0.001)));
 			paint(index);
@@ -277,7 +287,7 @@
 		}
 
 		function goToSlide(index) {
-			const target = Math.max(0, Math.min(total - 1, index));
+			const target = Math.max(0, Math.min(totalCount() - 1, index));
 			paint(target);
 			lockFor(STEP_LOCK_MS);
 			window.scrollTo({ top: topForSlide(target), behavior: scrollBehavior });
@@ -297,7 +307,7 @@
 
 		function step(direction) {
 			if (direction > 0) {
-				if (active >= total - 1) leaveDown();
+				if (active >= totalCount() - 1) leaveDown();
 				else goToSlide(active + 1);
 				return;
 			}
@@ -340,9 +350,14 @@
 			}
 		}
 
-		dots.forEach((dot) => {
-			dot.addEventListener("click", () => goToSlide(Number(dot.dataset.index)));
-		});
+		if (dotsWrap && !dotsWrap.dataset.jodBound) {
+			dotsWrap.dataset.jodBound = "1";
+			dotsWrap.addEventListener("click", (event) => {
+				const dot = event.target.closest(".about-dot");
+				if (!dot) return;
+				goToSlide(Number(dot.dataset.index));
+			});
+		}
 
 		if (nextBtn) {
 			nextBtn.addEventListener("click", () => step(1));
@@ -380,9 +395,16 @@
 	const venueLead = document.getElementById("venueLead");
 
 	if (venueWipe && venueDotsWrap && venueCopy && venueTitle && venueLead) {
-		const slides = Array.from(venueWipe.querySelectorAll(".venue-wipe-slide"));
-		const dots = Array.from(venueDotsWrap.querySelectorAll(".venue-wipe-dot"));
-		const total = slides.length;
+		if (venueWipe._jodVenueTimer) {
+			window.clearInterval(venueWipe._jodVenueTimer);
+			venueWipe._jodVenueTimer = null;
+		}
+		function getSlides() {
+			return Array.from(venueWipe.querySelectorAll(".venue-wipe-slide"));
+		}
+		function getDots() {
+			return Array.from(venueDotsWrap.querySelectorAll(".venue-wipe-dot"));
+		}
 		const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 		const WIPE_MS = 900;
 		const HOLD_MS = 4200;
@@ -415,7 +437,7 @@
 		let timer = null;
 
 		function paintDots() {
-			dots.forEach((dot, index) => {
+			getDots().forEach((dot, index) => {
 				const on = index === active;
 				dot.classList.toggle("is-active", on);
 				dot.setAttribute("aria-selected", on ? "true" : "false");
@@ -439,7 +461,10 @@
 		}
 
 		function setCopy(index, animate) {
-			const item = {
+			const list = (window.__a360VenueCopy && window.__a360VenueCopy.length)
+				? window.__a360VenueCopy
+				: fallbackCopy;
+			const item = list[index] || list[0] || {
 				title: HOTEL_TITLE,
 				lead: HOTEL_LEAD
 			};
@@ -465,16 +490,21 @@
 		}
 
 		function goTo(next) {
+			const slides = getSlides();
+			const total = slides.length;
+			if (!total) return;
 			const target = ((next % total) + total) % total;
 			if (target === active || busy) return;
 			const current = slides[active];
 			const incoming = slides[target];
+			if (!current || !incoming) return;
 			busy = true;
 
 			if (reduceMotion) {
 				current.classList.remove("is-active", "is-leaving");
 				incoming.classList.add("is-active");
 				active = target;
+				setCopy(target, false);
 				paintDots();
 				busy = false;
 				return;
@@ -488,6 +518,7 @@
 			window.setTimeout(() => {
 				current.classList.remove("is-leaving");
 				active = target;
+				setCopy(target, true);
 				paintDots();
 				busy = false;
 			}, WIPE_MS);
@@ -499,10 +530,16 @@
 
 		function startTimer() {
 			stopTimer();
+			if (getSlides().length < 2) return;
 			timer = window.setInterval(nextSlide, HOLD_MS);
+			venueWipe._jodVenueTimer = timer;
 		}
 
 		function stopTimer() {
+			if (venueWipe._jodVenueTimer) {
+				window.clearInterval(venueWipe._jodVenueTimer);
+				venueWipe._jodVenueTimer = null;
+			}
 			if (timer) {
 				window.clearInterval(timer);
 				timer = null;
@@ -511,43 +548,48 @@
 
 		const frame = venueWipe.querySelector(".venue-wipe-frame");
 
-		dots.forEach((dot) => {
-			dot.addEventListener("click", (event) => {
+		if (venueDotsWrap && !venueDotsWrap.dataset.jodBound) {
+			venueDotsWrap.dataset.jodBound = "1";
+			venueDotsWrap.addEventListener("click", (event) => {
+				const dot = event.target.closest(".venue-wipe-dot");
+				if (!dot) return;
 				event.stopPropagation();
 				stopTimer();
 				goTo(Number(dot.dataset.index));
 				startTimer();
 			});
-		});
+		}
 
-		if (frame) {
-			frame.addEventListener("click", (event) => {
-				if (event.target.closest(".venue-wipe-dot, .venue-maps")) return;
-				stopTimer();
-				nextSlide();
-				startTimer();
-			});
-			frame.setAttribute("role", "button");
-			frame.setAttribute("tabindex", "0");
-			frame.setAttribute("aria-label", "Next venue image");
-			frame.addEventListener("keydown", (event) => {
-				if (event.key === "Enter" || event.key === " ") {
-					event.preventDefault();
+		if (!venueWipe.dataset.jodVenueBound) {
+			venueWipe.dataset.jodVenueBound = "1";
+			if (frame) {
+				frame.addEventListener("click", (event) => {
+					if (event.target.closest(".venue-wipe-dot, .venue-maps")) return;
 					stopTimer();
 					nextSlide();
 					startTimer();
-				}
-			});
+				});
+				frame.setAttribute("role", "button");
+				frame.setAttribute("tabindex", "0");
+				frame.setAttribute("aria-label", "Next venue image");
+				frame.addEventListener("keydown", (event) => {
+					if (event.key === "Enter" || event.key === " ") {
+						event.preventDefault();
+						stopTimer();
+						nextSlide();
+						startTimer();
+					}
+				});
+			}
+			venueWipe.addEventListener("mouseenter", stopTimer);
+			venueWipe.addEventListener("mouseleave", startTimer);
+			const mapsBtn = document.getElementById("venueMaps");
+			if (mapsBtn) {
+				mapsBtn.addEventListener("click", (event) => event.stopPropagation());
+			}
 		}
 
-		venueWipe.addEventListener("mouseenter", stopTimer);
-		venueWipe.addEventListener("mouseleave", startTimer);
-
-		const mapsBtn = document.getElementById("venueMaps");
-		if (mapsBtn) {
-			mapsBtn.addEventListener("click", (event) => event.stopPropagation());
-		}
-
+		active = 0;
 		setCopy(0, false);
 		paintDots();
 		startTimer();
@@ -566,10 +608,8 @@
 	function applyPreviewContent(content) {
 		if (!window.JodAction360Landing) return;
 		window.JodAction360Landing.applyConference({ content: content });
-		if (!venueBooted) {
-			initVenueSlideshow();
-			venueBooted = true;
-		}
+		initVenueSlideshow();
+		venueBooted = true;
 	}
 
 	function bootLanding() {
