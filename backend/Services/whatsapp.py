@@ -442,6 +442,17 @@ def _meta_template_lang() -> str:
     return _env_first("WHATSAPP_CLOUD_TEMPLATE_LANG", "WHATSAPP_TEMPLATE_LANG") or "en"
 
 
+def public_ticket_pdf_url(qr_token: str) -> str:
+    """HTTPS URL Interakt can fetch: GET /api/tickets/public/{token}/pdf."""
+    token = (qr_token or "").strip()
+    if not token:
+        return ""
+    origin = (
+        _env_first("PUBLIC_API_ORIGIN", "API_PUBLIC_ORIGIN") or "https://api.jodevents.com"
+    ).rstrip("/")
+    return f"{origin}/api/tickets/public/{quote(token, safe='')}/pdf"
+
+
 def _publish_ticket_pdf(raw: bytes, filename: str) -> str:
     """Upload ticket PDF to R2 and return a public HTTPS URL (empty on failure)."""
     if not raw:
@@ -711,6 +722,8 @@ def send_booking_confirmation_whatsapp(
             raw = bytes(attachment_bytes) if isinstance(attachment_bytes, (bytes, bytearray)) else b""
             fname = (attachment_filename or "ticket.pdf").strip() or "ticket.pdf"
             pdf_url = _publish_ticket_pdf(raw, fname) if raw else ""
+            if not pdf_url:
+                pdf_url = public_ticket_pdf_url(str(merge.get("ticket_token") or ""))
             if pdf_url:
                 booking_ref = format_booking_id(booking_id)
                 sent, channel, message_id = send_interakt_template(
