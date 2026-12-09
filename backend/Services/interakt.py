@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import logging
 import os
+import re
 from typing import Any, Dict, Optional, Tuple
 
 import httpx
@@ -79,11 +80,26 @@ def split_phone(raw: Optional[str]) -> Tuple[str, str]:
     return country, digits.lstrip("0") or digits
 
 
+_PARAM_FALLBACK = {
+    "name": "Guest",
+    "event_name": "your event",
+    "event_date": "TBA",
+    "booking_ref": "JOD-00000000",
+}
+
+
+def _wa_param(value: str, fallback: str = "-") -> str:
+    """Interakt rejects tabs, newlines, and more than two consecutive spaces."""
+    text = re.sub(r"[\t\r\n]+", " ", str(value or ""))
+    text = re.sub(r" {2,}", " ", text).strip()
+    return (text[:1024] or fallback)[:1024]
+
+
 def _body_values(merge_info: Optional[Dict[str, str]]) -> list[str]:
     merge = merge_info or {}
     raw_keys = _env("INTERAKT_BODY_KEYS")
     keys = tuple(part.strip() for part in raw_keys.split(",") if part.strip()) or DEFAULT_BODY_KEYS
-    return [str(merge.get(key) or "")[:1024] for key in keys]
+    return [_wa_param(str(merge.get(key) or ""), _PARAM_FALLBACK.get(key, "-")) for key in keys]
 
 
 def build_template_payload(
@@ -195,12 +211,10 @@ def send_interakt_template(
             )
             return True, channel, message_id or None
         logger.warning(
-            "interakt_send_failed",
-            extra={
-                "endpoint": INTERAKT_MESSAGE_URL,
-                "status": res.status_code,
-                "body": body,
-            },
+            "interakt_send_failed status=%s body=%s",
+            res.status_code,
+            body,
+            extra={"endpoint": INTERAKT_MESSAGE_URL},
         )
     except Exception:
         logger.exception("interakt_send_error", extra={"endpoint": INTERAKT_MESSAGE_URL})

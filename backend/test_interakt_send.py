@@ -88,6 +88,28 @@ class InteraktPayloadTests(unittest.TestCase):
         )
         self.assertNotIn("buttonValues", payload["template"])
 
+    def test_body_values_collapse_extra_spaces(self):
+        with patch.dict(
+            os.environ,
+            {
+                "INTERAKT_TEMPLATE_NAME": "ticket_pdf_confirmation",
+                "INTERAKT_BODY_KEYS": "name,event_name,event_date",
+            },
+            clear=False,
+        ):
+            payload = build_template_payload(
+                to_phone="9876543210",
+                merge_info={
+                    "name": "Satheeshkumar M",
+                    "event_name": "Mannum Manamum   RI District 3234 Pongal Vizha",
+                    "event_date": "Sat, Jan 9, 2027, 08:30 AM",
+                },
+            )
+        self.assertEqual(
+            payload["template"]["bodyValues"],
+            ["Satheeshkumar M", "Mannum Manamum RI District 3234 Pongal Vizha", "Sat, Jan 9, 2027, 08:30 AM"],
+        )
+
 
 class InteraktSendHTTP(unittest.TestCase):
     @patch("Services.interakt.httpx.post")
