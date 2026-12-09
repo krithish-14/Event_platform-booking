@@ -22,6 +22,10 @@
 		previewPage: "conference",
 		previewDevice: "desktop",
 		previewTimer: null,
+		autosaveTimer: null,
+		pendingSave: null,
+		lastSavedJson: "",
+		ready: false,
 		refreshing: false,
 	};
 
@@ -338,6 +342,13 @@
 		if (!Array.isArray(state.draft.venue.slides)) state.draft.venue.slides = [];
 		if (!state.draft.gallery || typeof state.draft.gallery !== "object") state.draft.gallery = { images: [] };
 		if (!Array.isArray(state.draft.gallery.images)) state.draft.gallery.images = [];
+		if (!state.draft.registration || typeof state.draft.registration !== "object") state.draft.registration = {};
+		if (!state.draft.registration.price_label) {
+			state.draft.registration.price_label = isA360() ? "Main conference Price" : "Ticket price";
+		}
+		if (!state.draft.registration.register_cta) {
+			state.draft.registration.register_cta = "Register Now";
+		}
 	}
 
 	function cardTop(title) {
@@ -348,7 +359,7 @@
 		return (
 			'<div class="a360-card">' +
 			cardTop("Hero") + "</div>" +
-			'<p class="a360-empty" style="padding:0 0 0.85rem">This is the top banner. Upload an image or video, or pick a colour. Each upload shows the file size and image size. Save draft, then Publish.</p>' +
+			'<p class="a360-empty" style="padding:0 0 0.85rem">This is the top banner. Upload an image or video, or pick a colour. Each upload shows the file size and image size. Changes auto-save; Publish when the live page should update.</p>' +
 			'<div class="a360-grid">' +
 			field("Eyebrow", "hero.eyebrow") +
 			field("Lead line", "hero.lead") +
@@ -455,7 +466,7 @@
 		return (
 			'<div class="a360-bar">' +
 			'<div class="a360-bar-status" data-a360-status>' + esc(state.status) + "</div>" +
-			'<button type="button" class="a360-btn ghost" data-a360-save>Save draft</button>' +
+			'<button type="button" class="a360-btn ghost" data-a360-save>Save now</button>' +
 			'<button type="button" class="a360-btn gold" data-a360-publish>Publish to live page</button>' +
 			'<a class="a360-btn ghost" href="' + esc(state.pageUrl || conferencePage()) + '" target="_blank" rel="noopener">Open live page</a>' +
 			"</div>"
@@ -650,6 +661,23 @@
 	function schedulePreview() {
 		if (state.previewTimer) clearTimeout(state.previewTimer);
 		state.previewTimer = setTimeout(pushPreview, 160);
+		scheduleAutosave();
+	}
+
+	function draftFingerprint() {
+		try {
+			return JSON.stringify(state.draft || {});
+		} catch (_) {
+			return "";
+		}
+	}
+
+	function scheduleAutosave() {
+		if (!state.ready || !state.draft) return;
+		if (state.autosaveTimer) clearTimeout(state.autosaveTimer);
+		state.autosaveTimer = setTimeout(function () {
+			saveDraft(false, "auto");
+		}, 1400);
 	}
 
 	function applyPreviewShell() {
@@ -773,7 +801,7 @@
 		root.innerHTML =
 			headHtml(
 				"Page content",
-				"Build the website in blocks. Add or remove logos, about slides, and venue photos the same way. Upload a hero image here. Save a draft, then publish when it should go live."
+				"Build the website in blocks. Add or remove logos, about slides, and venue photos the same way. Uploads and text auto-save. Publish when the live page should update."
 			) +
 			barHtml() +
 			sessionsCard +
@@ -787,9 +815,15 @@
 			field("Date line", "registration.date_line") +
 			field("Ticket name", "registration.ticket_title") +
 			field("Category", "registration.category") +
+			field("Price row label", "registration.price_label") +
+			numberField("Ticket price (INR, GST included)", "registration.conference_price") +
+			field("Register button text", "registration.register_cta") +
 			'<label class="a360-field is-wide"><span>Included points (one per line)</span>' +
 			'<textarea data-points="registration.points">' + esc(points) + "</textarea></label>" +
 			field("Price note", "registration.price_note", true, "is-wide") +
+			(isA360()
+				? '<p class="a360-empty is-wide">Checkout still charges ₹4,999 / ₹1,999 / ₹1,499. The label, GST split, and button text above are what visitors see on this card.</p>'
+				: '<p class="a360-empty is-wide">The GST 18% split and total on the card follow this ticket price. This is display on your website — it does not change Action 360 Razorpay checkout.</p>') +
 			"</div></div>" +
 			'<div class="a360-card"><h3>Schedule & footer</h3><div class="a360-grid">' +
 			field("Schedule title", "schedule.title") +
@@ -860,9 +894,11 @@
 			) +
 			barHtml() +
 			'<div class="a360-card"><h3>Prices (INR, GST-inclusive totals)</h3><div class="a360-grid">' +
+			field("Price row label on conference page", "registration.price_label") +
 			numberField("Conference ticket", "registration.conference_price") +
 			numberField("Youth conference add-on", "registration.youth_price") +
 			numberField("Pre-conference add-on", "registration.pre_price") +
+			field("Register button text", "registration.register_cta") +
 			field("Youth label", "registration.youth_label") +
 			field("Pre-conference label", "registration.pre_label") +
 			field("Ticket date on register form", "registration.ticket_date") +
@@ -948,11 +984,17 @@
 		});
 	}
 
-	async function saveDraft(publish) {
-		if (!state.draft || state.saving) return;
+	async function saveDraft(publish, source) {
+		if (!state.draft) return;
+		if (state.saving) {
+			state.pendingSave = state.pendingSave === true || publish ? true : false;
+			return;
+		}
 		collectAll();
+		var snap = draftFingerprint();
+		if (!publish && snap && snap === state.lastSavedJson) return;
 		state.saving = true;
-		setStatus(publish ? "Publishing…" : "Saving draft…");
+		setStatus(publish ? "Publishing…" : (source === "auto" ? "Auto-saving…" : "Saving draft…"));
 		try {
 			var res = await adminFetch("/api/admin/landing/" + encodeURIComponent(state.slug), {
 				method: "PUT",
@@ -961,18 +1003,28 @@
 			});
 			var data = await res.json().catch(function () { return {}; });
 			if (!res.ok) throw new Error(apiError(data, "Save failed."));
-			state.draft = data.content || state.draft;
+			if (data.content) state.draft = data.content;
 			state.published = data.published_content || state.published;
 			state.publishedAt = data.published_at;
 			state.updatedAt = data.updated_at;
 			if (data.page_url) state.pageUrl = data.page_url;
 			if (data.register_url) state.registerUrl = data.register_url;
-			setStatus(publish ? "Published to your live website." : "Draft saved.");
+			state.lastSavedJson = draftFingerprint();
+			setStatus(
+				publish
+					? "Published to your live website."
+					: (source === "auto" ? "Auto-saved. Publish when the live page should update." : "Draft saved.")
+			);
 			pushPreview();
 		} catch (err) {
 			setStatus((err && err.message) || "Could not save.");
 		} finally {
 			state.saving = false;
+			if (state.pendingSave !== null) {
+				var nextPublish = state.pendingSave;
+				state.pendingSave = null;
+				saveDraft(nextPublish, source === "auto" && !nextPublish ? "auto" : source);
+			}
 		}
 	}
 
@@ -1226,6 +1278,18 @@
 		}
 	}
 
+	function hasCustomMedia(content) {
+		try {
+			var blob = JSON.stringify(content || "").toLowerCase();
+			return blob.indexOf("/api/media/") !== -1 ||
+				blob.indexOf("images/uploads/") !== -1 ||
+				blob.indexOf("assets.jodevents.com") !== -1 ||
+				blob.indexOf(".r2.dev/") !== -1;
+		} catch (_) {
+			return false;
+		}
+	}
+
 	function blankWebsiteContent() {
 		return {
 			page_title: "Your event",
@@ -1297,7 +1361,7 @@
 		var data = await res.json().catch(function () { return {}; });
 		if (!res.ok) throw new Error(apiError(data, "Could not load landing content."));
 		state.draft = clone(data.content);
-		if (!isA360() && looksLikeAction360(state.draft)) {
+		if (!isA360() && looksLikeAction360(state.draft) && !hasCustomMedia(state.draft)) {
 			state.draft = blankWebsiteContent();
 		}
 		state.published = data.published_content ? clone(data.published_content) : null;
@@ -1305,9 +1369,10 @@
 		state.updatedAt = data.updated_at;
 		if (data.page_url) state.pageUrl = data.page_url;
 		if (data.register_url) state.registerUrl = data.register_url;
+		state.lastSavedJson = draftFingerprint();
 		state.status = data.published_at
-			? "Loaded. Publish after you edit so the live page updates."
-			: "Loaded defaults. Publish when the live page should use these edits.";
+			? "Loaded. Edits auto-save. Publish when the live page should update."
+			: "Loaded defaults. Edits auto-save. Publish when the live page should use them.";
 	}
 
 	async function mount() {
@@ -1327,12 +1392,16 @@
 		setTimeout(hookTabs, 400);
 		syncPreviewVisibility();
 		window.addEventListener("resize", applyPreviewDevice);
+		document.addEventListener("visibilitychange", function () {
+			if (document.visibilityState === "hidden") saveDraft(false, "auto");
+		});
 		try {
 			await load();
 			renderAll();
 			syncPreviewVisibility();
 			pushPreview();
 			setTimeout(applyPreviewDevice, 40);
+			state.ready = true;
 		} catch (err) {
 			setStatus((err && err.message) || "Could not load website studio.");
 			document.querySelectorAll(".a360-studio").forEach(function (root) {

@@ -216,6 +216,8 @@ DEFAULT_CONTENT: Dict[str, Any] = {
             "Pre-conference — 6th March 2027 (6:00 PM to 10:00 PM)",
         ],
         "category": "Delegate",
+        "price_label": "Main conference Price",
+        "register_cta": "Register Now",
         "price_note": "Youth conference and Pre-conference can be added for each attendee during registration.",
         "conference_price": 4999,
         "youth_price": 1999,
@@ -345,6 +347,8 @@ GENERIC_WEBSITE_CONTENT: Dict[str, Any] = {
         "ticket_title": "Your event",
         "points": ["Add what the ticket includes."],
         "category": "Delegate",
+        "price_label": "Ticket price",
+        "register_cta": "Register Now",
         "price_note": "",
         "conference_price": 0,
         "youth_price": 0,
@@ -435,6 +439,19 @@ def _clean_maps_url(value: Any) -> str:
     return ""
 
 
+def _is_allowed_media_host(host: str) -> bool:
+    host = (host or "").lower()
+    if not host:
+        return False
+    if host == "jodevents.com" or host.endswith(".jodevents.com"):
+        return True
+    if host.endswith(".r2.dev") or host.endswith(".r2.cloudflarestorage.com"):
+        return True
+    if host.endswith(".imagedelivery.net"):
+        return True
+    return False
+
+
 def _clean_url(value: Any) -> str:
     text = _clean_str(value, 800)
     if not text:
@@ -449,9 +466,9 @@ def _clean_url(value: Any) -> str:
     if text.startswith("https://") or text.startswith("http://"):
         parsed = urlparse(text)
         host = (parsed.hostname or "").lower()
-        if host == "jodevents.com" or host.endswith(".jodevents.com"):
+        if _is_allowed_media_host(host):
             return text
-        if parsed.path.startswith("/api/media/"):
+        if parsed.path.startswith("/api/media/") or parsed.path.startswith("/images/"):
             return text
         return ""
     if text.startswith("/") and not text.startswith("//"):
@@ -635,6 +652,26 @@ def _is_action360_seed(content: Any) -> bool:
     return "images/action-360" in blob or "action 360" in blob
 
 
+def _has_custom_media(content: Any) -> bool:
+    """True when the payload has uploaded media, not the Action 360 bundled files."""
+    try:
+        blob = json.dumps(content or "").lower()
+    except TypeError:
+        return False
+    if "/api/media/" in blob or "images/uploads/" in blob:
+        return True
+    if "assets.jodevents.com" in blob or ".r2.dev/" in blob:
+        return True
+    return False
+
+
+def _site_media_url(value: Any) -> str:
+    url = _clean_url(value)
+    if "action-360" in url.lower():
+        return ""
+    return url
+
+
 def _sanitize_landing(raw: Any, slug: str) -> Dict[str, Any]:
     if slug == A360_LANDING_SLUG:
         return _sanitize_content(raw)
@@ -643,7 +680,9 @@ def _sanitize_landing(raw: Any, slug: str) -> Dict[str, Any]:
 
 def _sanitize_site_content(raw: Any) -> Dict[str, Any]:
     src = raw if isinstance(raw, dict) else {}
-    if _is_action360_seed(src):
+    # Keep the editor's own copy. Only drop Action 360 bundled image URLs,
+    # never replace the whole payload — that was wiping uploaded logos on Publish.
+    if _is_action360_seed(src) and not _has_custom_media(src):
         src = {}
     base = copy.deepcopy(GENERIC_WEBSITE_CONTENT)
 
@@ -653,12 +692,9 @@ def _sanitize_site_content(raw: Any) -> Dict[str, Any]:
         logos = []
         for item in logos_in[:MAX_HEADER_LOGOS]:
             row = item if isinstance(item, dict) else {}
-            src_url = _clean_url(row.get("src")) or ""
-            if "action-360" in src_url.lower():
-                src_url = ""
             logos.append(
                 {
-                    "src": src_url,
+                    "src": _site_media_url(row.get("src")),
                     "alt": _clean_str(row.get("alt"), 120),
                 }
             )
@@ -671,21 +707,17 @@ def _sanitize_site_content(raw: Any) -> Dict[str, Any]:
         if hero.get(key) is not None:
             base["hero"][key] = _clean_str(hero.get(key), 240 if key != "lead" else 400)
     if hero.get("logo_url") is not None:
-        logo_url = _clean_url(hero.get("logo_url"))
-        if "action-360" in logo_url.lower():
-            logo_url = ""
-        base["hero"]["logo_url"] = logo_url
+        base["hero"]["logo_url"] = _site_media_url(hero.get("logo_url"))
     if hero.get("banner_mode") is not None:
         mode = _clean_str(hero.get("banner_mode"), 20).lower()
         base["hero"]["banner_mode"] = mode if mode in {"default", "image", "video", "color"} else "color"
     if hero.get("banner_url") is not None:
-        base["hero"]["banner_url"] = _clean_url(hero.get("banner_url"))
+        base["hero"]["banner_url"] = _site_media_url(hero.get("banner_url"))
     if hero.get("bg_color") is not None:
         base["hero"]["bg_color"] = _clean_hex_color(hero.get("bg_color"), "#0f172a")
     if base["hero"].get("banner_mode") in {"default", ""}:
         base["hero"]["banner_mode"] = "color" if not base["hero"].get("banner_url") else "image"
-    if "action-360" in str(base["hero"].get("banner_url") or "").lower():
-        base["hero"]["banner_url"] = ""
+    if not base["hero"].get("banner_url") and base["hero"].get("banner_mode") in {"image", "video"}:
         base["hero"]["banner_mode"] = "color"
 
     about = src.get("about") if isinstance(src.get("about"), dict) else {}
@@ -694,18 +726,18 @@ def _sanitize_site_content(raw: Any) -> Dict[str, Any]:
         slides = []
         for item in slides_in[:MAX_ABOUT_SLIDES]:
             row = item if isinstance(item, dict) else {}
-            src_url = _clean_url(row.get("src"))
-            if "action-360" in src_url.lower():
-                src_url = ""
+            href = _clean_str(row.get("cta_href"), 80)
+            if "action-360" in href.lower():
+                href = ""
             slide = {
                 "title": _clean_str(row.get("title"), 120),
                 "meta": _clean_str(row.get("meta"), 160),
                 "desc": _clean_str(row.get("desc"), 2000),
                 "label": _clean_str(row.get("label"), 80),
-                "src": src_url,
+                "src": _site_media_url(row.get("src")),
                 "alt": _clean_str(row.get("alt"), 160),
                 "cta": _clean_str(row.get("cta"), 80) or "Register Now",
-                "cta_href": _clean_str(row.get("cta_href"), 80),
+                "cta_href": href,
             }
             maps_url = _clean_maps_url(row.get("maps_url"))
             if maps_url:
@@ -723,12 +755,9 @@ def _sanitize_site_content(raw: Any) -> Dict[str, Any]:
         slides = []
         for item in venue_slides[:MAX_VENUE_SLIDES]:
             row = item if isinstance(item, dict) else {}
-            src_url = _clean_url(row.get("src"))
-            if "action-360" in src_url.lower():
-                src_url = ""
             slides.append(
                 {
-                    "src": src_url,
+                    "src": _site_media_url(row.get("src")),
                     "alt": _clean_str(row.get("alt"), 160),
                     "title": _clean_str(row.get("title"), 120),
                     "lead": _clean_str(row.get("lead"), 400),
@@ -743,6 +772,8 @@ def _sanitize_site_content(raw: Any) -> Dict[str, Any]:
         "date_line",
         "ticket_title",
         "category",
+        "price_label",
+        "register_cta",
         "price_note",
         "youth_label",
         "pre_label",
@@ -789,8 +820,8 @@ def _sanitize_site_content(raw: Any) -> Dict[str, Any]:
         images = []
         for item in images_in[:24]:
             row = item if isinstance(item, dict) else {"url": item}
-            url = _clean_url(row.get("url") or row.get("src"))
-            if not url or "action-360" in url.lower():
+            url = _site_media_url(row.get("url") or row.get("src"))
+            if not url:
                 continue
             images.append({"url": url, "alt": _clean_str(row.get("alt"), 160)})
         base["gallery"]["images"] = images
@@ -906,6 +937,8 @@ def _sanitize_content(raw: Any) -> Dict[str, Any]:
         "date_line",
         "ticket_title",
         "category",
+        "price_label",
+        "register_cta",
         "price_note",
         "youth_label",
         "pre_label",
@@ -1035,7 +1068,11 @@ def get_admin_landing(
     if not row:
         return _payload(slug=slug, content=defaults, published=None, source="defaults")
     raw_draft = row.draft_json or defaults
-    if slug != A360_LANDING_SLUG and _is_action360_seed(raw_draft):
+    if (
+        slug != A360_LANDING_SLUG
+        and _is_action360_seed(raw_draft)
+        and not _has_custom_media(raw_draft)
+    ):
         draft = copy.deepcopy(GENERIC_WEBSITE_CONTENT)
     else:
         draft = _sanitize_landing(raw_draft, slug)

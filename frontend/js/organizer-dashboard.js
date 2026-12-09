@@ -2160,10 +2160,10 @@ async function initOrganizerDashboard() {
 			}
 			const css = document.createElement("link");
 			css.rel = "stylesheet";
-			css.href = "/css/admin-landing-studio.css?v=9";
+			css.href = "/css/admin-landing-studio.css?v=10";
 			document.head.appendChild(css);
 			const script = document.createElement("script");
-			script.src = "/js/admin-landing-studio.js?v=16";
+			script.src = "/js/admin-landing-studio.js?v=17";
 			script.onload = mountStudio;
 			script.onerror = function () {
 				console.error("Action 360 studio failed to load.");

@@ -614,6 +614,19 @@
 		}
 	}
 
+	function showUnpublishedNotice() {
+		if (document.getElementById("jodSiteUnpublished")) return;
+		var el = document.createElement("div");
+		el.id = "jodSiteUnpublished";
+		el.setAttribute("role", "status");
+		el.style.cssText =
+			"position:relative;z-index:80;margin:2rem auto;max-width:40rem;padding:1.5rem 1.25rem;" +
+			"background:#fff;border:1px solid #e2e8f0;border-radius:16px;text-align:center;" +
+			"font-family:system-ui,sans-serif;color:#0f172a";
+		el.innerHTML = "<p style=\"margin:0;font-weight:700\">This website is not published yet.</p>";
+		document.body.insertBefore(el, document.body.firstChild);
+	}
+
 	var venueBooted = false;
 	function applyPreviewContent(content) {
 		if (!window.JodAction360Landing) return;
@@ -643,8 +656,14 @@
 		}
 		window.JodAction360Landing.fetchPublished().then(function (data) {
 			try { window.JodAction360Landing.applyConference(data); } catch (_) {}
+			if (!data && window.JodAction360Landing && !window.JodAction360Landing.isAction360()) {
+				showUnpublishedNotice();
+			}
 			initVenueSlideshow();
 		}).catch(function () {
+			if (window.JodAction360Landing && !window.JodAction360Landing.isAction360()) {
+				showUnpublishedNotice();
+			}
 			initVenueSlideshow();
 		});
 	}

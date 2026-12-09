@@ -167,7 +167,8 @@ html.admin-embed .a360-studio {
 	gap: 0.32rem;
 }
 
-.a360-field.is-wide { grid-column: 1 / -1; }
+.a360-field.is-wide,
+.a360-empty.is-wide { grid-column: 1 / -1; }
 
 .a360-field span {
 	font-size: 0.78rem;

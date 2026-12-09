@@ -135,3 +135,58 @@ class WebsiteStudioAccess(unittest.TestCase):
         self.assertEqual(logos[0]["alt"], "Club")
         self.assertEqual(logos[1]["src"], "")
         self.assertNotIn("action-360", json.dumps(cleaned).lower())
+
+    def test_site_keeps_uploads_when_action360_text_remains(self):
+        from APIs.admin_landing import _has_custom_media, _sanitize_landing
+
+        payload = {
+            "page_title": "Action 360 alumni night",
+            "header": {
+                "logos": [
+                    {"src": "https://assets.jodevents.com/images/uploads/club.png", "alt": "Club"},
+                    {"src": "images/action-360/header/logo-dsj-tribe-clear.png", "alt": "Old"},
+                ]
+            },
+            "hero": {
+                "banner_mode": "image",
+                "banner_url": "/api/media/landing/hero.png",
+            },
+            "about": {
+                "slides": [
+                    {
+                        "title": "Hello",
+                        "src": "/api/media/landing/about.png",
+                        "cta_href": "action-360-register.html",
+                    }
+                ]
+            },
+            "registration": {
+                "price_label": "Main ticket",
+                "register_cta": "Book a seat",
+                "conference_price": 2500,
+            },
+        }
+        self.assertTrue(_has_custom_media(payload))
+        cleaned = _sanitize_landing(payload, "site-developer-jodbs")
+        self.assertEqual(cleaned["page_title"], "Action 360 alumni night")
+        self.assertEqual(cleaned["header"]["logos"][0]["src"], "https://assets.jodevents.com/images/uploads/club.png")
+        self.assertEqual(cleaned["header"]["logos"][1]["src"], "")
+        self.assertEqual(cleaned["hero"]["banner_url"], "/api/media/landing/hero.png")
+        self.assertEqual(cleaned["about"]["slides"][0]["src"], "/api/media/landing/about.png")
+        self.assertEqual(cleaned["about"]["slides"][0]["cta_href"], "")
+        self.assertEqual(cleaned["registration"]["price_label"], "Main ticket")
+        self.assertEqual(cleaned["registration"]["register_cta"], "Book a seat")
+        self.assertEqual(cleaned["registration"]["conference_price"], 2500)
+
+    def test_clean_url_allows_cdn_hosts(self):
+        from APIs.admin_landing import _clean_url
+
+        self.assertEqual(
+            _clean_url("https://assets.jodevents.com/images/uploads/a.jpg"),
+            "https://assets.jodevents.com/images/uploads/a.jpg",
+        )
+        self.assertEqual(
+            _clean_url("https://pub-abc123.r2.dev/images/uploads/a.jpg"),
+            "https://pub-abc123.r2.dev/images/uploads/a.jpg",
+        )
+        self.assertEqual(_clean_url("https://evil.example/x.jpg"), "")

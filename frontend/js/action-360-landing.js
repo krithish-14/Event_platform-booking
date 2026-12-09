@@ -349,12 +349,25 @@
 		return "₹" + Math.round(Number(n) || 0).toLocaleString("en-IN");
 	}
 
-	function gstSplit(kind, inclusiveTotal) {
-		var unit = GST_UNITS[kind] || GST_UNITS.conference;
+	function gstFromInclusive(inclusiveTotal) {
 		var total = Math.round(Number(inclusiveTotal) || 0);
 		if (total <= 0) return { base: 0, gst: 0, total: 0, qty: 0 };
-		var qty = Math.max(1, Math.round(total / unit.total));
-		return { base: unit.base * qty, gst: unit.gst * qty, total: unit.total * qty, qty: qty };
+		var base = Math.round(total / 1.18);
+		var gst = total - base;
+		return { base: base, gst: gst, total: total, qty: 1 };
+	}
+
+	function gstSplit(kind, inclusiveTotal) {
+		var total = Math.round(Number(inclusiveTotal) || 0);
+		if (total <= 0) return { base: 0, gst: 0, total: 0, qty: 0 };
+		if (isA360Landing()) {
+			var unit = GST_UNITS[kind] || GST_UNITS.conference;
+			if (unit.total && (total === unit.total || total % unit.total === 0)) {
+				var qty = Math.max(1, Math.round(total / unit.total));
+				return { base: unit.base * qty, gst: unit.gst * qty, total: unit.total * qty, qty: qty };
+			}
+		}
+		return gstFromInclusive(total);
 	}
 
 	function gstSplitText(kind, inclusiveTotal) {
@@ -654,12 +667,28 @@
 			}).join("");
 		}
 		setText(document.querySelector(".ticket-card-category"), reg.category);
+		var priceLabelEl = document.querySelector('[data-price-row="conference"] [data-price-label], [data-price-row="conference"] > span:first-child');
+		if (priceLabelEl) {
+			setText(
+				priceLabelEl,
+				reg.price_label || (isA360Landing() ? "Main conference Price" : "Ticket price")
+			);
+		}
 		function setPriceRow(key, value) {
 			var el = document.querySelector('[data-price-row="' + key + '"] strong');
 			if (el && value != null) el.innerHTML = gstPriceHtml(key, value);
 		}
 		reg.conference_price = conferencePriceValue(reg.conference_price);
 		setPriceRow("conference", reg.conference_price);
+		var registerBtn = document.querySelector(".ticket-register-btn");
+		if (registerBtn) {
+			var ctaText = String(
+				reg.register_cta ||
+				(content.header && content.header.cta_label) ||
+				"Register Now"
+			).trim() || "Register Now";
+			registerBtn.textContent = ctaText;
+		}
 		var priceEl = document.querySelector(".ticket-price-total strong");
 		if (priceEl && !document.querySelector("[data-price-row]")) {
 			priceEl.innerHTML = gstPriceHtml("conference", reg.conference_price);
@@ -706,13 +735,16 @@
 		}
 
 		rewriteSiteLinks();
-		if (!isA360Landing()) {
-			document.querySelectorAll("[data-jod-site-hide]").forEach(function (el) {
-				el.parentNode && el.parentNode.removeChild(el);
-			});
-			document.documentElement.classList.remove("jod-site-landing");
-		}
+		revealSiteLanding();
 		return content;
+	}
+
+	function revealSiteLanding() {
+		if (isA360Landing()) return;
+		document.querySelectorAll("[data-jod-site-hide]").forEach(function (el) {
+			el.parentNode && el.parentNode.removeChild(el);
+		});
+		document.documentElement.classList.remove("jod-site-landing");
 	}
 
 	function applyRegister(payload) {
@@ -796,6 +828,7 @@
 		fetchPublished: fetchPublished,
 		applyConference: applyConference,
 		applyRegister: applyRegister,
+		revealSiteLanding: revealSiteLanding,
 		GST_UNITS: GST_UNITS,
 		gstSplit: gstSplit,
 		gstSplitText: gstSplitText,
