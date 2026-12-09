@@ -14,6 +14,7 @@ from Services.whatsapp import (
     format_booking_id,
     send_booking_confirmation_whatsapp,
     send_whatsapp_template,
+    unique_whatsapp_destinations,
     upload_cpaas_file,
     whatsapp_template_configured,
     zepto_whatsapp_auth_header,
@@ -34,6 +35,17 @@ class WhatsAppTemplateTests(unittest.TestCase):
     def test_e164_adds_india_country_code(self):
         self.assertEqual(e164_whatsapp_number("9876543210"), "+919876543210")
         self.assertEqual(e164_whatsapp_number("+91 98765 43210"), "+919876543210")
+
+    def test_unique_whatsapp_destinations_keeps_attendee_and_purchaser(self):
+        self.assertEqual(
+            unique_whatsapp_destinations("7200270605", "7200270605", "8838058215"),
+            ["7200270605", "8838058215"],
+        )
+        self.assertEqual(
+            unique_whatsapp_destinations("+91 72002 70605", "917200270605"),
+            ["+91 72002 70605"],
+        )
+        self.assertEqual(unique_whatsapp_destinations("", None, "000"), [])
 
     def test_merge_info_matches_approved_template_variables(self):
         merge = booking_confirmation_merge_info(

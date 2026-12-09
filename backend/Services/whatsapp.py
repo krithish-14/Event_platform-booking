@@ -49,6 +49,22 @@ def normalize_whatsapp_number(raw: Optional[str]) -> str:
     return digits
 
 
+def unique_whatsapp_destinations(*raw_phones: Optional[str]) -> list[str]:
+    """First occurrence of each 10-digit WhatsApp identity. Skips empty values."""
+    seen: set[str] = set()
+    destinations: list[str] = []
+    for raw in raw_phones:
+        normalized = normalize_whatsapp_number(raw)
+        if len(normalized) < 10:
+            continue
+        key = normalized[-10:]
+        if key in seen:
+            continue
+        seen.add(key)
+        destinations.append(str(raw or "").strip())
+    return destinations
+
+
 def e164_whatsapp_number(raw: Optional[str]) -> str:
     """Return +<country><number> for Zoho CPaaS / Meta template sends."""
     digits = normalize_whatsapp_number(raw)

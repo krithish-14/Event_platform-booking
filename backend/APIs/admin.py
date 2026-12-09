@@ -35,6 +35,7 @@ from Services.email import send_email
 from Services.whatsapp import (
     send_booking_confirmation_whatsapp,
     send_whatsapp,
+    unique_whatsapp_destinations,
     whatsapp_template_configured,
 )
 from Services.ticket_pdf import (
@@ -1745,24 +1746,48 @@ def _deliver_ticket(
     if extra_text:
         wa_text = f"{wa_text}\n{extra_text}"
 
+    wa_sent = False
+    wa_channel = ""
+    wa_link = ""
     wa_message_id = None
-    if whatsapp_template_configured():
-        # Text + "View ticket" URL template (no DOCUMENT sample PDF).
-        wa_sent, wa_channel, wa_link, wa_message_id = send_booking_confirmation_whatsapp(
-            phone,
-            name=attendee if attendee != "there" else "Guest",
-            event_name=event_title,
-            event_date=event_when,
-            ticket_type=booking.ticket_type or "General Admission",
-            booking_id=booking.booking_id,
-            ticket_url=ticket_link,
-            attachment_bytes=pdf,
-            attachment_filename=pdf_name,
-        )
-        if not wa_sent:
-            wa_sent, wa_channel, wa_link = send_whatsapp(phone, wa_text, image_url=image)
-    else:
-        wa_sent, wa_channel, wa_link = send_whatsapp(phone, wa_text, image_url=image)
+    wa_to_sent: List[str] = []
+    purchaser_phone = getattr(getattr(booking, "customer", None), "phone", None)
+    destinations = unique_whatsapp_destinations(
+        phone,
+        getattr(booking, "receiver_phone", None),
+        purchaser_phone,
+    ) or ([phone] if str(phone or "").strip() else [])
+    for dest in destinations:
+        dest_sent = False
+        dest_channel = ""
+        dest_link = ""
+        dest_mid = None
+        if whatsapp_template_configured():
+            dest_sent, dest_channel, dest_link, dest_mid = send_booking_confirmation_whatsapp(
+                dest,
+                name=attendee if attendee != "there" else "Guest",
+                event_name=event_title,
+                event_date=event_when,
+                ticket_type=booking.ticket_type or "General Admission",
+                booking_id=booking.booking_id,
+                ticket_url=ticket_link,
+                attachment_bytes=pdf,
+                attachment_filename=pdf_name,
+            )
+            if not dest_sent:
+                dest_sent, dest_channel, dest_link = send_whatsapp(dest, wa_text, image_url=image)
+                dest_mid = None
+        else:
+            dest_sent, dest_channel, dest_link = send_whatsapp(dest, wa_text, image_url=image)
+        if dest_sent:
+            wa_sent = True
+            wa_channel = dest_channel
+            wa_link = dest_link
+            wa_message_id = dest_mid
+            wa_to_sent.append(dest)
+        elif not wa_sent:
+            wa_channel = dest_channel
+            wa_link = dest_link
 
     return {
         "website": True,
@@ -1775,7 +1800,7 @@ def _deliver_ticket(
         "whatsapp_sent": bool(wa_sent),
         "whatsapp_channel": wa_channel,
         "whatsapp_url": wa_link,
-        "whatsapp_to": phone or None,
+        "whatsapp_to": ", ".join(wa_to_sent) if wa_to_sent else (phone or None),
         "whatsapp_message_id": wa_message_id,
     }
 
