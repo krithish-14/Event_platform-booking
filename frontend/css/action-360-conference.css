@@ -238,6 +238,13 @@ button, a { -webkit-tap-highlight-color: transparent; }
 	object-fit: contain;
 	flex: 0 0 auto;
 }
+.brand-logos img[hidden],
+.brand-logo[hidden],
+.brand-logos img:not([src]),
+.brand-logos img[src=""],
+.footer-rotary-logo[hidden] {
+	display: none !important;
+}
 .brand-logo-rotary { height: 78px; }
 .brand-logo-dsj { height: 88px; }
 .brand-logo-impact { height: 74px; }

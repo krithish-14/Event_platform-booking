@@ -648,9 +648,12 @@ def _sanitize_site_content(raw: Any) -> Dict[str, Any]:
         logos = []
         for item in logos_in[:6]:
             row = item if isinstance(item, dict) else {}
+            src_url = _clean_url(row.get("src")) or ""
+            if "action-360" in src_url.lower():
+                src_url = ""
             logos.append(
                 {
-                    "src": _clean_url(row.get("src")) or "",
+                    "src": src_url,
                     "alt": _clean_str(row.get("alt"), 120),
                 }
             )
@@ -665,7 +668,10 @@ def _sanitize_site_content(raw: Any) -> Dict[str, Any]:
         if hero.get(key) is not None:
             base["hero"][key] = _clean_str(hero.get(key), 240 if key != "lead" else 400)
     if hero.get("logo_url") is not None:
-        base["hero"]["logo_url"] = _clean_url(hero.get("logo_url"))
+        logo_url = _clean_url(hero.get("logo_url"))
+        if "action-360" in logo_url.lower():
+            logo_url = ""
+        base["hero"]["logo_url"] = logo_url
     if hero.get("banner_mode") is not None:
         mode = _clean_str(hero.get("banner_mode"), 20).lower()
         base["hero"]["banner_mode"] = mode if mode in {"default", "image", "video", "color"} else "color"
@@ -806,6 +812,7 @@ def _sanitize_content(raw: Any) -> Dict[str, Any]:
     logos_in = header.get("logos") if isinstance(header.get("logos"), list) else None
     if logos_in is not None:
         logos = []
+        defaults = DEFAULT_CONTENT["header"]["logos"]
         for item in logos_in[:6]:
             row = item if isinstance(item, dict) else {}
             logos.append(
@@ -816,6 +823,11 @@ def _sanitize_content(raw: Any) -> Dict[str, Any]:
             )
         while len(logos) < 3:
             logos.append({"src": "", "alt": ""})
+        for index, row in enumerate(logos[:3]):
+            if not (row.get("src") or "").strip() and index < len(defaults):
+                row["src"] = defaults[index]["src"]
+                if not (row.get("alt") or "").strip():
+                    row["alt"] = defaults[index]["alt"]
         base["header"]["logos"] = logos[:3]
     if header.get("cta_label") is not None:
         base["header"]["cta_label"] = _clean_str(header.get("cta_label"), 40) or base["header"]["cta_label"]

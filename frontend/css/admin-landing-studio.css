@@ -254,6 +254,14 @@ html.admin-embed .a360-studio {
 	background: var(--a360-bg);
 }
 
+.a360-thumb.is-logo {
+	width: 140px;
+	height: 72px;
+	object-fit: contain;
+	background: #fff;
+	padding: 6px;
+}
+
 .a360-club {
 	border: 1px dashed #cbd5e1;
 	border-radius: 12px;

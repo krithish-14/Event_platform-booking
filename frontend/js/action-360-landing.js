@@ -29,6 +29,7 @@
 		hideA360.textContent =
 			"html.jod-site-landing .hero-media-image," +
 			"html.jod-site-landing .brand-logos img," +
+			"html.jod-site-landing .footer-rotary-logo," +
 			"html.jod-site-landing .hero-logo," +
 			"html.jod-site-landing .about-visual-art img," +
 			"html.jod-site-landing .venue-wipe-slide img," +
@@ -81,10 +82,47 @@
 			var rel = trimmed.charAt(0) === "/" ? trimmed : "/" + trimmed;
 			return apiOrigin() + rel;
 		}
+		trimmed = trimmed.replace(/^\.\//, "");
 		if (/images\/action-360\/about\/slide-[1-4]\.(png|jpg)/i.test(trimmed) && trimmed.indexOf("?") === -1) {
-			return trimmed.replace(/\.png$/i, ".jpg") + "?v=98";
+			trimmed = trimmed.replace(/\.png$/i, ".jpg") + "?v=98";
 		}
+		if (trimmed.charAt(0) !== "/") trimmed = "/" + trimmed;
 		return trimmed;
+	}
+
+	function isA360AssetUrl(src) {
+		return /action-360/i.test(String(src || ""));
+	}
+
+	var A360_HEADER_LOGOS = [
+		"/images/action-360/header/logo-rotary-district-3234-clear.png",
+		"/images/action-360/header/logo-dsj-tribe-clear.png",
+		"/images/action-360/header/logo-create-lasting-impact-clear.png"
+	];
+
+	function contentImageSrc(src) {
+		var url = mediaUrl(src || "");
+		if (!url) return "";
+		if (!isA360Landing() && isA360AssetUrl(url)) return "";
+		return url;
+	}
+
+	function showImage(img, src, alt) {
+		if (!img) return;
+		if (src) {
+			img.src = src;
+			img.hidden = false;
+			img.removeAttribute("hidden");
+			img.style.removeProperty("display");
+			img.style.visibility = "visible";
+			if (alt) img.alt = alt;
+			return;
+		}
+		img.removeAttribute("src");
+		img.hidden = true;
+		img.setAttribute("hidden", "");
+		img.style.setProperty("display", "none", "important");
+		img.style.visibility = "hidden";
 	}
 
 	function revealTarget(el) {
@@ -338,7 +376,7 @@
 		var src = mediaUrl(hero.banner_url || "");
 		if (isA360Landing() && section.classList.contains("hero-banner")) {
 			mode = "image";
-			src = "images/action-360/hero/banner.jpg?v=88";
+			src = "/images/action-360/hero/banner.jpg?v=88";
 		}
 		if (!isA360Landing() && /action-360/i.test(src)) {
 			src = "";
@@ -390,17 +428,16 @@
 		var logos = (content.header && content.header.logos) || [];
 		document.querySelectorAll(".brand-logos img").forEach(function (img, index) {
 			var logo = logos[index] || {};
-			var src = mediaUrl(logo.src || "");
-			if (src && !/action-360/i.test(src)) {
-				img.src = src;
-				img.hidden = false;
-				img.style.visibility = "visible";
-				if (logo.alt) img.alt = logo.alt;
-			} else {
-				img.removeAttribute("src");
-				img.hidden = true;
-			}
+			var src = contentImageSrc(logo.src);
+			if (!src && isA360Landing()) src = A360_HEADER_LOGOS[index] || "";
+			showImage(img, src, logo.alt);
 		});
+		var footerLogo = document.querySelector(".footer-rotary-logo");
+		if (footerLogo) {
+			var footerSrc = contentImageSrc((logos[0] && logos[0].src) || "");
+			if (!footerSrc && isA360Landing()) footerSrc = A360_HEADER_LOGOS[0];
+			showImage(footerLogo, footerSrc, (logos[0] && logos[0].alt) || "");
+		}
 		var headerCta = document.querySelector(".header-cta");
 		if (headerCta && content.header && content.header.cta_label) {
 			headerCta.innerHTML = escapeHtml(content.header.cta_label) + ' <span aria-hidden="true">↗</span>';
@@ -414,16 +451,7 @@
 		setText(document.querySelector(".hero-lead"), hero.lead || (isA360Landing() ? "" : "Your event title"));
 		var heroLogo = document.querySelector(".hero-logo img");
 		if (heroLogo) {
-			var logoSrc = mediaUrl(hero.logo_url || "");
-			if (logoSrc && !/action-360/i.test(logoSrc)) {
-				heroLogo.src = logoSrc;
-				heroLogo.hidden = false;
-				heroLogo.style.visibility = "visible";
-				if (hero.logo_alt) heroLogo.alt = hero.logo_alt;
-			} else {
-				heroLogo.removeAttribute("src");
-				heroLogo.hidden = true;
-			}
+			showImage(heroLogo, contentImageSrc(hero.logo_url), hero.logo_alt);
 		}
 		var heroCta = document.querySelector(".hero-cta");
 		if (heroCta && hero.cta_label) {
@@ -448,16 +476,12 @@
 			var art = slide.querySelector(".about-visual-art");
 			var artImg = art && art.querySelector("img");
 			if (artImg) {
-				var slideSrc = mediaUrl(item.src || "");
-				if (slideSrc && !/action-360/i.test(slideSrc)) {
-					artImg.src = slideSrc;
-					artImg.hidden = false;
-					artImg.style.visibility = "visible";
-					if (item.alt) artImg.alt = item.alt;
+				var slideSrc = contentImageSrc(item.src);
+				if (slideSrc) {
+					showImage(artImg, slideSrc, item.alt);
 					if (art) art.classList.add("has-photo");
 				} else {
-					artImg.removeAttribute("src");
-					artImg.hidden = true;
+					showImage(artImg, "", "");
 					if (art) art.classList.remove("has-photo");
 				}
 			}
@@ -482,16 +506,7 @@
 		var venueSlides = venue.slides || [];
 		document.querySelectorAll(".venue-wipe-slide img").forEach(function (img, index) {
 			var item = venueSlides[index] || {};
-			var src = mediaUrl(item.src || "");
-			if (src && !/action-360/i.test(src)) {
-				img.src = src;
-				img.hidden = false;
-				img.style.visibility = "visible";
-				if (item.alt) img.alt = item.alt;
-			} else {
-				img.removeAttribute("src");
-				img.hidden = true;
-			}
+			showImage(img, contentImageSrc(item.src), item.alt);
 		});
 		var hotelTitle = isA360Landing()
 			? "ITC Grand Chola"

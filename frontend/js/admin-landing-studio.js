@@ -101,9 +101,13 @@
 			return global.JodAction360Landing.mediaUrl(path);
 		}
 		if (!path) return "";
-		if (/^https?:\/\//i.test(path)) return path;
-		if (String(path).indexOf("/api/media") === 0) return apiOrigin() + path;
-		return path;
+		var trimmed = String(path).trim();
+		if (/^https?:\/\//i.test(trimmed)) return trimmed;
+		if (trimmed.indexOf("/api/media") === 0) return apiOrigin() + trimmed;
+		if (trimmed.indexOf("api/media") === 0) return apiOrigin() + "/" + trimmed;
+		trimmed = trimmed.replace(/^\.\//, "");
+		if (trimmed.charAt(0) !== "/") trimmed = "/" + trimmed;
+		return trimmed;
 	}
 
 	function clone(obj) {
@@ -242,17 +246,48 @@
 		);
 	}
 
-	function imageField(label, path) {
+	function imageField(label, path, extraClass) {
 		var url = getPath(state.draft, path) || "";
+		var thumbClass = "a360-thumb" + (extraClass ? " " + extraClass : "");
 		return (
 			'<div class="a360-image" data-image-path="' + esc(path) + '">' +
 			"<span>" + esc(label) + "</span>" +
 			'<div class="a360-image-row">' +
-			'<img class="a360-thumb" alt="" src="' + esc(mediaUrl(url)) + '" ' + (url ? "" : "hidden") + " />" +
+			'<img class="' + thumbClass + '" alt="" src="' + esc(mediaUrl(url)) + '" ' + (url ? "" : "hidden") + " />" +
 			'<input type="file" accept="image/jpeg,image/png,image/webp,.jpg,.jpeg,.png,.webp" />' +
 			'<button type="button" class="a360-btn ghost" data-clear-image>Remove</button>' +
 			"</div></div>"
 		);
+	}
+
+	function ensureHeaderLogos() {
+		if (!state.draft) return;
+		if (!state.draft.header || typeof state.draft.header !== "object") state.draft.header = {};
+		if (!Array.isArray(state.draft.header.logos)) state.draft.header.logos = [];
+		while (state.draft.header.logos.length < 3) {
+			state.draft.header.logos.push({ src: "", alt: "Logo " + (state.draft.header.logos.length + 1) });
+		}
+		state.draft.header.logos = state.draft.header.logos.slice(0, 3).map(function (item, index) {
+			var row = item && typeof item === "object" ? item : {};
+			return {
+				src: row.src || "",
+				alt: row.alt || ("Logo " + (index + 1))
+			};
+		});
+	}
+
+	function headerLogoCard() {
+		var labels = isA360()
+			? ["Rotary logo", "DSJ logo", "Impact logo"]
+			: ["Header logo 1", "Header logo 2", "Header logo 3"];
+		var html =
+			'<div class="a360-card"><h3>Header logos</h3>' +
+			'<p class="a360-empty" style="padding:0 0 0.85rem">These appear in the top-left of the conference page. PNG or WEBP with a transparent background works best. Upload, then Save draft or Publish.</p>';
+		for (var i = 0; i < 3; i += 1) {
+			html += imageField(labels[i], "header.logos." + i + ".src", "is-logo");
+		}
+		html += "</div>";
+		return html;
 	}
 
 	function barHtml() {
@@ -521,6 +556,7 @@
 			field("Register button", "hero.cta_label") +
 			field("Browser tab title", "page_title") +
 			"</div></div>" +
+			headerLogoCard() +
 			slideHtml +
 			'<div class="a360-card"><h3>Registration card (on the one-pager)</h3><div class="a360-grid">' +
 			field("Section eyebrow", "registration.eyebrow") +
@@ -570,11 +606,7 @@
 		root.innerHTML =
 			headHtml("Images", "Upload header logos, the hero mark, venue photos, and gallery images. JPG, PNG, or WEBP up to 5 MB.") +
 			barHtml() +
-			'<div class="a360-card"><h3>Header logos</h3>' +
-			imageField("Rotary logo", "header.logos.0.src") +
-			imageField("DSJ logo", "header.logos.1.src") +
-			imageField("Impact logo", "header.logos.2.src") +
-			"</div>" +
+			headerLogoCard() +
 			'<div class="a360-card"><h3>Hero banner</h3><div class="a360-grid">' +
 			selectField("Background type", "hero.banner_mode", [
 				{ value: "default", label: "Default stairs" },
@@ -589,7 +621,7 @@
 			"<p class=\"a360-empty\" style=\"padding:0.6rem 0 0\">Pick a type, then upload a video, an image, or choose a colour. Publish to show it on the live page.</p>" +
 			"</div>" +
 			'<div class="a360-card"><h3>Hero logo</h3>' +
-			imageField("Action 360 mark", "hero.logo_url") +
+			imageField(isA360() ? "Action 360 mark" : "Hero logo", "hero.logo_url") +
 			"</div>" +
 			'<div class="a360-card"><h3>About slide photos</h3>' +
 			"<p class=\"a360-empty\" style=\"padding:0 0 0.8rem\">Slide 1 is the conference overview, Slide 2 Youth, Slide 3 Pre-Conference Evening, Slide 4 Conference Day.</p>" +
@@ -653,6 +685,7 @@
 
 	function renderAll() {
 		if (!state.draft) return;
+		ensureHeaderLogos();
 		var overview = document.getElementById("a360Studio-sectionOverview");
 		var manage = document.getElementById("a360Studio-sectionManage");
 		var design = document.getElementById("a360Studio-sectionDesign");
@@ -793,7 +826,7 @@
 				if (box.getAttribute("data-image-path") === "hero.banner_url" && state.draft.hero) {
 					state.draft.hero.banner_mode = "default";
 				}
-				schedulePreview();
+				renderAll();
 			}
 			var clearVideo = event.target.closest("[data-clear-video]");
 			if (clearVideo) {
@@ -888,7 +921,7 @@
 						state.draft.hero.banner_mode = "image";
 					}
 					setStatus("Image uploaded. It is in the preview now. Publish to show it live.");
-					pushPreview();
+					renderAll();
 				} catch (err) {
 					setStatus((err && err.message) || "Upload failed.");
 				}

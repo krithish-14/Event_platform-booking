@@ -76,3 +76,45 @@ class WebsiteStudioAccess(unittest.TestCase):
         self.assertFalse(_is_action360_seed(cleaned))
         self.assertNotIn("action-360", json.dumps(cleaned).lower())
         self.assertIn("action-360", json.dumps(_sanitize_landing(DEFAULT_CONTENT, "action-360")).lower())
+
+    def test_a360_keeps_header_logos(self):
+        from APIs.admin_landing import DEFAULT_CONTENT, _sanitize_landing
+
+        cleaned = _sanitize_landing(DEFAULT_CONTENT, "action-360")
+        srcs = [row["src"] for row in cleaned["header"]["logos"]]
+        self.assertEqual(len(srcs), 3)
+        self.assertTrue(all("action-360/header" in src for src in srcs))
+
+    def test_a360_empty_header_logos_restore_defaults(self):
+        from APIs.admin_landing import DEFAULT_CONTENT, _sanitize_landing
+
+        cleaned = _sanitize_landing(
+            {"header": {"logos": [{"src": ""}, {"src": ""}, {"src": ""}]}},
+            "action-360",
+        )
+        self.assertEqual(
+            [row["src"] for row in cleaned["header"]["logos"]],
+            [row["src"] for row in DEFAULT_CONTENT["header"]["logos"]],
+        )
+
+    def test_site_header_logo_upload_is_kept(self):
+        from APIs.admin_landing import _sanitize_landing
+
+        cleaned = _sanitize_landing(
+            {
+                "page_title": "Club night",
+                "header": {
+                    "logos": [
+                        {"src": "/api/media/landing/club-logo.png", "alt": "Club"},
+                        {"src": "", "alt": ""},
+                        {"src": "", "alt": ""},
+                    ]
+                },
+            },
+            "site-developer-jodbs",
+        )
+        logos = cleaned["header"]["logos"]
+        self.assertEqual(logos[0]["src"], "/api/media/landing/club-logo.png")
+        self.assertEqual(logos[0]["alt"], "Club")
+        self.assertEqual(logos[1]["src"], "")
+        self.assertNotIn("action-360", json.dumps(cleaned).lower())
