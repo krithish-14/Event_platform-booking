@@ -56,6 +56,7 @@ class InteraktPayloadTests(unittest.TestCase):
                 "INTERAKT_TEMPLATE_NAME": "ticket_pdf_confirmation",
                 "INTERAKT_TEMPLATE_LANG": "en",
                 "INTERAKT_COUNTRY_CODE": "+91",
+                "INTERAKT_BODY_KEYS": "name,event_name,event_date",
             },
             clear=False,
         ):
@@ -83,7 +84,7 @@ class InteraktPayloadTests(unittest.TestCase):
         self.assertEqual(payload["template"]["fileName"], "JOD-7C9DF206.pdf")
         self.assertEqual(
             payload["template"]["bodyValues"],
-            ["Guest", "ACTION 360", "TBA", "JOD-7C9DF206"],
+            ["Guest", "ACTION 360", "TBA"],
         )
         self.assertNotIn("buttonValues", payload["template"])
 
@@ -222,7 +223,7 @@ class InteraktSendHTTP(unittest.TestCase):
     @patch("Services.whatsapp._publish_ticket_pdf", return_value="")
     @patch("Services.whatsapp.send_whatsapp_template", return_value=(True, "zepto-template", "https://wa.me/x", "zoho-1"))
     @patch("Services.interakt.httpx.post")
-    def test_booking_send_falls_back_to_zoho_without_pdf(self, interakt_post, send_zoho, _publish):
+    def test_interakt_configured_does_not_call_zoho(self, interakt_post, send_zoho, _publish):
         with patch.dict(
             os.environ,
             {
@@ -242,11 +243,11 @@ class InteraktSendHTTP(unittest.TestCase):
                 booking_id="abc",
                 attachment_bytes=b"%PDF-1.4 demo",
             )
-        self.assertTrue(sent)
-        self.assertEqual(channel, "zepto-template")
-        self.assertEqual(message_id, "zoho-1")
+        self.assertFalse(sent)
+        self.assertEqual(channel, "interakt-template")
+        self.assertIsNone(message_id)
         interakt_post.assert_not_called()
-        send_zoho.assert_called_once()
+        send_zoho.assert_not_called()
 
 
 if __name__ == "__main__":

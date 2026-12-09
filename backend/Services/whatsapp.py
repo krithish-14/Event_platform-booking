@@ -717,8 +717,12 @@ def send_booking_confirmation_whatsapp(
     link = wa_me_url(to_phone, "Your JOD Events booking confirmation.")
     try:
         from Services.interakt import interakt_configured, send_interakt_template
+    except Exception:
+        interakt_configured = lambda: False  # type: ignore[assignment]
+        send_interakt_template = None  # type: ignore[assignment]
 
-        if interakt_configured():
+    if interakt_configured():
+        try:
             raw = bytes(attachment_bytes) if isinstance(attachment_bytes, (bytes, bytearray)) else b""
             fname = (attachment_filename or "ticket.pdf").strip() or "ticket.pdf"
             pdf_url = _publish_ticket_pdf(raw, fname) if raw else ""
@@ -736,8 +740,12 @@ def send_booking_confirmation_whatsapp(
                 )
                 if sent:
                     return True, channel, link, message_id
-    except Exception as exc:
-        _safe_print(f"[WHATSAPP] Interakt send error: {exc}")
+                return False, channel, link, message_id
+            _safe_print("[WHATSAPP] Interakt skipped: no public ticket PDF URL")
+            return False, "interakt-template", link, None
+        except Exception as exc:
+            _safe_print(f"[WHATSAPP] Interakt send error: {exc}")
+            return False, "interakt-template", link, None
     return send_whatsapp_template(
         to_phone,
         merge_info=merge,

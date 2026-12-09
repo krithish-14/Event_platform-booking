@@ -30,7 +30,8 @@ ENV_TEMPLATE_LANG = "INTERAKT_TEMPLATE_LANG"
 ENV_COUNTRY_CODE = "INTERAKT_COUNTRY_CODE"
 ENV_CAMPAIGN_ID = "INTERAKT_CAMPAIGN_ID"
 ENV_BUTTON_INDEX = "INTERAKT_BUTTON_INDEX"
-DEFAULT_BODY_KEYS = ("name", "event_name", "event_date", "booking_ref")
+# jod_ticket_confirmation is approved with 3 body params ({{1}} {{2}} {{3}}).
+DEFAULT_BODY_KEYS = ("name", "event_name", "event_date")
 
 
 def _env(name: str, default: str = "") -> str:
