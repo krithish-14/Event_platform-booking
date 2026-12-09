@@ -484,6 +484,8 @@
 			});
 			rebuildItems(logoWrap, "img", visibleLogos.length, function (img, index) {
 				img.className = "brand-logo";
+				img.removeAttribute("width");
+				img.removeAttribute("height");
 				showImage(img, contentImageSrc(visibleLogos[index].src), visibleLogos[index].alt);
 			});
 		}

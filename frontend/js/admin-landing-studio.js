@@ -262,8 +262,8 @@
 	var UPLOAD_NOTES = {
 		hero: "File size: maximum 5 MB (500 KB–2 MB is enough). Image size: 1920 × 820 px. JPG, PNG, or WEBP. Wide landscape — the banner crops to fill, so keep the main subject in the centre.",
 		video: "File size: maximum 40 MB. Video size: 1920 × 820 px, landscape. MP4, WEBM, or MOV. Keep it under 20 seconds. It loops with no sound.",
-		logo: "File size: maximum 5 MB (under 200 KB is best). Image size: about 320 × 160 px, or 160 px tall. PNG or WEBP with a transparent background.",
-		heroLogo: "File size: maximum 5 MB (under 300 KB is best). Image size: about 800 × 200 px. PNG or WEBP with a transparent background.",
+		logo: "File size: maximum 5 MB (under 200 KB is best). The live header resizes every logo into a 96 × 48 px slot (smaller on tablet and mobile). PNG or WEBP with a transparent background.",
+		heroLogo: "File size: maximum 5 MB (under 300 KB is best). Displayed up to 420 × 140 px and scaled down on tablet and mobile. PNG or WEBP with a transparent background.",
 		about: "File size: maximum 5 MB. Image size: 1440 × 990 px (3:2 landscape). JPG, PNG, or WEBP. The photo fills a 720 × 495 card and crops from the centre.",
 		venue: "File size: maximum 5 MB. Image size: 1920 × 1080 px (16:9 landscape). JPG, PNG, or WEBP. Photos crop to fill the venue strip.",
 		gallery: "File size: maximum 5 MB. Image size: 1200 × 800 px (3:2 landscape). JPG, PNG, or WEBP."
