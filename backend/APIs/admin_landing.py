@@ -2343,7 +2343,9 @@ async def a360_verify_payment(
         if booking is None:
             continue
         try:
-            delivery = _resend_ticket(booking, phone, db=db, notify_emails=notify)
+            delivery = _resend_ticket(
+                booking, phone, db=db, notify_emails=notify, send_whatsapp=False
+            )
             if delivery:
                 ticket_row["email_sent"] = bool(delivery.get("email_sent"))
                 ticket_row["email_to"] = delivery.get("email_to") or ticket_row.get("email_to")

@@ -8,14 +8,18 @@ from unittest.mock import MagicMock, patch
 
 from Services.interakt import (
     INTERAKT_MESSAGE_URL,
+    InteraktBodyValidationError,
     build_template_payload,
     interakt_configured,
+    sanitize_interakt_body_value,
     send_interakt_template,
     split_phone,
+    validate_interakt_body_values,
 )
 from Services.whatsapp import (
     public_ticket_pdf_url,
     send_booking_confirmation_whatsapp,
+    should_send_ticket_whatsapp,
     whatsapp_template_configured,
 )
 
@@ -109,6 +113,85 @@ class InteraktPayloadTests(unittest.TestCase):
             payload["template"]["bodyValues"],
             ["Satheeshkumar M", "Mannum Manamum RI District 3234 Pongal Vizha", "Sat, Jan 9, 2027, 08:30 AM"],
         )
+        for value in payload["template"]["bodyValues"]:
+            validate_interakt_body_values([value], expected_count=1)
+
+
+class InteraktBodySanitizeTests(unittest.TestCase):
+    def test_sanitize_cases(self):
+        cases = {
+            "normal": ("ACTION 360", "ACTION 360"),
+            "three_spaces": (
+                "Mannum Manamum   RI District 3234 Pongal Vizha",
+                "Mannum Manamum RI District 3234 Pongal Vizha",
+            ),
+            "ten_spaces": ("Mannum" + (" " * 10) + "Manamum", "Mannum Manamum"),
+            "tabs": ("Mannum\tManamum\tPongal", "Mannum Manamum Pongal"),
+            "newlines": ("Mannum\nManamum\nPongal", "Mannum Manamum Pongal"),
+            "carriage_returns": ("Mannum\rManamum\rPongal", "Mannum Manamum Pongal"),
+            "leading_trailing": ("  Mannum Manamum  ", "Mannum Manamum"),
+            "mixed": ("  Mannum\t\n  Manamum   RI  ", "Mannum Manamum RI"),
+            "tamil": ("பொங்கல்  விழா", "பொங்கல் விழா"),
+            "emoji": ("Pongal 🎉 Vizha", "Pongal 🎉 Vizha"),
+            "empty": ("", ""),
+            "null": (None, ""),
+            "numeric_booking_id": (860198230332, "860198230332"),
+            "special_chars": ("Ri's Pongal & Vizha!", "Ri's Pongal & Vizha!"),
+            "nbsp": ("Mannum\u00a0\u00a0Manamum", "Mannum Manamum"),
+        }
+        for label, (raw, expected) in cases.items():
+            with self.subTest(label):
+                self.assertEqual(sanitize_interakt_body_value(raw), expected)
+
+    def test_validate_rejects_empty_and_wrong_count(self):
+        with self.assertRaises(InteraktBodyValidationError):
+            validate_interakt_body_values(["Guest", "Event"], expected_count=3)
+        with self.assertRaises(InteraktBodyValidationError):
+            validate_interakt_body_values(["Guest", "", "TBA"], expected_count=3)
+        with self.assertRaises(InteraktBodyValidationError):
+            validate_interakt_body_values(["Guest", "A  B", "TBA"], expected_count=3)
+
+    def test_payload_keeps_pdf_header_and_template_order(self):
+        with patch.dict(
+            os.environ,
+            {
+                "INTERAKT_TEMPLATE_NAME": "jod_ticket_confirmation",
+                "INTERAKT_TEMPLATE_LANG": "en",
+                "INTERAKT_BODY_KEYS": "name,event_name,event_date",
+            },
+            clear=False,
+        ):
+            payload = build_template_payload(
+                to_phone="9876543210",
+                merge_info={
+                    "name": "Vidhya\tVijayakumar",
+                    "event_name": "Mannum Manamum   RI District 3234 Pongal Vizha",
+                    "event_date": "Sat, Jan 9, 2027, 08:30 AM",
+                    "booking_ref": "JOD-4B114731",
+                },
+                document_url="https://api.jodevents.com/api/tickets/public/JOD-TKT-ABC/pdf",
+                document_filename="ticket.pdf",
+            )
+        self.assertEqual(payload["template"]["name"], "jod_ticket_confirmation")
+        self.assertEqual(payload["template"]["languageCode"], "en")
+        self.assertEqual(
+            payload["template"]["bodyValues"],
+            [
+                "Vidhya Vijayakumar",
+                "Mannum Manamum RI District 3234 Pongal Vizha",
+                "Sat, Jan 9, 2027, 08:30 AM",
+            ],
+        )
+        self.assertEqual(
+            payload["template"]["headerValues"],
+            ["https://api.jodevents.com/api/tickets/public/JOD-TKT-ABC/pdf"],
+        )
+        validate_interakt_body_values(payload["template"]["bodyValues"], expected_count=3)
+
+    def test_retry_guard_skips_duplicate_unless_explicit_resend(self):
+        self.assertTrue(should_send_ticket_whatsapp(already_issued=False, resend=False))
+        self.assertFalse(should_send_ticket_whatsapp(already_issued=True, resend=False))
+        self.assertTrue(should_send_ticket_whatsapp(already_issued=True, resend=True))
 
 
 class InteraktSendHTTP(unittest.TestCase):
@@ -156,6 +239,69 @@ class InteraktSendHTTP(unittest.TestCase):
         mock_post.assert_not_called()
 
     @patch("Services.interakt.httpx.post")
+    def test_invalid_body_does_not_call_api(self, mock_post):
+        with patch.dict(
+            os.environ,
+            {
+                "INTERAKT_API_KEY": "test-key",
+                "INTERAKT_TEMPLATE_NAME": "jod_ticket_confirmation",
+                "INTERAKT_BODY_KEYS": "name,event_name,event_date",
+            },
+            clear=False,
+        ):
+            sent, channel, message_id = send_interakt_template(
+                "9876543210",
+                merge_info={"name": "Guest", "event_name": "", "event_date": "TBA"},
+                document_url="https://assets.jodevents.com/ticket.pdf",
+            )
+        self.assertFalse(sent)
+        self.assertEqual(channel, "interakt-template")
+        self.assertIsNone(message_id)
+        mock_post.assert_not_called()
+
+    @patch("Services.interakt.httpx.post")
+    def test_outgoing_body_values_are_sanitized_and_valid(self, mock_post):
+        mock_res = MagicMock()
+        mock_res.status_code = 201
+        mock_res.text = '{"result":true,"id":"msg-clean"}'
+        mock_res.json.return_value = {"result": True, "id": "msg-clean"}
+        mock_post.return_value = mock_res
+        with patch.dict(
+            os.environ,
+            {
+                "INTERAKT_API_KEY": "test-key",
+                "INTERAKT_TEMPLATE_NAME": "jod_ticket_confirmation",
+                "INTERAKT_BODY_KEYS": "name,event_name,event_date",
+            },
+            clear=False,
+        ):
+            sent, _channel, message_id = send_interakt_template(
+                "9876543210",
+                merge_info={
+                    "name": "Vidhya\nVijayakumar",
+                    "event_name": "Mannum Manamum   RI District 3234 Pongal Vizha",
+                    "event_date": "Sat, Jan 9, 2027, 08:30 AM",
+                },
+                document_url="https://api.jodevents.com/api/tickets/public/JOD-TKT-ABC/pdf",
+            )
+        self.assertTrue(sent)
+        self.assertEqual(message_id, "msg-clean")
+        body_values = mock_post.call_args.kwargs["json"]["template"]["bodyValues"]
+        self.assertEqual(
+            body_values,
+            [
+                "Vidhya Vijayakumar",
+                "Mannum Manamum RI District 3234 Pongal Vizha",
+                "Sat, Jan 9, 2027, 08:30 AM",
+            ],
+        )
+        validate_interakt_body_values(body_values, expected_count=3)
+        self.assertEqual(
+            mock_post.call_args.kwargs["json"]["template"]["headerValues"][0],
+            "https://api.jodevents.com/api/tickets/public/JOD-TKT-ABC/pdf",
+        )
+
+    @patch("Services.interakt.httpx.post")
     def test_api_error_returns_false(self, mock_post):
         mock_res = MagicMock()
         mock_res.status_code = 401
@@ -169,6 +315,7 @@ class InteraktSendHTTP(unittest.TestCase):
         ):
             sent, channel, message_id = send_interakt_template(
                 "9876543210",
+                merge_info={"name": "Guest", "event_name": "E", "event_date": "TBA"},
                 document_url="https://assets.jodevents.com/ticket.pdf",
             )
         self.assertFalse(sent)

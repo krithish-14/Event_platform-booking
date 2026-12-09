@@ -43,7 +43,18 @@ def _auto_issue_and_deliver(
     Mint unique QR tickets, then deliver via email / WhatsApp / website.
     Delivery failures must not hide a successfully minted ticket.
     """
-    from APIs.admin import _deliver_ticket, _issue_tickets_from_payment
+    from APIs.admin import (
+        _deliver_ticket,
+        _issue_tickets_from_payment,
+        payment_already_has_issued_qr,
+    )
+    from Services.whatsapp import should_send_ticket_whatsapp
+
+    already_issued = False
+    try:
+        already_issued = payment_already_has_issued_qr(db, row)
+    except Exception:
+        already_issued = (getattr(row, "status", None) or "").strip().lower() == "qr_ready"
 
     booking = None
     try:
@@ -81,6 +92,7 @@ def _auto_issue_and_deliver(
             db=db,
             also_emails=also_emails,
             notify_emails=notify_emails,
+            send_whatsapp=should_send_ticket_whatsapp(already_issued=already_issued, resend=False),
         )
         token = token or delivery.get("qr_token")
     except Exception:

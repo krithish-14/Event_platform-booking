@@ -35,6 +35,7 @@ from Services.email import send_email
 from Services.whatsapp import (
     send_booking_confirmation_whatsapp,
     send_whatsapp,
+    should_send_ticket_whatsapp,
     unique_whatsapp_destinations,
     whatsapp_template_configured,
 )
@@ -284,6 +285,18 @@ def _reload_booking(db: Session, booking_id) -> Optional[Booking]:
         except Exception:
             _db_safe_rollback(db)
             return None
+
+
+def payment_already_has_issued_qr(db: Session, row: Optional[PaymentProof] = None) -> bool:
+    """True when this payment already has a minted QR ticket (idempotent re-issue)."""
+    if row is None:
+        return False
+    bid = getattr(row, "booking_id", None)
+    if not bid:
+        bid = _column_as_text(db, "payment_proofs", "id", getattr(row, "id", None), "booking_id")
+    booking = _reload_booking(db, bid)
+    tickets = getattr(booking, "tickets", None) or []
+    return any((getattr(ticket, "qr_token", None) or "").strip() for ticket in tickets)
 
 
 def _group_submission_rows(db: Session, buyer_row) -> list:
@@ -1570,6 +1583,7 @@ def _deliver_ticket(
     db: Optional[Session] = None,
     also_emails: Optional[List[str]] = None,
     notify_emails: Optional[List[str]] = None,
+    send_whatsapp: bool = True,
 ) -> dict:
     if db is not None:
         booking = ensure_booking_ticket_seats(db, booking) or booking
@@ -1757,6 +1771,9 @@ def _deliver_ticket(
         getattr(booking, "receiver_phone", None),
         purchaser_phone,
     ) or ([phone] if str(phone or "").strip() else [])
+    if not send_whatsapp:
+        destinations = []
+        wa_channel = "skipped-already-issued"
     for dest in destinations:
         dest_sent = False
         dest_channel = ""
@@ -1992,6 +2009,7 @@ def generate_submission_qr(
     hydrate_customers(db, [row])
 
     proof = _ensure_payment_proof_for_submission(db, row)
+    already_issued = payment_already_has_issued_qr(db, proof)
     booking = _issue_tickets_from_payment(db, proof, submission_id=row.id)
     if not booking:
         raise HTTPException(status_code=500, detail="Could not create the QR ticket.")
@@ -2006,7 +2024,15 @@ def generate_submission_qr(
         or booking.receiver_phone
         or _answer_value(parse_answers_json(getattr(row, "answers_json", None)), PHONE_KEYS)
     )
-    delivery = _deliver_ticket(booking, phone, db=db)
+    delivery = _deliver_ticket(
+        booking,
+        phone,
+        db=db,
+        send_whatsapp=should_send_ticket_whatsapp(
+            already_issued=already_issued,
+            resend=bool(payload.resend) if payload is not None else False,
+        ),
+    )
     item = _serialize_payment_proof(
         db,
         proof,
@@ -2029,6 +2055,7 @@ def generate_payment_qr(
     row = db.query(PaymentProof).filter(PaymentProof.id == payment_id).first()
     if not row:
         raise HTTPException(status_code=404, detail="Payment form not found.")
+    already_issued = payment_already_has_issued_qr(db, row)
     booking = _issue_tickets_from_payment(db, row)
     if not booking:
         raise HTTPException(status_code=500, detail="Could not create the QR ticket.")
@@ -2036,7 +2063,15 @@ def generate_payment_qr(
         db.refresh(row)
     except Exception:
         _db_safe_rollback(db)
-    delivery = _deliver_ticket(booking, row.attendee_phone, db=db)
+    delivery = _deliver_ticket(
+        booking,
+        row.attendee_phone,
+        db=db,
+        send_whatsapp=should_send_ticket_whatsapp(
+            already_issued=already_issued,
+            resend=bool(payload.resend) if payload is not None else False,
+        ),
+    )
     item = _serialize_payment_proof(db, row)
     item["delivery"] = delivery
     item["booking"] = _serialize_booking(booking, db=db)

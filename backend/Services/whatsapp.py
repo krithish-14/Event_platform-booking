@@ -49,6 +49,15 @@ def normalize_whatsapp_number(raw: Optional[str]) -> str:
     return digits
 
 
+def should_send_ticket_whatsapp(*, already_issued: bool, resend: bool = False) -> bool:
+    """Send WhatsApp on first ticket issue only.
+
+    A later verify/retry must not POST Interakt again. HTTP 201 means queued,
+    not delivered — still do not auto-retry. Explicit admin resend is allowed.
+    """
+    return (not bool(already_issued)) or bool(resend)
+
+
 def unique_whatsapp_destinations(*raw_phones: Optional[str]) -> list[str]:
     """First occurrence of each 10-digit WhatsApp identity. Skips empty values."""
     seen: set[str] = set()

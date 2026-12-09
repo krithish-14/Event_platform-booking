@@ -1010,10 +1010,18 @@ def _maybe_auto_issue_free_ticket(db: Session, sub: FormSubmission) -> None:
 			_deliver_ticket,
 			_ensure_payment_proof_for_submission,
 			_issue_tickets_from_payment,
+			payment_already_has_issued_qr,
 		)
+		from Services.whatsapp import should_send_ticket_whatsapp
 		proof = _ensure_payment_proof_for_submission(db, sub)
+		already_issued = payment_already_has_issued_qr(db, proof)
 		booking = _issue_tickets_from_payment(db, proof, submission_id=getattr(sub, "id", None))
-		_deliver_ticket(booking, proof.attendee_phone or "", db=db)
+		_deliver_ticket(
+			booking,
+			proof.attendee_phone or "",
+			db=db,
+			send_whatsapp=should_send_ticket_whatsapp(already_issued=already_issued, resend=False),
+		)
 	except Exception:
 		logger.exception(
 			"auto_free_ticket_from_form_failed submission_id=%s",

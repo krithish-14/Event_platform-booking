@@ -18,7 +18,8 @@ from __future__ import annotations
 import logging
 import os
 import re
-from typing import Any, Dict, Optional, Tuple
+import unicodedata
+from typing import Any, Dict, Optional, Sequence, Tuple
 
 import httpx
 
@@ -80,26 +81,85 @@ def split_phone(raw: Optional[str]) -> Tuple[str, str]:
     return country, digits.lstrip("0") or digits
 
 
-_PARAM_FALLBACK = {
-    "name": "Guest",
-    "event_name": "your event",
-    "event_date": "TBA",
-    "booking_ref": "JOD-00000000",
-}
+# Live Interakt 400: "Body's variable value should not contain any tabs, newline
+# or more than 2 consecutive spaces." The same rule is documented on Track User
+# traits. Send-template docs do not publish a per-variable max length.
+_KEEP_FORMAT = frozenset(("\u200c", "\u200d"))  # ZWNJ (Tamil), ZWJ (emoji)
+_FORBIDDEN_BODY_RE = re.compile(r"[\t\r\n]| {2,}")
 
 
-def _wa_param(value: str, fallback: str = "-") -> str:
-    """Interakt rejects tabs, newlines, and more than two consecutive spaces."""
-    text = re.sub(r"[\t\r\n]+", " ", str(value or ""))
-    text = re.sub(r" {2,}", " ", text).strip()
-    return (text[:1024] or fallback)[:1024]
+class InteraktBodyValidationError(ValueError):
+    """Raised when template bodyValues would be rejected by Interakt."""
+
+
+def interakt_body_keys() -> Tuple[str, ...]:
+    raw_keys = _env("INTERAKT_BODY_KEYS")
+    return tuple(part.strip() for part in raw_keys.split(",") if part.strip()) or DEFAULT_BODY_KEYS
+
+
+def sanitize_interakt_body_value(value: Any) -> str:
+    """Normalize one Interakt/WhatsApp template BODY variable.
+
+    Converts Unicode whitespace and line breaks to a single ASCII space,
+    drops other control characters, preserves Tamil, combining marks,
+    ZWJ/ZWNJ, punctuation, and emoji. Does not invent placeholder copy
+    and does not truncate to an undocumented length.
+    """
+    if value is None:
+        return ""
+    text = unicodedata.normalize("NFC", str(value))
+    chars: list[str] = []
+    for ch in text:
+        if ch in _KEEP_FORMAT:
+            chars.append(ch)
+            continue
+        category = unicodedata.category(ch)
+        if ch.isspace() or category in ("Zs", "Zl", "Zp"):
+            chars.append(" ")
+            continue
+        if category == "Cc" or category == "Cf":
+            continue
+        chars.append(ch)
+    return re.sub(r" {2,}", " ", "".join(chars)).strip()
+
+
+def _has_prohibited_controls(text: str) -> bool:
+    for ch in text:
+        if ch in _KEEP_FORMAT:
+            continue
+        if unicodedata.category(ch) in ("Cc", "Cf"):
+            return True
+    return False
+
+
+def validate_interakt_body_values(
+    values: Sequence[str],
+    expected_count: Optional[int] = None,
+) -> None:
+    """Reject bodyValues that Interakt would 400, or that are missing/empty."""
+    expected = int(expected_count) if expected_count is not None else len(interakt_body_keys())
+    if expected < 1:
+        raise InteraktBodyValidationError("approved template requires body variables")
+    if len(values) != expected:
+        raise InteraktBodyValidationError(
+            f"bodyValues count {len(values)} does not match template ({expected})"
+        )
+    for index, raw in enumerate(values):
+        text = str(raw or "")
+        if not text:
+            raise InteraktBodyValidationError(f"body value {index + 1} is empty")
+        if _FORBIDDEN_BODY_RE.search(text) or _has_prohibited_controls(text):
+            raise InteraktBodyValidationError(
+                f"body value {index + 1} has tabs, newlines, consecutive spaces, or control characters"
+            )
 
 
 def _body_values(merge_info: Optional[Dict[str, str]]) -> list[str]:
     merge = merge_info or {}
-    raw_keys = _env("INTERAKT_BODY_KEYS")
-    keys = tuple(part.strip() for part in raw_keys.split(",") if part.strip()) or DEFAULT_BODY_KEYS
-    return [_wa_param(str(merge.get(key) or ""), _PARAM_FALLBACK.get(key, "-")) for key in keys]
+    keys = interakt_body_keys()
+    values = [sanitize_interakt_body_value(merge.get(key)) for key in keys]
+    validate_interakt_body_values(values, len(keys))
+    return values
 
 
 def build_template_payload(
@@ -169,14 +229,23 @@ def send_interakt_template(
         )
         return False, channel, None
 
-    payload = build_template_payload(
-        to_phone=to_phone,
-        merge_info=merge_info,
-        document_url=url,
-        document_filename=document_filename,
-        callback_data=callback_data,
-        ticket_token=ticket_token,
-    )
+    try:
+        payload = build_template_payload(
+            to_phone=to_phone,
+            merge_info=merge_info,
+            document_url=url,
+            document_filename=document_filename,
+            callback_data=callback_data,
+            ticket_token=ticket_token,
+        )
+    except InteraktBodyValidationError as exc:
+        logger.warning(
+            "interakt_send_rejected_invalid_body %s",
+            exc,
+            extra={"endpoint": INTERAKT_MESSAGE_URL},
+        )
+        return False, channel, None
+
     headers = {
         "Authorization": f"Basic {interakt_api_key()}",
         "Content-Type": "application/json",
