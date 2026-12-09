@@ -52,6 +52,7 @@ from Models.admin_landing_page import AdminLandingPage  # noqa: F401
 from APIs.admin_access import router as admin_access_router, public_router as admin_access_public_router
 from APIs.payments import router as payments_router, razorpay_router
 from APIs.whatsapp import router as whatsapp_router
+from APIs.interakt_webhooks import router as interakt_webhooks_router
 from APIs.reels import router as reels_router
 from APIs.theatres import router as theatres_router, admin_router as theatres_admin_router
 from APIs.cinema_owner import router as cinema_owner_router
@@ -283,6 +284,7 @@ app.include_router(movies_router, prefix="/api/movies", tags=["Movies"])
 app.include_router(payments_router, prefix="/api/payments", tags=["Payments"])
 app.include_router(razorpay_router, prefix="/api", tags=["Razorpay"])
 app.include_router(whatsapp_router, prefix="/api/whatsapp", tags=["WhatsApp"])
+app.include_router(interakt_webhooks_router, prefix="/api/webhooks", tags=["Webhooks"])
 app.include_router(reels_router, prefix="/api/reels", tags=["Reels"])
 
 
