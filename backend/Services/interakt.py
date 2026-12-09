@@ -27,6 +27,7 @@ import httpx
 logger = logging.getLogger("jod")
 
 INTERAKT_MESSAGE_URL = "https://api.interakt.ai/v1/public/message/"
+INTERAKT_TRACK_USER_URL = "https://api.interakt.ai/v1/public/track/users/"
 ENV_API_KEY = "INTERAKT_API_KEY"
 ENV_TEMPLATE_NAME = "INTERAKT_TEMPLATE_NAME"
 ENV_TEMPLATE_LANG = "INTERAKT_TEMPLATE_LANG"
@@ -163,6 +164,47 @@ def _body_values(merge_info: Optional[Dict[str, str]]) -> list[str]:
     return values
 
 
+def track_interakt_user(to_phone: str, *, name: str = "") -> bool:
+    """Create/update the Interakt contact before a template send.
+
+    Template 201 can still stay queued when the phone is not in Interakt.
+    """
+    if not interakt_configured():
+        return False
+    country, phone = split_phone(to_phone)
+    if not phone:
+        return False
+    traits: Dict[str, Any] = {"whatsapp_opted_in": True}
+    clean_name = sanitize_interakt_body_value(name)
+    if clean_name:
+        traits["name"] = clean_name[:80]
+    payload = {
+        "countryCode": country,
+        "phoneNumber": phone,
+        "traits": traits,
+    }
+    headers = {
+        "Authorization": f"Basic {interakt_api_key()}",
+        "Content-Type": "application/json",
+    }
+    try:
+        res = httpx.post(INTERAKT_TRACK_USER_URL, headers=headers, json=payload, timeout=20)
+        ok = 200 <= res.status_code < 300
+        logger.info(
+            "interakt_track_user phone_suffix=%s status=%s",
+            phone[-4:] if len(phone) >= 4 else "",
+            res.status_code,
+            extra={"endpoint": INTERAKT_TRACK_USER_URL},
+        )
+        return ok
+    except Exception:
+        logger.exception(
+            "interakt_track_user_error",
+            extra={"endpoint": INTERAKT_TRACK_USER_URL},
+        )
+        return False
+
+
 def build_template_payload(
     *,
     to_phone: str,
@@ -246,6 +288,8 @@ def send_interakt_template(
             extra={"endpoint": INTERAKT_MESSAGE_URL},
         )
         return False, channel, None
+
+    track_interakt_user(to_phone, name=str((merge_info or {}).get("name") or ""))
 
     headers = {
         "Authorization": f"Basic {interakt_api_key()}",

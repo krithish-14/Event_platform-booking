@@ -1732,6 +1732,7 @@ def _ticket_pdf_http_response(
     kind: str = "ticket",
     *,
     combined: bool = False,
+    public: bool = False,
 ):
     from Services.ticket_pdf import (
         _resolve_per_ticket_context,
@@ -1755,25 +1756,47 @@ def _ticket_pdf_http_response(
         item for item in _booking_tickets(booking, db=db)
         if (getattr(item, "qr_token", None) or "").strip()
     ]
+    token = (qr_token or "").strip()
+    pdf = b""
+    ticket_index = 0
+    if public and token:
+        try:
+            from Services.ticket_pdf_cache import load_ticket_pdf
+
+            pdf = load_ticket_pdf(token)
+        except Exception:
+            pdf = b""
     use_combined = bool(combined) and kind_key == "ticket" and len(issued) > 1
-    if use_combined:
-        pdf = build_combined_mticket_pdf_from_booking(booking, db=db, include_qr=include_qr)
+    if not pdf:
+        if use_combined:
+            pdf = build_combined_mticket_pdf_from_booking(booking, db=db, include_qr=include_qr)
+            ticket_index = -1
+        else:
+            ctx = _resolve_per_ticket_context(booking, qr_token=qr_token, db=db)
+            pdf = build_mticket_pdf_from_booking(
+                booking, qr_token=ctx.get("qr_token") or qr_token, db=db, include_qr=include_qr
+            )
+            ticket_index = int(ctx.get("ticket_index") or 0) if kind_key == "ticket" else 0
+        if public and token and pdf:
+            try:
+                from Services.ticket_pdf_cache import store_ticket_pdf
+
+                store_ticket_pdf(token, pdf)
+            except Exception:
+                pass
+    elif use_combined:
         ticket_index = -1
-    else:
-        ctx = _resolve_per_ticket_context(booking, qr_token=qr_token, db=db)
-        pdf = build_mticket_pdf_from_booking(
-            booking, qr_token=ctx.get("qr_token") or qr_token, db=db, include_qr=include_qr
-        )
-        ticket_index = int(ctx.get("ticket_index") or 0) if kind_key == "ticket" else 0
     if not pdf or not isinstance(pdf, bytes):
         raise HTTPException(status_code=500, detail="Could not generate the ticket PDF.")
     filename = ticket_pdf_filename(booking.booking_id, kind=kind_key, ticket_index=ticket_index)
+    disposition = "inline" if public else "attachment"
+    cache_control = "public, max-age=3600" if public else "private, no-store"
     return Response(
         content=pdf,
         media_type="application/pdf",
         headers={
-            "Content-Disposition": f'attachment; filename="{filename}"',
-            "Cache-Control": "private, no-store",
+            "Content-Disposition": f'{disposition}; filename="{filename}"',
+            "Cache-Control": cache_control,
         },
     )
 

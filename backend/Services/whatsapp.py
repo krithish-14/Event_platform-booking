@@ -793,9 +793,17 @@ def send_booking_confirmation_whatsapp(
         try:
             raw = bytes(attachment_bytes) if isinstance(attachment_bytes, (bytes, bytearray)) else b""
             fname = (attachment_filename or "ticket.pdf").strip() or "ticket.pdf"
+            token = str(merge.get("ticket_token") or "").strip()
+            if raw and token:
+                try:
+                    from Services.ticket_pdf_cache import store_ticket_pdf
+
+                    store_ticket_pdf(token, raw)
+                except Exception:
+                    pass
             pdf_url = _publish_ticket_pdf(raw, fname) if raw else ""
             if not pdf_url:
-                pdf_url = public_ticket_pdf_url(str(merge.get("ticket_token") or ""))
+                pdf_url = public_ticket_pdf_url(token)
             if pdf_url:
                 booking_ref = format_booking_id(booking_id)
                 sent, channel, message_id = send_interakt_template(

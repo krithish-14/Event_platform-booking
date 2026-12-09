@@ -433,6 +433,7 @@ def download_public_ticket_pdf(qr_token: str, kind: str = "ticket", db: Session 
         (ticket.qr_token or qr_token or "").strip(),
         kind=kind_key,
         combined=False,
+        public=True,
     )
 
 

@@ -8,6 +8,7 @@ from unittest.mock import MagicMock, patch
 
 from Services.interakt import (
     INTERAKT_MESSAGE_URL,
+    INTERAKT_TRACK_USER_URL,
     InteraktBodyValidationError,
     build_template_payload,
     interakt_configured,
@@ -220,6 +221,11 @@ class InteraktSendHTTP(unittest.TestCase):
         self.assertTrue(sent)
         self.assertEqual(channel, "interakt-template")
         self.assertEqual(message_id, "msg-1")
+        self.assertGreaterEqual(mock_post.call_count, 2)
+        track_url, track_kwargs = mock_post.call_args_list[0]
+        self.assertEqual(track_url[0], INTERAKT_TRACK_USER_URL)
+        self.assertEqual(track_kwargs["json"]["phoneNumber"], "9876543210")
+        self.assertTrue(track_kwargs["json"]["traits"]["whatsapp_opted_in"])
         args, kwargs = mock_post.call_args
         self.assertEqual(args[0], INTERAKT_MESSAGE_URL)
         self.assertEqual(kwargs["headers"]["Authorization"], "Basic test-key")
@@ -354,7 +360,8 @@ class InteraktSendHTTP(unittest.TestCase):
         self.assertTrue(sent)
         self.assertEqual(channel, "interakt-template")
         self.assertEqual(message_id, "msg-pref")
-        interakt_post.assert_called_once()
+        self.assertGreaterEqual(interakt_post.call_count, 2)
+        self.assertEqual(interakt_post.call_args.args[0], INTERAKT_MESSAGE_URL)
         zoho_post.assert_not_called()
 
     @patch("Services.whatsapp._publish_ticket_pdf", return_value="")
@@ -417,6 +424,24 @@ class InteraktSendHTTP(unittest.TestCase):
         self.assertIsNone(message_id)
         interakt_post.assert_not_called()
         send_zoho.assert_not_called()
+
+
+class TicketPdfCacheTests(unittest.TestCase):
+    def test_round_trip_and_reject_bad_token(self):
+        import tempfile
+        from pathlib import Path
+
+        from Services.ticket_pdf_cache import load_ticket_pdf, store_ticket_pdf
+
+        with tempfile.TemporaryDirectory() as tmp:
+            with patch.dict(os.environ, {"TICKET_PDF_CACHE_DIR": tmp}, clear=False):
+                token = "JOD-TKT-1F4AE8DF993F13D91B45BAB7F7D8A058"
+                payload = b"%PDF-1.4 cached"
+                self.assertTrue(store_ticket_pdf(token, payload))
+                self.assertEqual(load_ticket_pdf(token), payload)
+                self.assertFalse(store_ticket_pdf("../secret", payload))
+                self.assertEqual(load_ticket_pdf("../secret"), b"")
+                self.assertTrue((Path(tmp) / f"{token}.pdf").is_file())
 
 
 if __name__ == "__main__":
