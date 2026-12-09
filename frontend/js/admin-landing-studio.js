@@ -898,11 +898,89 @@
 		root.addEventListener("change", schedulePreview);
 	}
 
+	function looksLikeAction360(content) {
+		try {
+			var blob = JSON.stringify(content || "").toLowerCase();
+			return blob.indexOf("images/action-360") !== -1 || blob.indexOf("action 360") !== -1;
+		} catch (_) {
+			return false;
+		}
+	}
+
+	function blankWebsiteContent() {
+		return {
+			page_title: "Your event",
+			header: {
+				cta_label: "Register Now",
+				logos: [
+					{ src: "", alt: "Logo 1" },
+					{ src: "", alt: "Logo 2" },
+					{ src: "", alt: "Logo 3" }
+				]
+			},
+			hero: {
+				eyebrow: "Your organisation",
+				lead: "Your event title",
+				cta_label: "Register Now",
+				logo_url: "",
+				logo_alt: "Event logo",
+				banner_mode: "color",
+				banner_url: "",
+				bg_color: "#0f172a"
+			},
+			about: {
+				slides: [
+					{ title: "About the event", meta: "", desc: "Add your event description here.", label: "About", src: "", alt: "", cta: "Register Now", cta_href: "" },
+					{ title: "Venue", meta: "", desc: "Add venue details here.", label: "Venue", src: "", alt: "", cta: "Register Now", cta_href: "" },
+					{ title: "Programme", meta: "", desc: "Add programme details here.", label: "Programme", src: "", alt: "", cta: "Register Now", cta_href: "" },
+					{ title: "More details", meta: "", desc: "Add extra details here.", label: "Details", src: "", alt: "", cta: "Register Now", cta_href: "" }
+				]
+			},
+			venue: {
+				eyebrow: "The Venue",
+				maps_url: "",
+				slides: [
+					{ src: "", alt: "", title: "Venue", lead: "Add venue details." },
+					{ src: "", alt: "", title: "", lead: "" },
+					{ src: "", alt: "", title: "", lead: "" },
+					{ src: "", alt: "", title: "", lead: "" }
+				]
+			},
+			registration: {
+				eyebrow: "Registration",
+				section_title: "Event Registration Details",
+				date_line: "",
+				ticket_title: "Your event",
+				points: ["Add what the ticket includes."],
+				category: "Delegate",
+				price_note: "",
+				conference_price: 0,
+				youth_price: 0,
+				pre_price: 0,
+				youth_label: "Add-on 1",
+				pre_label: "Add-on 2",
+				ticket_date: "",
+				register_brand: "Your event",
+				register_meta: "",
+				register_chip: "",
+				help_phone: "",
+				positions: [],
+				clubs: []
+			},
+			schedule: { title: "Schedule", body: "Content coming soon." },
+			gallery: { title: "Gallery", body: "Content coming soon.", images: [] },
+			footer: { title: "Contact", copy: "", phone: "", email: "" }
+		};
+	}
+
 	async function load() {
 		var res = await adminFetch("/api/admin/landing/" + encodeURIComponent(state.slug));
 		var data = await res.json().catch(function () { return {}; });
 		if (!res.ok) throw new Error(apiError(data, "Could not load landing content."));
 		state.draft = clone(data.content);
+		if (!isA360() && looksLikeAction360(state.draft)) {
+			state.draft = blankWebsiteContent();
+		}
 		state.published = data.published_content ? clone(data.published_content) : null;
 		state.publishedAt = data.published_at;
 		state.updatedAt = data.updated_at;

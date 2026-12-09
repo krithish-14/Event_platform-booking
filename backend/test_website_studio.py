@@ -1,4 +1,5 @@
 """Who can open the website studio in Admin Hosting, and which slug they own."""
+import json
 import os
 import unittest
 from types import SimpleNamespace
@@ -62,3 +63,16 @@ class WebsiteStudioAccess(unittest.TestCase):
         self.assertFalse(is_website_site_slug("action-360"))
         self.assertTrue(is_reserved_event_slug("site-developer-jodbs"))
         self.assertTrue(is_reserved_event_slug("action-360"))
+
+    def test_other_admin_defaults_are_not_action360(self):
+        from APIs.admin_landing import DEFAULT_CONTENT, _defaults_for_slug, _is_action360_seed, _sanitize_landing
+
+        site = _defaults_for_slug("site-developer-jodbs")
+        a360 = _defaults_for_slug("action-360")
+        self.assertFalse(_is_action360_seed(site))
+        self.assertNotIn("Action 360", json.dumps(site))
+        self.assertIn("Action 360", json.dumps(a360))
+        cleaned = _sanitize_landing(DEFAULT_CONTENT, "site-developer-jodbs")
+        self.assertFalse(_is_action360_seed(cleaned))
+        self.assertNotIn("action-360", json.dumps(cleaned).lower())
+        self.assertIn("action-360", json.dumps(_sanitize_landing(DEFAULT_CONTENT, "action-360")).lower())

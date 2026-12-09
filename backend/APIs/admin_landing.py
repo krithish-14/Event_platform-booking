@@ -261,6 +261,106 @@ DEFAULT_CONTENT: Dict[str, Any] = {
     },
 }
 
+GENERIC_WEBSITE_CONTENT: Dict[str, Any] = {
+    "page_title": "Your event",
+    "header": {
+        "cta_label": "Register Now",
+        "logos": [
+            {"src": "", "alt": "Logo 1"},
+            {"src": "", "alt": "Logo 2"},
+            {"src": "", "alt": "Logo 3"},
+        ],
+    },
+    "hero": {
+        "eyebrow": "Your organisation",
+        "lead": "Your event title",
+        "cta_label": "Register Now",
+        "logo_url": "",
+        "logo_alt": "Event logo",
+        "banner_mode": "color",
+        "banner_url": "",
+        "bg_color": "#0f172a",
+    },
+    "about": {
+        "slides": [
+            {
+                "title": "About the event",
+                "meta": "",
+                "desc": "Add your event description here.",
+                "label": "About",
+                "src": "",
+                "alt": "",
+                "cta": "Register Now",
+                "cta_href": "",
+            },
+            {
+                "title": "Venue",
+                "meta": "",
+                "desc": "Add venue details here.",
+                "label": "Venue",
+                "src": "",
+                "alt": "",
+                "cta": "Register Now",
+                "cta_href": "",
+            },
+            {
+                "title": "Programme",
+                "meta": "",
+                "desc": "Add programme details here.",
+                "label": "Programme",
+                "src": "",
+                "alt": "",
+                "cta": "Register Now",
+                "cta_href": "",
+            },
+            {
+                "title": "More details",
+                "meta": "",
+                "desc": "Add extra details here.",
+                "label": "Details",
+                "src": "",
+                "alt": "",
+                "cta": "Register Now",
+                "cta_href": "",
+            },
+        ]
+    },
+    "venue": {
+        "eyebrow": "The Venue",
+        "maps_url": "",
+        "slides": [
+            {"src": "", "alt": "", "title": "Venue", "lead": "Add venue details."},
+            {"src": "", "alt": "", "title": "", "lead": ""},
+            {"src": "", "alt": "", "title": "", "lead": ""},
+            {"src": "", "alt": "", "title": "", "lead": ""},
+        ],
+    },
+    "registration": {
+        "eyebrow": "Registration",
+        "section_title": "Event Registration Details",
+        "date_line": "",
+        "ticket_title": "Your event",
+        "points": ["Add what the ticket includes."],
+        "category": "Delegate",
+        "price_note": "",
+        "conference_price": 0,
+        "youth_price": 0,
+        "pre_price": 0,
+        "youth_label": "Add-on 1",
+        "pre_label": "Add-on 2",
+        "ticket_date": "",
+        "register_brand": "Your event",
+        "register_meta": "",
+        "register_chip": "",
+        "help_phone": "",
+        "positions": [],
+        "clubs": [],
+    },
+    "schedule": {"title": "Schedule", "body": "Content coming soon."},
+    "gallery": {"title": "Gallery", "body": "Content coming soon.", "images": []},
+    "footer": {"title": "Contact", "copy": "", "phone": "", "email": ""},
+}
+
 public_router = APIRouter(tags=["Landing"])
 admin_router = APIRouter(
     prefix="/api/admin/landing",
@@ -516,6 +616,188 @@ def _is_legacy_about(slides: Any) -> bool:
     return "Morning Session" not in titles or "Conference Venue" not in titles
 
 
+def _defaults_for_slug(slug: str) -> Dict[str, Any]:
+    if slug == A360_LANDING_SLUG:
+        return copy.deepcopy(DEFAULT_CONTENT)
+    return copy.deepcopy(GENERIC_WEBSITE_CONTENT)
+
+
+def _is_action360_seed(content: Any) -> bool:
+    try:
+        blob = json.dumps(content or "").lower()
+    except TypeError:
+        return False
+    return "images/action-360" in blob or "action 360" in blob
+
+
+def _sanitize_landing(raw: Any, slug: str) -> Dict[str, Any]:
+    if slug == A360_LANDING_SLUG:
+        return _sanitize_content(raw)
+    return _sanitize_site_content(raw)
+
+
+def _sanitize_site_content(raw: Any) -> Dict[str, Any]:
+    src = raw if isinstance(raw, dict) else {}
+    if _is_action360_seed(src):
+        src = {}
+    base = copy.deepcopy(GENERIC_WEBSITE_CONTENT)
+
+    header = src.get("header") if isinstance(src.get("header"), dict) else {}
+    logos_in = header.get("logos") if isinstance(header.get("logos"), list) else None
+    if logos_in is not None:
+        logos = []
+        for item in logos_in[:6]:
+            row = item if isinstance(item, dict) else {}
+            logos.append(
+                {
+                    "src": _clean_url(row.get("src")) or "",
+                    "alt": _clean_str(row.get("alt"), 120),
+                }
+            )
+        while len(logos) < 3:
+            logos.append({"src": "", "alt": ""})
+        base["header"]["logos"] = logos[:3]
+    if header.get("cta_label") is not None:
+        base["header"]["cta_label"] = _clean_str(header.get("cta_label"), 40) or "Register Now"
+
+    hero = src.get("hero") if isinstance(src.get("hero"), dict) else {}
+    for key in ("eyebrow", "lead", "cta_label", "logo_alt"):
+        if hero.get(key) is not None:
+            base["hero"][key] = _clean_str(hero.get(key), 240 if key != "lead" else 400)
+    if hero.get("logo_url") is not None:
+        base["hero"]["logo_url"] = _clean_url(hero.get("logo_url"))
+    if hero.get("banner_mode") is not None:
+        mode = _clean_str(hero.get("banner_mode"), 20).lower()
+        base["hero"]["banner_mode"] = mode if mode in {"default", "image", "video", "color"} else "color"
+    if hero.get("banner_url") is not None:
+        base["hero"]["banner_url"] = _clean_url(hero.get("banner_url"))
+    if hero.get("bg_color") is not None:
+        base["hero"]["bg_color"] = _clean_hex_color(hero.get("bg_color"), "#0f172a")
+    if base["hero"].get("banner_mode") in {"default", ""}:
+        base["hero"]["banner_mode"] = "color" if not base["hero"].get("banner_url") else "image"
+    if "action-360" in str(base["hero"].get("banner_url") or "").lower():
+        base["hero"]["banner_url"] = ""
+        base["hero"]["banner_mode"] = "color"
+
+    about = src.get("about") if isinstance(src.get("about"), dict) else {}
+    slides_in = about.get("slides") if isinstance(about.get("slides"), list) else None
+    if slides_in is not None:
+        slides = []
+        for item in slides_in[:4]:
+            row = item if isinstance(item, dict) else {}
+            src_url = _clean_url(row.get("src"))
+            if "action-360" in src_url.lower():
+                src_url = ""
+            slide = {
+                "title": _clean_str(row.get("title"), 120),
+                "meta": _clean_str(row.get("meta"), 160),
+                "desc": _clean_str(row.get("desc"), 2000),
+                "label": _clean_str(row.get("label"), 80),
+                "src": src_url,
+                "alt": _clean_str(row.get("alt"), 160),
+                "cta": _clean_str(row.get("cta"), 80) or "Register Now",
+                "cta_href": _clean_str(row.get("cta_href"), 80),
+            }
+            maps_url = _clean_maps_url(row.get("maps_url"))
+            if maps_url:
+                slide["maps_url"] = maps_url
+            slides.append(slide)
+        if slides:
+            base["about"]["slides"] = slides
+
+    venue = src.get("venue") if isinstance(src.get("venue"), dict) else {}
+    if venue.get("eyebrow") is not None:
+        base["venue"]["eyebrow"] = _clean_str(venue.get("eyebrow"), 80)
+    if venue.get("maps_url") is not None:
+        base["venue"]["maps_url"] = _clean_maps_url(venue.get("maps_url"))
+    venue_slides = venue.get("slides") if isinstance(venue.get("slides"), list) else None
+    if venue_slides is not None:
+        slides = []
+        for item in venue_slides[:8]:
+            row = item if isinstance(item, dict) else {}
+            src_url = _clean_url(row.get("src"))
+            if "action-360" in src_url.lower():
+                src_url = ""
+            slides.append(
+                {
+                    "src": src_url,
+                    "alt": _clean_str(row.get("alt"), 160),
+                    "title": _clean_str(row.get("title"), 120),
+                    "lead": _clean_str(row.get("lead"), 400),
+                }
+            )
+        if slides:
+            base["venue"]["slides"] = slides
+
+    registration = src.get("registration") if isinstance(src.get("registration"), dict) else {}
+    for key in (
+        "eyebrow",
+        "section_title",
+        "date_line",
+        "ticket_title",
+        "category",
+        "price_note",
+        "youth_label",
+        "pre_label",
+        "ticket_date",
+        "register_brand",
+        "register_meta",
+        "register_chip",
+        "help_phone",
+    ):
+        if registration.get(key) is not None:
+            base["registration"][key] = _clean_str(registration.get(key), 400)
+    if registration.get("points") is not None:
+        base["registration"]["points"] = _clean_str_list(registration.get("points"), 12, 240)
+    for key in ("conference_price", "youth_price", "pre_price"):
+        if registration.get(key) is not None:
+            base["registration"][key] = _clean_int(registration.get(key), 0)
+    if registration.get("positions") is not None:
+        base["registration"]["positions"] = _clean_str_list(registration.get("positions"), 20, 80)
+    clubs_in = registration.get("clubs") if isinstance(registration.get("clubs"), list) else None
+    if clubs_in is not None:
+        clubs = []
+        for item in clubs_in[:MAX_LIST]:
+            row = item if isinstance(item, dict) else {}
+            name = _clean_str(row.get("name"), 160)
+            if not name:
+                continue
+            members = _clean_str_list(row.get("members"), MAX_MEMBERS, 120)
+            clubs.append({"name": name, "members": members})
+        base["registration"]["clubs"] = clubs
+
+    schedule = src.get("schedule") if isinstance(src.get("schedule"), dict) else {}
+    if schedule.get("title") is not None:
+        base["schedule"]["title"] = _clean_str(schedule.get("title"), 120)
+    if schedule.get("body") is not None:
+        base["schedule"]["body"] = _clean_str(schedule.get("body"), 4000)
+
+    gallery = src.get("gallery") if isinstance(src.get("gallery"), dict) else {}
+    if gallery.get("title") is not None:
+        base["gallery"]["title"] = _clean_str(gallery.get("title"), 120)
+    if gallery.get("body") is not None:
+        base["gallery"]["body"] = _clean_str(gallery.get("body"), 800)
+    images_in = gallery.get("images") if isinstance(gallery.get("images"), list) else None
+    if images_in is not None:
+        images = []
+        for item in images_in[:24]:
+            row = item if isinstance(item, dict) else {"url": item}
+            url = _clean_url(row.get("url") or row.get("src"))
+            if not url or "action-360" in url.lower():
+                continue
+            images.append({"url": url, "alt": _clean_str(row.get("alt"), 160)})
+        base["gallery"]["images"] = images
+
+    footer = src.get("footer") if isinstance(src.get("footer"), dict) else {}
+    for key in ("title", "copy", "phone", "email"):
+        if footer.get(key) is not None:
+            base["footer"][key] = _clean_str(footer.get(key), 400)
+
+    if src.get("page_title") is not None:
+        base["page_title"] = _clean_str(src.get("page_title"), 160) or "Your event"
+    return base
+
+
 def _sanitize_content(raw: Any) -> Dict[str, Any]:
     src = raw if isinstance(raw, dict) else {}
     base = copy.deepcopy(DEFAULT_CONTENT)
@@ -717,7 +999,7 @@ def get_public_landing(slug: str, db: Session = Depends(get_db)):
         _ensure_a360_sessions(db, _find_a360_host_event(db))
     row = _row_or_none(db, slug)
     if row and row.published_json:
-        content = _sanitize_content(row.published_json)
+        content = _sanitize_landing(row.published_json, slug)
         payload = _payload(
             slug=slug,
             content=content,
@@ -743,11 +1025,15 @@ def get_admin_landing(
     slug = _require_slug(slug)
     _require_landing_editor(admin, slug)
     row = _row_or_none(db, slug)
-    defaults = copy.deepcopy(DEFAULT_CONTENT)
+    defaults = _defaults_for_slug(slug)
     if not row:
         return _payload(slug=slug, content=defaults, published=None, source="defaults")
-    draft = _sanitize_content(row.draft_json or defaults)
-    published = _sanitize_content(row.published_json) if row.published_json else None
+    raw_draft = row.draft_json or defaults
+    if slug != A360_LANDING_SLUG and _is_action360_seed(raw_draft):
+        draft = copy.deepcopy(GENERIC_WEBSITE_CONTENT)
+    else:
+        draft = _sanitize_landing(raw_draft, slug)
+    published = _sanitize_landing(row.published_json, slug) if row.published_json else None
     return _payload(
         slug=slug,
         content=draft,
@@ -773,7 +1059,7 @@ def _upsert_row(db: Session, slug: str, admin: User) -> AdminLandingPage:
     row = AdminLandingPage(
         slug=slug,
         title=title,
-        draft_json=copy.deepcopy(DEFAULT_CONTENT),
+        draft_json=_defaults_for_slug(slug),
         updated_by_email=(admin.email or "").lower(),
         updated_by_customer_id=admin.customer_id,
     )
@@ -791,7 +1077,7 @@ def put_admin_landing(
 ):
     slug = _require_slug(slug)
     _require_landing_editor(admin, slug)
-    content = _sanitize_content(body.content)
+    content = _sanitize_landing(body.content, slug)
     row = _upsert_row(db, slug, admin)
     row.draft_json = content
     row.updated_by_email = (admin.email or "").lower()
@@ -804,7 +1090,7 @@ def put_admin_landing(
     db.refresh(row)
     if slug == A360_LANDING_SLUG:
         _ensure_a360_sessions(db, _find_a360_host_event(db))
-    published = _sanitize_content(row.published_json) if row.published_json else None
+    published = _sanitize_landing(row.published_json, slug) if row.published_json else None
     return _payload(
         slug=slug,
         content=content,
@@ -824,7 +1110,7 @@ def publish_admin_landing(
     slug = _require_slug(slug)
     _require_landing_editor(admin, slug)
     row = _upsert_row(db, slug, admin)
-    content = _sanitize_content(row.draft_json or DEFAULT_CONTENT)
+    content = _sanitize_landing(row.draft_json or _defaults_for_slug(slug), slug)
     row.draft_json = content
     row.published_json = json.loads(json.dumps(content))
     row.published_at = datetime.utcnow()

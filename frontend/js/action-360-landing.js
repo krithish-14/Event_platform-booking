@@ -18,6 +18,28 @@
 
 	var SLUG = resolveLandingSlug();
 
+	function isA360Landing() {
+		return SLUG === "action-360";
+	}
+
+	if (!isA360Landing()) {
+		document.documentElement.classList.add("jod-site-landing");
+		var hideA360 = document.createElement("style");
+		hideA360.setAttribute("data-jod-site-hide", "1");
+		hideA360.textContent =
+			"html.jod-site-landing .hero-media-image," +
+			"html.jod-site-landing .brand-logos img," +
+			"html.jod-site-landing .hero-logo," +
+			"html.jod-site-landing .about-visual-art img," +
+			"html.jod-site-landing .venue-wipe-slide img," +
+			"html.jod-site-landing .about-copy," +
+			"html.jod-site-landing .ticket-card," +
+			"html.jod-site-landing .footer-brand-name," +
+			"html.jod-site-landing .footer-brand-copy," +
+			"html.jod-site-landing .footer-giant{visibility:hidden!important}";
+		document.documentElement.appendChild(hideA360);
+	}
+
 	function conferenceHref() {
 		return SLUG === "action-360" ? "/action-360-conference.html" : "/" + SLUG;
 	}
@@ -204,18 +226,21 @@
 
 	function conferencePriceValue(value) {
 		var n = Number(value);
+		if (!isA360Landing()) return Number.isFinite(n) && n > 0 ? n : 0;
 		if (!Number.isFinite(n) || n <= 0 || n === 1) return 4999;
 		return n;
 	}
 
 	function youthPriceValue(value) {
 		var n = Number(value);
+		if (!isA360Landing()) return Number.isFinite(n) && n > 0 ? n : 0;
 		if (!Number.isFinite(n) || n <= 0 || n === 3) return 1999;
 		return n;
 	}
 
 	function prePriceValue(value) {
 		var n = Number(value);
+		if (!isA360Landing()) return Number.isFinite(n) && n > 0 ? n : 0;
 		if (!Number.isFinite(n) || n <= 0 || n === 2) return 1499;
 		return n;
 	}
@@ -311,9 +336,13 @@
 		var mode = String(hero.banner_mode || "default").toLowerCase();
 		if (["default", "image", "video", "color"].indexOf(mode) === -1) mode = "default";
 		var src = mediaUrl(hero.banner_url || "");
-		if (SLUG === "action-360" && section.classList.contains("hero-banner")) {
+		if (isA360Landing() && section.classList.contains("hero-banner")) {
 			mode = "image";
 			src = "images/action-360/hero/banner.jpg?v=88";
+		}
+		if (!isA360Landing() && /action-360/i.test(src)) {
+			src = "";
+			mode = hero.bg_color ? "color" : "default";
 		}
 		if ((mode === "image" || mode === "video") && !src) {
 			mode = hero.bg_color ? "color" : "default";
@@ -351,17 +380,26 @@
 	function applyConference(payload) {
 		var content = payload && payload.content;
 		if (!content) return content;
-		var pageTitle = locationCopy(content.page_title, "Action 360 Conference | ITC Grand Chola");
+		var pageTitle = isA360Landing()
+			? locationCopy(content.page_title, "Action 360 Conference | ITC Grand Chola")
+			: (content.page_title || "Your event");
 		document.title = pageTitle;
 		setMeta("property", "og:title", pageTitle);
 		setMeta("name", "twitter:title", pageTitle);
 
 		var logos = (content.header && content.header.logos) || [];
 		document.querySelectorAll(".brand-logos img").forEach(function (img, index) {
-			var logo = logos[index];
-			if (!logo) return;
-			if (logo.src) img.src = mediaUrl(logo.src);
-			if (logo.alt) img.alt = logo.alt;
+			var logo = logos[index] || {};
+			var src = mediaUrl(logo.src || "");
+			if (src && !/action-360/i.test(src)) {
+				img.src = src;
+				img.hidden = false;
+				img.style.visibility = "visible";
+				if (logo.alt) img.alt = logo.alt;
+			} else {
+				img.removeAttribute("src");
+				img.hidden = true;
+			}
 		});
 		var headerCta = document.querySelector(".header-cta");
 		if (headerCta && content.header && content.header.cta_label) {
@@ -369,12 +407,23 @@
 		}
 
 		var hero = content.hero || {};
-		setText(document.querySelector(".hero-eyebrow"), heroEyebrowCopy(hero.eyebrow, "Rotary"));
-		setText(document.querySelector(".hero-lead"), hero.lead);
+		setText(
+			document.querySelector(".hero-eyebrow"),
+			isA360Landing() ? heroEyebrowCopy(hero.eyebrow, "Rotary") : (hero.eyebrow || "Your organisation")
+		);
+		setText(document.querySelector(".hero-lead"), hero.lead || (isA360Landing() ? "" : "Your event title"));
 		var heroLogo = document.querySelector(".hero-logo img");
-		if (heroLogo && hero.logo_url) {
-			heroLogo.src = mediaUrl(hero.logo_url);
-			if (hero.logo_alt) heroLogo.alt = hero.logo_alt;
+		if (heroLogo) {
+			var logoSrc = mediaUrl(hero.logo_url || "");
+			if (logoSrc && !/action-360/i.test(logoSrc)) {
+				heroLogo.src = logoSrc;
+				heroLogo.hidden = false;
+				heroLogo.style.visibility = "visible";
+				if (hero.logo_alt) heroLogo.alt = hero.logo_alt;
+			} else {
+				heroLogo.removeAttribute("src");
+				heroLogo.hidden = true;
+			}
 		}
 		var heroCta = document.querySelector(".hero-cta");
 		if (heroCta && hero.cta_label) {
@@ -398,10 +447,19 @@
 			setText(slide.querySelector(".about-visual-label"), item.label || item.title);
 			var art = slide.querySelector(".about-visual-art");
 			var artImg = art && art.querySelector("img");
-			if (artImg && item.src) {
-				artImg.src = mediaUrl(item.src);
-				if (item.alt) artImg.alt = item.alt;
-				if (art) art.classList.add("has-photo");
+			if (artImg) {
+				var slideSrc = mediaUrl(item.src || "");
+				if (slideSrc && !/action-360/i.test(slideSrc)) {
+					artImg.src = slideSrc;
+					artImg.hidden = false;
+					artImg.style.visibility = "visible";
+					if (item.alt) artImg.alt = item.alt;
+					if (art) art.classList.add("has-photo");
+				} else {
+					artImg.removeAttribute("src");
+					artImg.hidden = true;
+					if (art) art.classList.remove("has-photo");
+				}
 			}
 			var cta = slide.querySelector(".about-cta");
 			if (cta && item.cta) {
@@ -423,30 +481,60 @@
 		setText(document.querySelector(".venue-eyebrow"), venue.eyebrow);
 		var venueSlides = venue.slides || [];
 		document.querySelectorAll(".venue-wipe-slide img").forEach(function (img, index) {
-			var item = venueSlides[index];
-			if (!item) return;
-			if (item.src) img.src = mediaUrl(item.src);
-			if (item.alt) img.alt = item.alt;
+			var item = venueSlides[index] || {};
+			var src = mediaUrl(item.src || "");
+			if (src && !/action-360/i.test(src)) {
+				img.src = src;
+				img.hidden = false;
+				img.style.visibility = "visible";
+				if (item.alt) img.alt = item.alt;
+			} else {
+				img.removeAttribute("src");
+				img.hidden = true;
+			}
 		});
-		var hotelTitle = "ITC Grand Chola";
-		var hotelLead = "Action 360 Conference is hosted at ITC Grand Chola — a landmark setting for sessions, fellowship, and evenings together.";
-		global.__a360VenueCopy = venueSlides.map(function () {
-			return { title: hotelTitle, lead: hotelLead };
+		var hotelTitle = isA360Landing()
+			? "ITC Grand Chola"
+			: ((venueSlides[0] && venueSlides[0].title) || "Venue");
+		var hotelLead = isA360Landing()
+			? "Action 360 Conference is hosted at ITC Grand Chola — a landmark setting for sessions, fellowship, and evenings together."
+			: ((venueSlides[0] && venueSlides[0].lead) || "Add venue details.");
+		global.__a360VenueCopy = venueSlides.map(function (item) {
+			return {
+				title: isA360Landing() ? hotelTitle : ((item && item.title) || hotelTitle),
+				lead: isA360Landing() ? hotelLead : ((item && item.lead) || hotelLead),
+			};
 		});
 		setText(document.getElementById("venueTitle"), hotelTitle);
 		setText(document.getElementById("venueLead"), hotelLead);
 		var maps = document.getElementById("venueMaps");
 		if (maps) {
-			maps.href = venue.maps_url || "https://maps.app.goo.gl/3VsAEMbGWnXndu5C8";
+			if (isA360Landing()) {
+				maps.href = venue.maps_url || "https://maps.app.goo.gl/3VsAEMbGWnXndu5C8";
+				maps.hidden = false;
+			} else if (venue.maps_url) {
+				maps.href = venue.maps_url;
+				maps.hidden = false;
+			} else {
+				maps.removeAttribute("href");
+				maps.hidden = true;
+			}
 		}
 
 		var reg = content.registration || {};
 		setText(document.querySelector(".registration-details-eyebrow"), reg.eyebrow);
 		setText(document.getElementById("registrationTitle"), reg.section_title);
-		setText(document.querySelector(".ticket-card-date"), marchDateCopy(reg.date_line, "7th · March · 2027"));
+		setText(
+			document.querySelector(".ticket-card-date"),
+			isA360Landing() ? marchDateCopy(reg.date_line, "7th · March · 2027") : (reg.date_line || "")
+		);
 		var ticketTitle = document.querySelector(".ticket-card h3");
 		if (ticketTitle) {
-			ticketTitle.innerHTML = "<strong>" + escapeHtml(conferenceTitleCopy(reg.ticket_title, "Action 360 Rotary International District 3234")) + "</strong>";
+			ticketTitle.innerHTML = "<strong>" + escapeHtml(
+				isA360Landing()
+					? conferenceTitleCopy(reg.ticket_title, "Action 360 Rotary International District 3234")
+					: (reg.ticket_title || "Your event")
+			) + "</strong>";
 		}
 		var defaultPoints = [
 			"Main Conference — 7th March 2027",
@@ -456,12 +544,12 @@
 		var points = Array.isArray(reg.points) ? reg.points : [];
 		var hasYouth = points.some(function (p) { return /youth conference/i.test(String(p)); });
 		var hasPre = points.some(function (p) { return /pre-?conference/i.test(String(p)); });
-		if (
+		if (isA360Landing() && (
 			!points.length ||
 			points.some(function (p) { return /december/i.test(String(p)); }) ||
 			!hasYouth ||
 			!hasPre
-		) {
+		)) {
 			points = defaultPoints;
 		}
 		var pointsEl = document.querySelector(".ticket-card-points");
@@ -481,26 +569,34 @@
 		if (priceEl && !document.querySelector("[data-price-row]")) {
 			priceEl.innerHTML = gstPriceHtml("conference", reg.conference_price);
 		}
-		var note =
-			"Youth conference and Pre-conference can be added for each attendee during registration.";
+		var note = isA360Landing()
+			? "Youth conference and Pre-conference can be added for each attendee during registration."
+			: (reg.price_note || "");
 		setText(document.querySelector(".ticket-breakdown-note"), note);
 
 		var footer = content.footer || {};
 		var footerName = document.querySelector(".footer-brand-name");
 		var footerCopy = document.querySelector(".footer-brand-copy");
 		if (footerName) {
-			setText(footerName, footer.title || "Rotary Office Address");
+			setText(footerName, footer.title || (isA360Landing() ? "Rotary Office Address" : "Contact"));
 		}
 		if (footerCopy) {
 			footerCopy.hidden = false;
-			var footerAddress =
-				footer.copy ||
-				"621, Sire Mansion, 2nd Floor,\nModel School Road, Thousand Lights,\nChennai - 600006, India";
-			if (/R\.A\.\s*Puram|Old No\.\s*23|1st Cross Road/i.test(String(footer.copy || ""))) {
-				footerAddress =
+			var footerAddress = footer.copy || "";
+			if (isA360Landing()) {
+				footerAddress = footer.copy ||
 					"621, Sire Mansion, 2nd Floor,\nModel School Road, Thousand Lights,\nChennai - 600006, India";
+				if (/R\.A\.\s*Puram|Old No\.\s*23|1st Cross Road/i.test(String(footer.copy || ""))) {
+					footerAddress =
+						"621, Sire Mansion, 2nd Floor,\nModel School Road, Thousand Lights,\nChennai - 600006, India";
+				}
 			}
 			setText(footerCopy, footerAddress);
+		}
+		var giant = document.querySelector(".footer-giant");
+		if (giant && !isA360Landing()) {
+			giant.textContent = String(content.page_title || "Your event").replace(/\s*\|.*$/, "");
+			giant.style.visibility = "visible";
 		}
 		var phoneLink = document.querySelector('.footer-menu a[href^="tel:"], .footer-contact-item[href^="tel:"]');
 		if (phoneLink && footer.phone) {
@@ -515,6 +611,12 @@
 		}
 
 		rewriteSiteLinks();
+		if (!isA360Landing()) {
+			document.querySelectorAll("[data-jod-site-hide]").forEach(function (el) {
+				el.parentNode && el.parentNode.removeChild(el);
+			});
+			document.documentElement.classList.remove("jod-site-landing");
+		}
 		return content;
 	}
 
@@ -522,20 +624,32 @@
 		var content = payload && payload.content;
 		if (!content) return null;
 		var reg = content.registration || {};
-		setText(document.querySelector(".register-flow-brand"), reg.register_brand);
-		setText(document.querySelector(".register-flow-meta"), registerMetaCopy(reg.register_meta));
-		setText(document.querySelector(".register-flow-chip"), locationCopy(reg.register_chip, "ITC Grand Chola"));
+		setText(document.querySelector(".register-flow-brand"), reg.register_brand || (isA360Landing() ? "" : "Your event"));
+		setText(
+			document.querySelector(".register-flow-meta"),
+			isA360Landing() ? registerMetaCopy(reg.register_meta) : (reg.register_meta || "")
+		);
+		setText(
+			document.querySelector(".register-flow-chip"),
+			isA360Landing() ? locationCopy(reg.register_chip, "ITC Grand Chola") : (reg.register_chip || "")
+		);
 
 		reg.conference_price = conferencePriceValue(reg.conference_price);
 		var ticket = document.getElementById("conferenceTicket");
 		if (ticket) ticket.dataset.price = String(reg.conference_price);
-		setText(document.querySelector(".reg-ticket-date"), marchDateCopy(reg.ticket_date, "7th March 2027"));
-		setText(document.querySelector(".reg-ticket-title"), conferenceTitleCopy(reg.ticket_title, "Main Conference"));
+		setText(
+			document.querySelector(".reg-ticket-date"),
+			isA360Landing() ? marchDateCopy(reg.ticket_date, "7th March 2027") : (reg.ticket_date || "")
+		);
+		setText(
+			document.querySelector(".reg-ticket-title"),
+			isA360Landing() ? conferenceTitleCopy(reg.ticket_title, "Main Conference") : (reg.ticket_title || "Your event")
+		);
 
 		reg.youth_price = youthPriceValue(reg.youth_price);
 		reg.pre_price = prePriceValue(reg.pre_price);
-		reg.youth_label = youthLabelCopy(reg.youth_label);
-		reg.pre_label = preLabelCopy(reg.pre_label);
+		reg.youth_label = isA360Landing() ? youthLabelCopy(reg.youth_label) : (reg.youth_label || "Add-on 1");
+		reg.pre_label = isA360Landing() ? preLabelCopy(reg.pre_label) : (reg.pre_label || "Add-on 2");
 		var conferencePriceEl = document.getElementById("conferencePriceLabel");
 		if (conferencePriceEl) conferencePriceEl.innerHTML = gstPriceHtml("conference", reg.conference_price);
 		document.querySelectorAll('[data-addon="youth"]').forEach(function (youth) {
@@ -581,6 +695,7 @@
 
 	global.JodAction360Landing = {
 		slug: SLUG,
+		isAction360: isA360Landing,
 		apiOrigin: apiOrigin,
 		mediaUrl: mediaUrl,
 		fetchPublished: fetchPublished,
