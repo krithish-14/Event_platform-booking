@@ -2,10 +2,11 @@
 WhatsApp ticket delivery.
 
 Priority:
-1. Zoho CPaaS / Zepto WhatsApp approved template (booking confirmation)
-2. Meta Cloud API free-form text/image
-3. Twilio WhatsApp
-4. wa.me deep link for the admin to send manually
+1. Interakt template with a public ticket PDF URL (when INTERAKT_API_KEY is set)
+2. Zoho CPaaS / Zepto WhatsApp approved template (booking confirmation)
+3. Meta Cloud API free-form text/image
+4. Twilio WhatsApp
+5. wa.me deep link for the admin to send manually
 """
 
 from __future__ import annotations
@@ -149,6 +150,13 @@ def zoho_cpaas_whatsapp_test_to() -> str:
 
 
 def whatsapp_template_configured() -> bool:
+    try:
+        from Services.interakt import interakt_configured
+
+        if interakt_configured():
+            return True
+    except Exception:
+        pass
     key = zoho_cpaas_ticket_template_key()
     alias = zoho_cpaas_ticket_template_alias()
     api_key = zoho_cpaas_api_key()
@@ -681,11 +689,12 @@ def send_booking_confirmation_whatsapp(
     attachment_filename: str = "ticket.pdf",
 ) -> Tuple[bool, str, str, Optional[str]]:
     """
-    Send booking confirmation on WhatsApp using the text + View ticket template.
+    Send booking confirmation on WhatsApp.
 
-    No DOCUMENT header — ticket is opened via the template URL button / ticket_url.
+    Interakt (when configured): DOCUMENT header with a public PDF URL.
+    Otherwise Zoho CPaaS text + View ticket template.
     """
-    del attachment_file_key, attachment_bytes, attachment_filename
+    del attachment_file_key
     merge = booking_confirmation_merge_info(
         name=name,
         event_name=event_name,
@@ -694,6 +703,28 @@ def send_booking_confirmation_whatsapp(
         ticket_url=ticket_url,
         ticket_type=ticket_type,
     )
+    link = wa_me_url(to_phone, "Your JOD Events booking confirmation.")
+    try:
+        from Services.interakt import interakt_configured, send_interakt_template
+
+        if interakt_configured():
+            raw = bytes(attachment_bytes) if isinstance(attachment_bytes, (bytes, bytearray)) else b""
+            fname = (attachment_filename or "ticket.pdf").strip() or "ticket.pdf"
+            pdf_url = _publish_ticket_pdf(raw, fname) if raw else ""
+            if pdf_url:
+                booking_ref = format_booking_id(booking_id)
+                sent, channel, message_id = send_interakt_template(
+                    to_phone,
+                    merge_info=merge,
+                    document_url=pdf_url,
+                    document_filename=fname,
+                    callback_data=f"{booking_id} {booking_ref}".strip(),
+                    ticket_token=str(merge.get("ticket_token") or ""),
+                )
+                if sent:
+                    return True, channel, link, message_id
+    except Exception as exc:
+        _safe_print(f"[WHATSAPP] Interakt send error: {exc}")
     return send_whatsapp_template(
         to_phone,
         merge_info=merge,

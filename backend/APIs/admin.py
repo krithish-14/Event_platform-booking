@@ -1756,6 +1756,8 @@ def _deliver_ticket(
             ticket_type=booking.ticket_type or "General Admission",
             booking_id=booking.booking_id,
             ticket_url=ticket_link,
+            attachment_bytes=pdf,
+            attachment_filename=pdf_name,
         )
         if not wa_sent:
             wa_sent, wa_channel, wa_link = send_whatsapp(phone, wa_text, image_url=image)
