@@ -81,8 +81,18 @@
 		if (!siteHeader) return;
 		siteHeader.classList.toggle("is-scrolled", window.scrollY > 12);
 	}
+	function syncHeaderOffsetVar() {
+		if (!siteHeader) return;
+		const h = Math.max(56, Math.round(siteHeader.getBoundingClientRect().height));
+		document.documentElement.style.setProperty("--header-h", h + "px");
+	}
 	syncHeaderShadow();
+	syncHeaderOffsetVar();
 	window.addEventListener("scroll", syncHeaderShadow, { passive: true });
+	window.addEventListener("resize", syncHeaderOffsetVar);
+	if (window.ResizeObserver && siteHeader) {
+		new ResizeObserver(syncHeaderOffsetVar).observe(siteHeader);
+	}
 
 	/* -------- Nav active underline follows the visible section -------- */
 	if (mainNav) {

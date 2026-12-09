@@ -20,8 +20,15 @@
 		saving: false,
 		status: "Loading website…",
 		previewPage: "conference",
+		previewDevice: "desktop",
 		previewTimer: null,
 		refreshing: false,
+	};
+
+	var PREVIEW_DEVICES = {
+		desktop: { width: 1280, height: 800, label: "Desktop" },
+		tablet: { width: 768, height: 1024, label: "Tablet" },
+		mobile: { width: 390, height: 844, label: "Mobile" }
 	};
 
 	function isSiteSlug(value) {
@@ -475,13 +482,78 @@
 
 	function previewToolbarHtml() {
 		var conferenceOn = state.previewPage !== "register";
+		var devices = ["desktop", "tablet", "mobile"];
+		var deviceBtns = devices.map(function (id) {
+			var spec = PREVIEW_DEVICES[id];
+			return (
+				'<button type="button" class="a360-btn ghost' +
+				(state.previewDevice === id ? " is-active" : "") +
+				'" data-preview-device="' + id + '">' +
+				esc(spec.label) +
+				"</button>"
+			);
+		}).join("");
 		return (
+			'<div class="a360-preview-tools">' +
 			'<div class="a360-preview-switch">' +
 			'<button type="button" class="a360-btn ghost' + (conferenceOn ? " is-active" : "") + '" data-preview-page="conference">Conference</button>' +
 			'<button type="button" class="a360-btn ghost' + (conferenceOn ? "" : " is-active") + '" data-preview-page="register">Register</button>' +
 			'<button type="button" class="a360-btn gold" data-a360-refresh>Refresh</button>' +
-			"</div>"
+			"</div>" +
+			'<div class="a360-device-switch" role="group" aria-label="Preview screen size">' +
+			deviceBtns +
+			"</div></div>"
 		);
+	}
+
+	function previewStageHtml(frameId) {
+		return (
+			'<div class="a360-device-stage" data-device-stage data-device="' +
+			esc(state.previewDevice) +
+			'">' +
+			'<div class="a360-device-fit">' +
+			'<div class="a360-device-frame">' +
+			'<iframe class="a360-preview-frame" id="' +
+			esc(frameId) +
+			'" title="Website preview" src="' +
+			previewSrc(true) +
+			'"></iframe>' +
+			"</div></div></div>"
+		);
+	}
+
+	function applyPreviewDevice() {
+		if (state._applyingDevice) return;
+		state._applyingDevice = true;
+		var spec = PREVIEW_DEVICES[state.previewDevice] || PREVIEW_DEVICES.desktop;
+		document.querySelectorAll("[data-device-stage]").forEach(function (stage) {
+			stage.setAttribute("data-device", state.previewDevice);
+			stage.style.setProperty("--device-w", spec.width + "px");
+			stage.style.setProperty("--device-h", spec.height + "px");
+			var pad = 16;
+			var availW = Math.max(180, (stage.clientWidth || spec.width) - pad);
+			var availH = Math.max(220, (stage.clientHeight || spec.height) - pad);
+			var scale = Math.min(1, availW / spec.width, availH / spec.height);
+			if (!isFinite(scale) || scale <= 0) scale = 1;
+			stage.style.setProperty("--device-scale", String(scale));
+			if (!stage._jodDeviceWatched && window.ResizeObserver) {
+				stage._jodDeviceWatched = true;
+				if (!window.__jodA360DeviceRO) {
+					window.__jodA360DeviceRO = new ResizeObserver(function () {
+						applyPreviewDevice();
+					});
+				}
+				window.__jodA360DeviceRO.observe(stage);
+			}
+		});
+		state._applyingDevice = false;
+	}
+
+	function setPreviewDevice(device) {
+		var next = PREVIEW_DEVICES[device] ? device : "desktop";
+		state.previewDevice = next;
+		syncPreviewButtons();
+		applyPreviewDevice();
 	}
 
 	function renderOverview(root) {
@@ -497,13 +569,12 @@
 			"<h3>Live preview</h3>" +
 			previewToolbarHtml() +
 			"</div>" +
-			'<iframe class="a360-preview-frame" id="a360OverviewPreview" title="Action 360 website preview" src="' +
-			previewSrc(true) +
-			'"></iframe>' +
-			'<p class="a360-preview-card-note">Shows your current edits in this workspace. The public site changes only after Publish to live page.</p>' +
+			previewStageHtml("a360OverviewPreview") +
+			'<p class="a360-preview-card-note">Desktop, tablet, and mobile previews of your current edits. The public site changes only after Publish to live page.</p>' +
 			"</div>";
 		var frame = root.querySelector("#a360OverviewPreview");
 		if (frame) frame.addEventListener("load", pushPreview);
+		setTimeout(applyPreviewDevice, 0);
 	}
 
 	function previewSrc(bust) {
@@ -571,6 +642,9 @@
 		document.querySelectorAll("[data-preview-page]").forEach(function (btn) {
 			btn.classList.toggle("is-active", btn.getAttribute("data-preview-page") === state.previewPage);
 		});
+		document.querySelectorAll("[data-preview-device]").forEach(function (btn) {
+			btn.classList.toggle("is-active", btn.getAttribute("data-preview-device") === state.previewDevice);
+		});
 	}
 
 	function schedulePreview() {
@@ -608,6 +682,7 @@
 		}
 		syncPreviewButtons();
 		applyPreviewShell();
+		setTimeout(applyPreviewDevice, 0);
 		if (on) schedulePreview();
 	}
 
@@ -624,10 +699,8 @@
 			"<strong>Live preview</strong>" +
 			previewToolbarHtml() +
 			"</div>" +
-			'<iframe class="a360-preview-frame" id="a360PreviewFrame" title="Action 360 website preview" src="' +
-			previewSrc(true) +
-			'"></iframe>' +
-			'<p class="a360-preview-note">Preview of your current edits. Use Refresh if it looks stale. Publish to update the public site.</p>';
+			previewStageHtml("a360PreviewFrame") +
+			'<p class="a360-preview-note">Desktop, tablet, and mobile. Use Refresh if it looks stale. Publish to update the public site.</p>';
 		content.appendChild(dock);
 		var frame = document.getElementById("a360PreviewFrame");
 		if (frame) {
@@ -639,6 +712,12 @@
 			if (event.target.closest("[data-a360-refresh]")) {
 				event.preventDefault();
 				refreshPreview();
+				return;
+			}
+			var deviceBtn = event.target.closest("[data-preview-device]");
+			if (deviceBtn) {
+				event.preventDefault();
+				setPreviewDevice(deviceBtn.getAttribute("data-preview-device") || "desktop");
 				return;
 			}
 			var btn = event.target.closest("[data-preview-page]");
@@ -675,6 +754,7 @@
 			var wrappedLayout = function () {
 				origLayout();
 				applyPreviewShell();
+				setTimeout(applyPreviewDevice, 0);
 			};
 			wrappedLayout.__a360Preview = true;
 			window.__jodLayoutAdminEmbed = wrappedLayout;
@@ -933,6 +1013,12 @@
 			if (pageBtn) {
 				event.preventDefault();
 				setPreviewPage(pageBtn.getAttribute("data-preview-page") || "conference");
+				return;
+			}
+			var deviceBtn = event.target.closest("[data-preview-device]");
+			if (deviceBtn) {
+				event.preventDefault();
+				setPreviewDevice(deviceBtn.getAttribute("data-preview-device") || "desktop");
 				return;
 			}
 			if (event.target.closest("[data-a360-save]")) {
@@ -1240,11 +1326,13 @@
 		setTimeout(hookTabs, 0);
 		setTimeout(hookTabs, 400);
 		syncPreviewVisibility();
+		window.addEventListener("resize", applyPreviewDevice);
 		try {
 			await load();
 			renderAll();
 			syncPreviewVisibility();
 			pushPreview();
+			setTimeout(applyPreviewDevice, 40);
 		} catch (err) {
 			setStatus((err && err.message) || "Could not load website studio.");
 			document.querySelectorAll(".a360-studio").forEach(function (root) {

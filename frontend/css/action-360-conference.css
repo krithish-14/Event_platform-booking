@@ -11,6 +11,7 @@
 	--cream: #fff9f7;
 	--ink: #14214e;
 	--page-width: 1200px;
+	--header-h: 118px;
 }
 
 * { box-sizing: border-box; }
@@ -192,7 +193,8 @@ button, a { -webkit-tap-highlight-color: transparent; }
 	z-index: 100;
 	isolation: isolate;
 	width: 100%;
-	height: 118px;
+	height: auto;
+	min-height: 88px;
 	display: flex;
 	align-items: center;
 	color: #0A1E49;
@@ -207,18 +209,23 @@ button, a { -webkit-tap-highlight-color: transparent; }
 .site-header-inner {
 	position: relative;
 	width: min(1400px, calc(100% - 40px));
-	height: 100px;
+	height: auto;
+	min-height: 72px;
 	margin: 0 auto;
+	padding: 10px 0;
 	display: grid;
-	grid-template-columns: auto 1fr auto;
+	grid-template-columns: minmax(0, max-content) minmax(0, 1fr) auto;
 	align-items: center;
-	gap: 24px;
+	gap: 16px 24px;
+	min-width: 0;
 }
 .brand {
 	display: inline-flex;
 	align-items: center;
 	gap: 12px;
-	width: max-content;
+	width: auto;
+	max-width: 100%;
+	min-width: 0;
 	color: #fff;
 	font-family: "Outfit", "DM Sans", sans-serif;
 	font-size: 16px;
@@ -229,14 +236,20 @@ button, a { -webkit-tap-highlight-color: transparent; }
 }
 .brand:hover { opacity: .92; }
 .brand-logos {
-	gap: clamp(14px, 1.6vw, 28px);
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: clamp(10px, 1.4vw, 24px);
+	max-width: 100%;
 }
 .brand-logo {
 	display: block;
 	width: auto;
-	height: 80px;
+	height: auto;
+	max-height: 80px;
+	max-width: min(160px, 22vw);
 	object-fit: contain;
-	flex: 0 0 auto;
+	flex: 0 1 auto;
 }
 .brand-logos img[hidden],
 .brand-logo[hidden],
@@ -247,13 +260,13 @@ button, a { -webkit-tap-highlight-color: transparent; }
 .venue[hidden] {
 	display: none !important;
 }
-.brand-logo-rotary { height: 78px; }
-.brand-logo-dsj { height: 88px; }
-.brand-logo-impact { height: 74px; }
+.brand-logo-rotary { max-height: 78px; }
+.brand-logo-dsj { max-height: 88px; }
+.brand-logo-impact { max-height: 74px; }
 .brand-divider { height: 30px; width: 1px; background: rgba(255,255,255,.45); margin: 0 2px; }
 .brand-sub { font-size: 12px; font-weight: 500; line-height: 1.1; opacity: .9; }
 .rotary-mark { width: 36px; height: 36px; flex: 0 0 auto; }
-.desktop-nav { display: flex; align-items: center; justify-content: center; gap: clamp(12px, 1.5vw, 28px); height: 100%; justify-self: center; }
+.desktop-nav { display: flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: clamp(12px, 1.5vw, 28px); height: auto; min-width: 0; max-width: 100%; justify-self: center; }
 .desktop-nav .nav-register { display: none; }
 .desktop-nav a {
 	position: relative;
@@ -589,8 +602,8 @@ button, a { -webkit-tap-highlight-color: transparent; }
 
 .about-pin {
 	position: sticky;
-	top: 118px;
-	height: calc(var(--about-h) - 118px);
+	top: var(--header-h, 118px);
+	height: calc(var(--about-h) - var(--header-h, 118px));
 	min-height: 0;
 	display: flex;
 	flex-direction: column;
@@ -617,11 +630,12 @@ button, a { -webkit-tap-highlight-color: transparent; }
 	inset: 0;
 	z-index: 0;
 	display: grid;
-	grid-template-columns: minmax(0, 0.9fr) minmax(480px, 60%);
+	grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr);
 	align-items: center;
-	gap: clamp(20px, 3vw, 48px);
-	padding: clamp(24px, 3.5vh, 40px) clamp(20px, 4.5vw, 72px) 64px;
+	gap: clamp(16px, 3vw, 48px);
+	padding: clamp(24px, 3.5vh, 40px) clamp(16px, 4.5vw, 72px) 64px;
 	overflow: hidden;
+	min-width: 0;
 	background: var(--slide-bg);
 	color: var(--slide-ink);
 	opacity: 1;
@@ -659,6 +673,16 @@ button, a { -webkit-tap-highlight-color: transparent; }
 	gap: clamp(18px, 2.8vw, 40px);
 	align-items: start;
 	color: var(--slide-ink);
+	min-width: 0;
+}
+.about-copy-main {
+	min-width: 0;
+}
+.about-copy-main h2,
+.about-desc,
+.venue-copy-run h2,
+.venue-copy-run p {
+	overflow-wrap: anywhere;
 }
 .about-num {
 	font-family: "DM Sans", Arial, sans-serif;
@@ -2436,14 +2460,14 @@ html.a360-preview-frame body::before {
 	text-align: center;
 }
 
-@media (max-width: 900px) {
-	.site-header { height: 84px; }
-	.site-header-inner { width: calc(100% - 24px); height: 74px; grid-template-columns: 1fr auto; gap: 12px; }
-	.brand-logo { height: 58px; }
-	.brand-logo-rotary { height: 56px; }
-	.brand-logo-dsj { height: 66px; }
-	.brand-logo-impact { height: 52px; }
-	.brand-logos { gap: 12px; }
+@media (max-width: 1023px) {
+	.site-header { height: auto; min-height: 72px; }
+	.site-header-inner { width: calc(100% - 24px); height: auto; min-height: 62px; grid-template-columns: minmax(0, 1fr) auto; gap: 12px; }
+	.brand-logo { height: auto; max-height: 58px; max-width: min(120px, 28vw); }
+	.brand-logo-rotary { max-height: 56px; }
+	.brand-logo-dsj { max-height: 66px; }
+	.brand-logo-impact { max-height: 52px; }
+	.brand-logos { gap: 10px; }
 	.site-header { overflow: visible; }
 	.site-header-inner { position: relative; }
 	.desktop-nav { display: none; }
@@ -2512,8 +2536,8 @@ html.a360-preview-frame body::before {
 	}
 	.stair-arch { width: min(30vw, 240px); height: min(62%, 420px); }
 	.about-pin {
-		top: 84px;
-		height: calc(var(--about-h) - 84px);
+		top: var(--header-h, 84px);
+		height: calc(var(--about-h) - var(--header-h, 84px));
 		min-height: 0;
 		padding: 0;
 		overflow: hidden;
@@ -2606,12 +2630,12 @@ html.a360-preview-frame body::before {
 	}
 	.hero.hero-banner .hero-media img,
 	.hero.hero-banner .hero-media video {
-		width: auto;
+		width: 100%;
 		height: 100%;
-		min-width: 100%;
+		min-width: 0;
 		max-width: none;
 		object-fit: cover;
-		object-position: left center;
+		object-position: center center;
 	}
 	.hero-banner-cta {
 		left: 50%;
@@ -2627,15 +2651,15 @@ html.a360-preview-frame body::before {
 		opacity: 1;
 		transform: none;
 	}
-	.site-header { height: 70px; }
-	.site-header-inner { height: 62px; width: calc(100% - 16px); }
-	.brand-logo { height: 40px; }
-	.brand-logo-rotary { height: 38px; }
-	.brand-logo-dsj { height: 44px; }
-	.brand-logo-impact { height: 34px; }
+	.site-header { height: auto; min-height: 62px; }
+	.site-header-inner { height: auto; min-height: 54px; width: calc(100% - 16px); }
+	.brand-logo { height: auto; max-height: 40px; max-width: min(96px, 26vw); }
+	.brand-logo-rotary { max-height: 38px; }
+	.brand-logo-dsj { max-height: 44px; }
+	.brand-logo-impact { max-height: 34px; }
 	.brand-logos {
 		gap: 8px;
-		max-width: calc(100vw - 72px);
+		max-width: 100%;
 	}
 	.desktop-nav.mobile-open { top: calc(100% + 6px); right: 0; left: auto; }
 	.hero-center {
@@ -2699,12 +2723,12 @@ html.a360-preview-frame body::before {
 	}
 	.hero.hero-banner .hero-media img {
 		max-height: none;
-		width: auto;
+		width: 100%;
 		height: 100%;
-		min-width: 100%;
+		min-width: 0;
 		max-width: none;
 		object-fit: cover;
-		object-position: left center;
+		object-position: center center;
 	}
 	.hero[data-banner-mode="image"] .hero-center,
 	.hero[data-banner-mode="video"] .hero-center {
@@ -2716,7 +2740,7 @@ html.a360-preview-frame body::before {
 		margin: 0;
 		padding: 0;
 	}
-	.about-pin { top: 70px; height: calc(100dvh - 70px); padding: 0; min-height: 0; overflow: hidden; }
+	.about-pin { top: var(--header-h, 70px); height: calc(100dvh - var(--header-h, 70px)); padding: 0; min-height: 0; overflow: hidden; }
 	.about-slides { width: 100%; height: 100%; min-height: 0; }
 	.about-slide {
 		padding: 16px 16px 56px;
@@ -3325,5 +3349,61 @@ body.legal-open {
 	}
 	.legal-body {
 		padding: 14px 16px calc(22px + env(safe-area-inset-bottom, 0px));
+	}
+}
+
+/* Three preview widths: mobile 390, tablet 768, desktop 1280. Keep blocks from overlapping. */
+.about-visual,
+.about-slides,
+.venue-copy,
+.venue-copy-run,
+.registration-details-inner,
+.register-flow,
+.register-panel,
+.attendee-layout,
+.bill-layout,
+.ticket-card,
+.header-cta {
+	min-width: 0;
+	max-width: 100%;
+}
+.venue-copy-run {
+	max-width: min(640px, 100%);
+}
+.header-cta {
+	white-space: nowrap;
+}
+
+@media (min-width: 640px) and (max-width: 1023px) {
+	.about-visual-card {
+		height: min(360px, 46vh);
+		max-height: 360px;
+	}
+	.ticket-cards {
+		grid-template-columns: repeat(2, minmax(0, 1fr));
+	}
+	.venue-wipe-frame {
+		height: clamp(420px, 58vw, 560px);
+	}
+	.venue-copy {
+		padding: 24px clamp(18px, 4vw, 40px) 56px;
+	}
+}
+
+@media (max-width: 639px) {
+	.ticket-cards {
+		grid-template-columns: 1fr;
+	}
+	.about-num {
+		font-size: clamp(36px, 14vw, 48px);
+		letter-spacing: -2px;
+	}
+	.about-cta,
+	.about-maps,
+	.hero-banner-cta,
+	.header-cta {
+		max-width: 100%;
+		white-space: normal;
+		text-align: center;
 	}
 }
