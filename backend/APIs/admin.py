@@ -37,6 +37,7 @@ from Services.whatsapp import (
     send_booking_confirmation_whatsapp,
     send_whatsapp,
     should_send_ticket_whatsapp,
+    whatsapp_delivery_status,
     whatsapp_template_configured,
 )
 from Services.ticket_pdf import (
@@ -337,7 +338,7 @@ def _stamp_ticket_attendees(db: Session, booking: Booking, tickets: list, buyer_
     """
     if not tickets:
         return
-    from Utils.form_contact import pick_attendee_email, pick_attendee_name, pick_attendee_phone
+    from Utils.form_contact import first_filled, pick_attendee_email, pick_attendee_name, pick_attendee_phone
 
     group_rows = _group_submission_rows(db, buyer_submission) if buyer_submission is not None else []
     buyer_answers = parse_answers_json(getattr(buyer_submission, "answers_json", None)) if buyer_submission else {}
@@ -355,29 +356,54 @@ def _stamp_ticket_attendees(db: Session, booking: Booking, tickets: list, buyer_
                     # Keep shared-only identity off the "attendee" set when values match buyer.
                     pass
         # Name MUST come from additional/repeat ticket answers when present.
-        name = (pick_attendee_name(attendee_only) or "").strip()
-        if not name:
-            name = (pick_attendee_name(answers) or "").strip()
-        email = (pick_attendee_email(attendee_only) or pick_attendee_email(shared) or pick_attendee_email(answers) or "").strip().lower()
-        phone = (pick_attendee_phone(attendee_only) or pick_attendee_phone(shared) or pick_attendee_phone(answers) or "").strip()
-        if hasattr(ticket, "attendee_name"):
-            ticket.attendee_name = name or None
+        form_name = (pick_attendee_name(attendee_only) or "").strip()
+        if not form_name:
+            form_name = (pick_attendee_name(answers) or "").strip()
+        form_email = (
+            pick_attendee_email(attendee_only)
+            or pick_attendee_email(shared)
+            or pick_attendee_email(answers)
+            or ""
+        ).strip().lower()
+        form_phone = (
+            pick_attendee_phone(attendee_only)
+            or pick_attendee_phone(shared)
+            or pick_attendee_phone(answers)
+            or ""
+        ).strip()
+        # Payment-QR issue often has no form_row at stamp time. Never blank a
+        # ticket with empty picks — keep booking/proof receiver identity.
+        name = first_filled(form_name, getattr(ticket, "attendee_name", None), getattr(booking, "receiver_name", None))
+        email = first_filled(
+            form_email,
+            getattr(ticket, "attendee_email", None),
+            getattr(booking, "receiver_email", None),
+        ).lower()
+        phone = first_filled(
+            form_phone,
+            getattr(ticket, "attendee_phone", None),
+            getattr(booking, "receiver_phone", None),
+        )
+        if hasattr(ticket, "attendee_name") and name and getattr(ticket, "attendee_name", None) != name:
+            ticket.attendee_name = name
             changed = True
-        if hasattr(ticket, "attendee_email"):
-            ticket.attendee_email = email or None
+        if hasattr(ticket, "attendee_email") and email and getattr(ticket, "attendee_email", None) != email:
+            ticket.attendee_email = email
             changed = True
-        if hasattr(ticket, "attendee_phone"):
-            ticket.attendee_phone = phone or None
+        if hasattr(ticket, "attendee_phone") and phone and getattr(ticket, "attendee_phone", None) != phone:
+            ticket.attendee_phone = phone
             changed = True
-        if hasattr(ticket, "attendee_index"):
+        if hasattr(ticket, "attendee_index") and getattr(ticket, "attendee_index", None) != index:
             ticket.attendee_index = index
             changed = True
         if hasattr(ticket, "form_submission_id") and row is not None and getattr(row, "id", None) is not None:
             try:
-                ticket.form_submission_id = int(row.id)
-                changed = True
+                sid = int(row.id)
             except Exception:
-                pass
+                sid = None
+            if sid is not None and getattr(ticket, "form_submission_id", None) != sid:
+                ticket.form_submission_id = sid
+                changed = True
     if changed:
         try:
             db.commit()
@@ -1417,6 +1443,17 @@ def _issue_tickets_from_payment(
         form_for_stamp = form_row
         if form_for_stamp is None and linked_submission_id is not None:
             form_for_stamp = form_submission_by_id(db, linked_submission_id)
+        if form_for_stamp is None:
+            try:
+                form_for_stamp = (
+                    db.query(FormSubmission)
+                    .filter(FormSubmission.booking_id == booking.booking_id)
+                    .order_by(FormSubmission.submission_time.desc())
+                    .first()
+                )
+            except Exception:
+                _db_safe_rollback(db)
+                form_for_stamp = None
         _stamp_ticket_attendees(db, booking, minted, buyer_submission=form_for_stamp)
     except Exception:
         logger.exception("stamp_ticket_attendees_failed booking=%s", getattr(booking, "booking_id", None))
@@ -1819,6 +1856,7 @@ def _deliver_ticket(
             wa_channel = dest_channel
             wa_link = dest_link
 
+    wa_status = whatsapp_delivery_status(sent=wa_sent, channel=wa_channel)
     return {
         "website": True,
         "ticket_url": ticket_link,
@@ -1828,6 +1866,7 @@ def _deliver_ticket(
         "email_sent": bool(email_sent),
         "email_to": ", ".join(emailed_to) if emailed_to else email_addr,
         "whatsapp_sent": bool(wa_sent),
+        "whatsapp_status": wa_status,
         "whatsapp_channel": wa_channel,
         "whatsapp_url": wa_link,
         "whatsapp_to": ", ".join(wa_to_sent) if wa_to_sent else (phone or None),

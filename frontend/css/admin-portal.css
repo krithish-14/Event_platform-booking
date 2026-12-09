@@ -1104,6 +1104,13 @@ button.admin-event-title:focus-visible {
 .ok { color: #166534; font-weight: 800; }
 .warn { color: #c2410c; font-weight: 800; }
 
+.delivery-note {
+	margin: 0.15rem 0 0;
+	font-size: 0.8rem;
+	color: #64748b;
+	line-height: 1.45;
+}
+
 .admin-theme-toggle {
 	width: 2.35rem;
 	height: 2.35rem;

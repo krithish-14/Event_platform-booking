@@ -58,6 +58,18 @@ def should_send_ticket_whatsapp(*, already_issued: bool, resend: bool = False) -
     return (not bool(already_issued)) or bool(resend)
 
 
+def whatsapp_delivery_status(*, sent: bool, channel: str = "") -> str:
+    """UI status. Interakt HTTP 201 is queued, not WhatsApp-delivered."""
+    ch = (channel or "").strip().lower()
+    if ch.startswith("skipped"):
+        return "skipped"
+    if sent and "interakt" in ch:
+        return "queued"
+    if sent:
+        return "sent"
+    return "failed"
+
+
 def unique_whatsapp_destinations(*raw_phones: Optional[str]) -> list[str]:
     """First occurrence of each 10-digit WhatsApp identity. Skips empty values."""
     seen: set[str] = set()

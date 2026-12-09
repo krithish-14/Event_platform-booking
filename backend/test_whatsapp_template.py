@@ -17,6 +17,7 @@ from Services.whatsapp import (
     form_delivery_phones,
     unique_whatsapp_destinations,
     upload_cpaas_file,
+    whatsapp_delivery_status,
     whatsapp_template_configured,
     zepto_whatsapp_auth_header,
 )
@@ -43,6 +44,18 @@ class WhatsAppTemplateTests(unittest.TestCase):
             ["+91 72002 70605"],
         )
         self.assertEqual(unique_whatsapp_destinations("", None, "000"), [])
+
+    def test_interakt_success_is_queued_not_sent(self):
+        self.assertEqual(
+            whatsapp_delivery_status(sent=True, channel="interakt-template"),
+            "queued",
+        )
+        self.assertEqual(whatsapp_delivery_status(sent=True, channel="cloud"), "sent")
+        self.assertEqual(
+            whatsapp_delivery_status(sent=False, channel="skipped-already-issued"),
+            "skipped",
+        )
+        self.assertEqual(whatsapp_delivery_status(sent=False, channel="interakt-template"), "failed")
 
     def test_form_delivery_phones_ignores_profile_number(self):
         self.assertEqual(

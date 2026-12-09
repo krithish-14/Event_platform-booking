@@ -1,8 +1,10 @@
 """Ticket name / email / phone from registration-form answers, whatever order the keys come back in."""
 import unittest
+from types import SimpleNamespace
+from unittest.mock import MagicMock
 
-from APIs.admin import _form_guest_identity
-from Utils.form_contact import form_contact, mask_email, mask_phone, name_label_rank
+from APIs.admin import _form_guest_identity, _stamp_ticket_attendees
+from Utils.form_contact import first_filled, form_contact, mask_email, mask_phone, name_label_rank
 
 # Postgres JSONB returns keys shortest-first, so "Club Name" comes before "Rotarian Name".
 ROTARY_ANSWERS = {
@@ -44,6 +46,31 @@ class FormContact(unittest.TestCase):
         self.assertEqual(mask_phone("+91 98765 43210"), "91\u2022\u2022\u2022\u2022\u2022\u2022\u2022210")
         self.assertEqual(mask_phone("N/A"), "")
         self.assertEqual(mask_email(""), "")
+
+    def test_first_filled_skips_empty(self):
+        self.assertEqual(first_filled("", None, "Prathiksha"), "Prathiksha")
+        self.assertEqual(first_filled("Vidhya", "Prathiksha"), "Vidhya")
+        self.assertEqual(first_filled("", None), "")
+
+    def test_stamp_uses_booking_receiver_when_form_missing(self):
+        ticket = SimpleNamespace(
+            attendee_name=None,
+            attendee_email=None,
+            attendee_phone=None,
+            attendee_index=None,
+            form_submission_id=None,
+        )
+        booking = SimpleNamespace(
+            receiver_name="Prathiksha",
+            receiver_email="satheeshkumarai1912@gmail.com",
+            receiver_phone="9342481683",
+        )
+        db = MagicMock()
+        _stamp_ticket_attendees(db, booking, [ticket], buyer_submission=None)
+        self.assertEqual(ticket.attendee_name, "Prathiksha")
+        self.assertEqual(ticket.attendee_email, "satheeshkumarai1912@gmail.com")
+        self.assertEqual(ticket.attendee_phone, "9342481683")
+        db.commit.assert_called()
 
 
 if __name__ == "__main__":

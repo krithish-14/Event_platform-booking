@@ -20,6 +20,7 @@ import os
 import re
 import unicodedata
 from typing import Any, Dict, Optional, Sequence, Tuple
+from urllib.parse import urlparse
 
 import httpx
 
@@ -251,10 +252,12 @@ def send_interakt_template(
         "Content-Type": "application/json",
     }
     try:
+        pdf_path = (urlparse(url).path or "")[:180]
         logger.info(
-            "interakt_send template=%s phone_suffix=%s",
+            "interakt_send template=%s phone_suffix=%s pdf_path=%s",
             interakt_template_name(),
             phone[-4:] if len(phone) >= 4 else "",
+            pdf_path,
             extra={"endpoint": INTERAKT_MESSAGE_URL},
         )
         res = httpx.post(INTERAKT_MESSAGE_URL, headers=headers, json=payload, timeout=45)

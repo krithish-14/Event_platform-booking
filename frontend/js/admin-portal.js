@@ -785,13 +785,38 @@
 		);
 	}
 
+	function whatsappDeliveryLabel(d) {
+		const channel = String(d.whatsapp_channel || "");
+		const status = String(d.whatsapp_status || "");
+		if (status === "queued" || (d.whatsapp_sent && channel.indexOf("interakt") >= 0)) {
+			return { text: "Queued", cls: "warn" };
+		}
+		if (status === "skipped" || channel.indexOf("skipped-") === 0) {
+			if (channel.indexOf("no-form-phone") >= 0) {
+				return { text: "No form phone", cls: "warn" };
+			}
+			return { text: "Already queued", cls: "warn" };
+		}
+		if (d.whatsapp_sent) {
+			return { text: "Sent", cls: "ok" };
+		}
+		if (d.whatsapp_url) {
+			return { text: "Open chat to send", cls: "warn" };
+		}
+		return { text: "No phone", cls: "warn" };
+	}
+
 	function showQrResult(row) {
 		const modal = document.getElementById("qrModal");
 		const body = document.getElementById("qrBody");
 		if (!modal || !body) return;
 		const d = row.delivery || {};
+		const wa = whatsappDeliveryLabel(d);
 		const waBtn = d.whatsapp_url
 			? `<a class="admin-btn" href="${escapeHtml(d.whatsapp_url)}" target="_blank" rel="noopener">Open WhatsApp</a>`
+			: "";
+		const queuedHint = wa.text === "Queued"
+			? `<p class="delivery-note">Queued means Interakt accepted the message — it is not on the phone yet. Open WhatsApp on ${escapeHtml(d.whatsapp_to || "the form number")} and check the JOD Events chat, including Message requests. Email: check inbox and spam for ${escapeHtml(d.email_to || "the form address")}.</p>`
 			: "";
 		body.innerHTML = `
 			<div class="qr-preview">
@@ -801,7 +826,8 @@
 			<div class="delivery-list">
 				<div class="delivery-item"><span>Website ticket</span><span class="ok">Ready</span></div>
 				<div class="delivery-item"><span>Email ${escapeHtml(d.email_to || "")}</span><span class="${d.email_sent ? "ok" : "warn"}">${d.email_sent ? "Sent" : "Logged (SMTP not configured)"}</span></div>
-				<div class="delivery-item"><span>WhatsApp ${escapeHtml(d.whatsapp_to || "no number")}</span><span class="${d.whatsapp_sent ? "ok" : "warn"}">${d.whatsapp_sent ? "Sent" : (d.whatsapp_url ? "Open chat to send" : "No phone")}</span></div>
+				<div class="delivery-item"><span>WhatsApp ${escapeHtml(d.whatsapp_to || "no number")}</span><span class="${wa.cls}">${escapeHtml(wa.text)}</span></div>
+				${queuedHint}
 			</div>
 			<div class="admin-actions">
 				${row.ticket_url ? `<a class="admin-btn ghost" href="${escapeHtml(row.ticket_url)}" target="_blank" rel="noopener">View on website</a>` : ""}

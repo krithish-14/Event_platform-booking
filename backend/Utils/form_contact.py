@@ -125,6 +125,15 @@ def form_contact(answers: Any) -> Tuple[str, str, str]:
     return pick_attendee_name(answers), pick_attendee_email(answers), pick_attendee_phone(answers)
 
 
+def first_filled(*values: Any) -> str:
+    """First non-empty attendee field. Never invents Guest / placeholders."""
+    for value in values:
+        text = _text(value)
+        if text:
+            return text
+    return ""
+
+
 def strip_guest_label(name: Any) -> str:
     """Remove legacy ' (Guest)' / ' - Guest' suffixes from multi-ticket names."""
     text = _text(name)
