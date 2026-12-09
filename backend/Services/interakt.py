@@ -183,14 +183,10 @@ def send_interakt_template(
     }
     try:
         logger.info(
-            "interakt_send",
-            extra={
-                "endpoint": INTERAKT_MESSAGE_URL,
-                "template": interakt_template_name(),
-                "country": country,
-                "phone_suffix": phone[-4:] if len(phone) >= 4 else "",
-                "has_document": True,
-            },
+            "interakt_send template=%s phone_suffix=%s",
+            interakt_template_name(),
+            phone[-4:] if len(phone) >= 4 else "",
+            extra={"endpoint": INTERAKT_MESSAGE_URL},
         )
         res = httpx.post(INTERAKT_MESSAGE_URL, headers=headers, json=payload, timeout=45)
         body = (res.text or "")[:400]
@@ -206,8 +202,10 @@ def send_interakt_template(
             result_ok = data.get("result") is True
         if 200 <= res.status_code < 300 and result_ok:
             logger.info(
-                "interakt_queued",
-                extra={"endpoint": INTERAKT_MESSAGE_URL, "message_id": message_id or ""},
+                "interakt_queued message_id=%s phone_suffix=%s",
+                message_id or "",
+                phone[-4:] if len(phone) >= 4 else "",
+                extra={"endpoint": INTERAKT_MESSAGE_URL},
             )
             return True, channel, message_id or None
         logger.warning(

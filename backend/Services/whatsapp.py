@@ -739,6 +739,11 @@ def send_booking_confirmation_whatsapp(
                     ticket_token=str(merge.get("ticket_token") or ""),
                 )
                 if sent:
+                    digits = normalize_whatsapp_number(to_phone)
+                    _safe_print(
+                        f"[WHATSAPP] Interakt queued last4={digits[-4:] if len(digits) >= 4 else ''} "
+                        f"id={message_id or '-'}"
+                    )
                     return True, channel, link, message_id
                 return False, channel, link, message_id
             _safe_print("[WHATSAPP] Interakt skipped: no public ticket PDF URL")
