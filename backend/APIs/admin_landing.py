@@ -23,7 +23,15 @@ from sqlalchemy import func
 from sqlalchemy.orm import Session
 
 from Authentication.dependencies import get_current_admin, get_current_user_optional
-from APIs.admin_access import A360_STUDIO_FORBIDDEN, can_use_website_studio, super_admin_email
+from APIs.admin_access import (
+    A360_LANDING_SLUG,
+    A360_STUDIO_FORBIDDEN,
+    LANDING_OWNER_FORBIDDEN,
+    can_use_website_studio,
+    is_website_site_slug,
+    owns_website_studio,
+    super_admin_email,
+)
 from Models.admin_landing_page import AdminLandingPage
 from Models.base import get_db
 from Models.user import User
@@ -43,7 +51,6 @@ from Utils.datetimes import utc_now
 
 logger = logging.getLogger(__name__)
 
-ALLOWED_SLUGS = {"action-360"}
 A360_TICKET_MAIN = "Main Conference"
 A360_TICKET_YOUTH = "Youth Conference"
 A360_TICKET_PRE = "Pre-conference"
@@ -267,11 +274,23 @@ class LandingPutBody(BaseModel):
     publish: bool = False
 
 
+def _is_allowed_landing_slug(slug: str) -> bool:
+    if slug == A360_LANDING_SLUG:
+        return True
+    return is_website_site_slug(slug)
+
+
 def _require_slug(slug: str) -> str:
     clean = (slug or "").strip().lower()
-    if clean not in ALLOWED_SLUGS:
+    if not _is_allowed_landing_slug(clean):
         raise HTTPException(status_code=404, detail="Unknown landing page.")
     return clean
+
+
+def _public_page_urls(slug: str) -> tuple[str, str]:
+    if slug == A360_LANDING_SLUG:
+        return "/action-360-conference.html", "/action-360-register.html"
+    return f"/{slug}", f"/{slug}/register"
 
 
 def _clean_hex_color(value: Any, default: str = "#0A1E49") -> str:
@@ -673,10 +692,12 @@ def _payload(
     updated_at: Optional[datetime] = None,
     source: str = "defaults",
 ) -> Dict[str, Any]:
+    page_url, register_url = _public_page_urls(slug)
     return {
         "slug": slug,
-        "page_url": "action-360-conference.html",
-        "register_url": "action-360-register.html",
+        "page_url": page_url,
+        "register_url": register_url,
+        "is_action_360": slug == A360_LANDING_SLUG,
         "content": content,
         "published_content": published,
         "published_at": published_at.isoformat() + "Z" if published_at else None,
@@ -692,7 +713,7 @@ def _row_or_none(db: Session, slug: str) -> Optional[AdminLandingPage]:
 @public_router.get("/api/landing/{slug}")
 def get_public_landing(slug: str, db: Session = Depends(get_db)):
     slug = _require_slug(slug)
-    if slug == "action-360":
+    if slug == A360_LANDING_SLUG:
         _ensure_a360_sessions(db, _find_a360_host_event(db))
     row = _row_or_none(db, slug)
     if row and row.published_json:
@@ -705,9 +726,11 @@ def get_public_landing(slug: str, db: Session = Depends(get_db)):
             updated_at=row.updated_at,
             source="published",
         )
-    else:
+    elif slug == A360_LANDING_SLUG:
         content = copy.deepcopy(DEFAULT_CONTENT)
         payload = _payload(slug=slug, content=content, published=content, source="defaults")
+    else:
+        raise HTTPException(status_code=404, detail="This website is not published yet.")
     return JSONResponse(content=payload, headers={"Cache-Control": "no-store"})
 
 
@@ -715,9 +738,10 @@ def get_public_landing(slug: str, db: Session = Depends(get_db)):
 def get_admin_landing(
     slug: str,
     db: Session = Depends(get_db),
-    _admin: User = Depends(get_current_admin),
+    admin: User = Depends(get_current_admin),
 ):
     slug = _require_slug(slug)
+    _require_landing_editor(admin, slug)
     row = _row_or_none(db, slug)
     defaults = copy.deepcopy(DEFAULT_CONTENT)
     if not row:
@@ -734,18 +758,21 @@ def get_admin_landing(
     )
 
 
-def _require_a360_studio_admin(admin: User) -> None:
+def _require_landing_editor(admin: User, slug: str) -> None:
     if not can_use_website_studio(admin):
         raise HTTPException(status_code=403, detail=A360_STUDIO_FORBIDDEN)
+    if not owns_website_studio(admin, slug):
+        raise HTTPException(status_code=403, detail=LANDING_OWNER_FORBIDDEN)
 
 
 def _upsert_row(db: Session, slug: str, admin: User) -> AdminLandingPage:
     row = _row_or_none(db, slug)
     if row:
         return row
+    title = "Action 360 Conference" if slug == A360_LANDING_SLUG else "Website"
     row = AdminLandingPage(
         slug=slug,
-        title="Action 360 Conference",
+        title=title,
         draft_json=copy.deepcopy(DEFAULT_CONTENT),
         updated_by_email=(admin.email or "").lower(),
         updated_by_customer_id=admin.customer_id,
@@ -762,8 +789,8 @@ def put_admin_landing(
     db: Session = Depends(get_db),
     admin: User = Depends(get_current_admin),
 ):
-    _require_a360_studio_admin(admin)
     slug = _require_slug(slug)
+    _require_landing_editor(admin, slug)
     content = _sanitize_content(body.content)
     row = _upsert_row(db, slug, admin)
     row.draft_json = content
@@ -775,7 +802,7 @@ def put_admin_landing(
         row.published_at = datetime.utcnow()
     db.commit()
     db.refresh(row)
-    if slug == "action-360":
+    if slug == A360_LANDING_SLUG:
         _ensure_a360_sessions(db, _find_a360_host_event(db))
     published = _sanitize_content(row.published_json) if row.published_json else None
     return _payload(
@@ -794,8 +821,8 @@ def publish_admin_landing(
     db: Session = Depends(get_db),
     admin: User = Depends(get_current_admin),
 ):
-    _require_a360_studio_admin(admin)
     slug = _require_slug(slug)
+    _require_landing_editor(admin, slug)
     row = _upsert_row(db, slug, admin)
     content = _sanitize_content(row.draft_json or DEFAULT_CONTENT)
     row.draft_json = content
@@ -806,7 +833,7 @@ def publish_admin_landing(
     row.updated_at = datetime.utcnow()
     db.commit()
     db.refresh(row)
-    if slug == "action-360":
+    if slug == A360_LANDING_SLUG:
         _ensure_a360_sessions(db, _find_a360_host_event(db))
     return _payload(
         slug=slug,
@@ -825,8 +852,8 @@ async def upload_landing_image(
     db: Session = Depends(get_db),
     admin: User = Depends(get_current_admin),
 ):
-    _require_a360_studio_admin(admin)
     slug = _require_slug(slug)
+    _require_landing_editor(admin, slug)
     filename = file.filename or "image.jpg"
     if not is_allowed_image_filename(filename):
         raise HTTPException(status_code=400, detail=INVALID_IMAGE_TYPE_MESSAGE)
@@ -860,9 +887,9 @@ async def upload_landing_media(
     db: Session = Depends(get_db),
     admin: User = Depends(get_current_admin),
 ):
-    """Hero banner image or video for the Action 360 page."""
-    _require_a360_studio_admin(admin)
+    """Hero banner image or video for this admin's website."""
     slug = _require_slug(slug)
+    _require_landing_editor(admin, slug)
     filename = file.filename or "banner.bin"
     lower = filename.lower()
     is_video = lower.endswith((".mp4", ".webm", ".mov"))

@@ -1784,13 +1784,22 @@ class GenerateQrRequest(BaseModel):
 
 @router.get("/me")
 def admin_me(current_admin: User = Depends(get_current_admin)):
-    from APIs.admin_access import can_use_website_studio, is_super_admin
+    from APIs.admin_access import A360_LANDING_SLUG, can_use_website_studio, is_super_admin, website_studio_slug
+    from APIs.admin_landing import _public_page_urls
+
+    studio = can_use_website_studio(current_admin)
+    slug = website_studio_slug(current_admin) if studio else ""
+    page_url, register_url = _public_page_urls(slug) if slug else ("", "")
     return {
         "email": current_admin.email,
         "full_name": current_admin.full_name,
         "is_admin": True,
         "is_super_admin": is_super_admin(current_admin),
-        "website_studio": can_use_website_studio(current_admin),
+        "website_studio": studio,
+        "website_studio_slug": slug or None,
+        "website_page_url": page_url or None,
+        "website_register_url": register_url or None,
+        "is_action_360_host": slug == A360_LANDING_SLUG,
         "customer_id": current_admin.customer_id,
     }
 

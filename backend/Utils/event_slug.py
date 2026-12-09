@@ -97,7 +97,13 @@ def slugify_event_title(title: str) -> str:
 
 
 def is_reserved_event_slug(slug: str) -> bool:
-    return str(slug or "").strip().lower() in RESERVED_SLUGS
+    cleaned = str(slug or "").strip().lower()
+    if cleaned in RESERVED_SLUGS:
+        return True
+    # Admin Hosting websites live at /site-* and must not collide with event URLs.
+    if cleaned.startswith("site-"):
+        return True
+    return False
 
 
 def _short_id(event_id) -> str:

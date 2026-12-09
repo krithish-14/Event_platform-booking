@@ -1,7 +1,44 @@
 (function (global) {
 	"use strict";
 
-	var SLUG = "action-360";
+	function isSiteSlug(value) {
+		return /^site-[a-z0-9]+(?:-[a-z0-9]+)*$/.test(String(value || "").trim().toLowerCase());
+	}
+
+	function resolveLandingSlug() {
+		try {
+			var params = new URLSearchParams(window.location.search);
+			var fromQuery = String(params.get("site") || "").trim().toLowerCase();
+			if (fromQuery === "action-360" || isSiteSlug(fromQuery)) return fromQuery;
+			var parts = String(window.location.pathname || "").replace(/\/+$/, "").split("/").filter(Boolean);
+			if (parts[0] && isSiteSlug(parts[0])) return parts[0];
+		} catch (_) {}
+		return "action-360";
+	}
+
+	var SLUG = resolveLandingSlug();
+
+	function conferenceHref() {
+		return SLUG === "action-360" ? "/action-360-conference.html" : "/" + SLUG;
+	}
+
+	function registerHref() {
+		return SLUG === "action-360" ? "/action-360-register.html" : "/" + SLUG + "/register";
+	}
+
+	function rewriteSiteLinks() {
+		if (SLUG === "action-360") return;
+		var conference = conferenceHref();
+		var register = registerHref();
+		document.querySelectorAll("a[href]").forEach(function (link) {
+			var href = String(link.getAttribute("href") || "");
+			if (/action-360-register(\.html)?(\?|#|$)/i.test(href)) {
+				link.setAttribute("href", register);
+			} else if (/action-360-conference(\.html)?(\?|#|$)/i.test(href)) {
+				link.setAttribute("href", conference);
+			}
+		});
+	}
 
 	function apiOrigin() {
 		var fromConfig =
@@ -274,7 +311,7 @@
 		var mode = String(hero.banner_mode || "default").toLowerCase();
 		if (["default", "image", "video", "color"].indexOf(mode) === -1) mode = "default";
 		var src = mediaUrl(hero.banner_url || "");
-		if (section.classList.contains("hero-banner")) {
+		if (SLUG === "action-360" && section.classList.contains("hero-banner")) {
 			mode = "image";
 			src = "images/action-360/hero/banner.jpg?v=88";
 		}
@@ -477,6 +514,7 @@
 			mailLink.textContent = footer.email;
 		}
 
+		rewriteSiteLinks();
 		return content;
 	}
 
@@ -529,6 +567,7 @@
 			clubs[club.name] = Array.isArray(club.members) ? club.members.slice() : [];
 		});
 
+		rewriteSiteLinks();
 		return {
 			clubs: clubs,
 			positions: Array.isArray(reg.positions) && reg.positions.length ? reg.positions.slice() : null,

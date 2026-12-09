@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import hashlib
 import os
+import re
 import secrets
 from datetime import datetime
 from html import escape as html_escape
@@ -42,11 +43,14 @@ def is_super_admin(user: Optional[User]) -> bool:
     return bool(user and owner and (user.email or "").strip().lower() == owner)
 
 
-# Invited admins who should get the Action 360 website studio in Hosting
-# (Hero / About slides / Save draft / Publish). Super admin is always included.
+# Invited admins who get the website studio in Hosting (same fields as Action 360).
+# Super admin always hosts Action 360; everyone else gets their own site-* slug.
 DEFAULT_WEBSITE_STUDIO_EMAILS = frozenset({
     "developer.jodbs@gmail.com",
 })
+A360_LANDING_SLUG = "action-360"
+WEBSITE_SITE_SLUG_RE = re.compile(r"^site-[a-z0-9]+(?:-[a-z0-9]+)*$")
+LANDING_OWNER_FORBIDDEN = "This website belongs to another admin."
 
 
 def website_studio_emails() -> set[str]:
@@ -63,13 +67,38 @@ def website_studio_emails() -> set[str]:
 
 
 def can_use_website_studio(user: Optional[User]) -> bool:
-    """Action 360 CMS in Admin Hosting — not the same as Access-tab super-admin."""
+    """Website CMS in Admin Hosting — not the same as Access-tab super-admin."""
     if user is None:
         return False
     if is_super_admin(user):
         return True
     email = (user.email or "").strip().lower()
     return bool(email) and email in website_studio_emails()
+
+
+def _email_site_key(email: str) -> str:
+    local = (email or "").split("@")[0].strip().lower()
+    key = re.sub(r"[^a-z0-9]+", "-", local).strip("-")
+    key = re.sub(r"-{2,}", "-", key)[:40].strip("-")
+    return key or "admin"
+
+
+def website_studio_slug(user: Optional[User]) -> str:
+    """Each website-studio admin gets their own landing slug. Super admin keeps action-360."""
+    if user is None or not can_use_website_studio(user):
+        return ""
+    if is_super_admin(user):
+        return A360_LANDING_SLUG
+    return f"site-{_email_site_key((user.email or '').strip().lower())}"
+
+
+def is_website_site_slug(slug: str) -> bool:
+    return bool(WEBSITE_SITE_SLUG_RE.fullmatch((slug or "").strip().lower()))
+
+
+def owns_website_studio(user: Optional[User], slug: str) -> bool:
+    assigned = website_studio_slug(user)
+    return bool(assigned) and assigned == (slug or "").strip().lower()
 
 
 def get_current_super_admin(current_admin: User = Depends(get_current_admin)) -> User:
@@ -79,7 +108,7 @@ def get_current_super_admin(current_admin: User = Depends(get_current_admin)) ->
 
 
 A360_STUDIO_FORBIDDEN = (
-    "This Action 360 website studio is limited to the main admin and assigned website editors."
+    "This website studio is limited to the assigned Hosting admin for that site."
 )
 
 

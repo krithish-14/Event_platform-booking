@@ -172,6 +172,8 @@ class PrettyHTMLHandler(SimpleHTTPRequestHandler):
 		if len(parts) != 1:
 			return False
 		seg = parts[0]
+		if re.fullmatch(r"site-[a-z0-9]+(?:-[a-z0-9]+)*", seg or "", re.I):
+			return False
 		return bool(seg) and "." not in seg
 
 	def _map_pretty_path(self) -> None:
@@ -204,6 +206,14 @@ class PrettyHTMLHandler(SimpleHTTPRequestHandler):
 			return
 		if path == "/":
 			return
+		parts = [part for part in path.split("/") if part]
+		if parts and re.fullmatch(r"site-[a-z0-9]+(?:-[a-z0-9]+)*", parts[0], re.I):
+			if len(parts) == 1:
+				self.path = "/action-360-conference.html" + query
+				return
+			if len(parts) == 2 and parts[1].lower().replace(".html", "") == "register":
+				self.path = "/action-360-register.html" + query
+				return
 		candidate = path.rstrip("/") + ".html"
 		fs_path = self.translate_path(candidate)
 		if os.path.isfile(fs_path):

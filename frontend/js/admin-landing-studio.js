@@ -1,7 +1,6 @@
 (function (global) {
 	"use strict";
 
-	var SLUG = "action-360";
 	var TABS = {
 		overview: "sectionOverview",
 		manage: "sectionManage",
@@ -11,16 +10,50 @@
 
 	var STUDIO_TABS = ["overview", "manage", "design", "registrations"];
 	var state = {
+		slug: "action-360",
+		pageUrl: "/action-360-conference.html",
+		registerUrl: "/action-360-register.html",
 		draft: null,
 		published: null,
 		publishedAt: null,
 		updatedAt: null,
 		saving: false,
-		status: "Loading Action 360…",
+		status: "Loading website…",
 		previewPage: "conference",
 		previewTimer: null,
 		refreshing: false,
 	};
+
+	function isSiteSlug(value) {
+		return /^site-[a-z0-9]+(?:-[a-z0-9]+)*$/.test(String(value || "").trim().toLowerCase());
+	}
+
+	function studioSlugFromEmail(email, superAdmin) {
+		if (superAdmin) return "action-360";
+		var cleaned = String(email || "").trim().toLowerCase();
+		if (!cleaned) return "action-360";
+		var local = cleaned.split("@")[0].replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "");
+		return local ? "site-" + local : "action-360";
+	}
+
+	function resolveStudioSlug() {
+		var me = global.__adminMe || {};
+		if (me.website_studio_slug) return String(me.website_studio_slug).trim().toLowerCase();
+		if (global.__jodWebsiteStudioSlug) return String(global.__jodWebsiteStudioSlug).trim().toLowerCase();
+		return studioSlugFromEmail(me.email, Boolean(global.__jodIsSuperAdmin || me.is_super_admin));
+	}
+
+	function isA360() {
+		return state.slug === "action-360";
+	}
+
+	function conferencePage() {
+		return isA360() ? "/action-360-conference.html" : "/" + state.slug;
+	}
+
+	function registerPage() {
+		return isA360() ? "/action-360-register.html" : "/" + state.slug + "/register";
+	}
 
 	function esc(value) {
 		return String(value == null ? "" : value)
@@ -228,14 +261,14 @@
 			'<div class="a360-bar-status" data-a360-status>' + esc(state.status) + "</div>" +
 			'<button type="button" class="a360-btn ghost" data-a360-save>Save draft</button>' +
 			'<button type="button" class="a360-btn gold" data-a360-publish>Publish to live page</button>' +
-			'<a class="a360-btn ghost" href="action-360-conference.html" target="_blank" rel="noopener">Open live page</a>' +
+			'<a class="a360-btn ghost" href="' + esc(state.pageUrl || conferencePage()) + '" target="_blank" rel="noopener">Open live page</a>' +
 			"</div>"
 		);
 	}
 
 	function headHtml(title, copy) {
 		var chips = '<div class="a360-chip-row">';
-		chips += '<span class="a360-chip">Action 360</span>';
+		chips += '<span class="a360-chip">' + (isA360() ? "Action 360" : "Your website") + "</span>";
 		chips += state.publishedAt
 			? '<span class="a360-chip is-live">Live</span>'
 			: '<span class="a360-chip is-draft">Not published yet</span>';
@@ -266,8 +299,8 @@
 		if (root.querySelector("#a360PreviewCard")) return;
 		root.innerHTML =
 			headHtml(
-				"Action 360 live page",
-				"This Live preview is the website. Change text, prices, or images in Manage, Design, or Registrations and this preview updates. Use Refresh if it looks stale. Publish when the public page should match."
+				isA360() ? "Action 360 live page" : "Your live website",
+				"This Live preview is your website. Change text, prices, or images in Manage, Design, or Registrations and this preview updates. Use Refresh if it looks stale. Publish when the public page should match."
 			) +
 			barHtml() +
 			'<div class="a360-card a360-preview-card" id="a360PreviewCard">' +
@@ -289,6 +322,9 @@
 			? "/action-360-register.html"
 			: "/action-360-conference.html";
 		var url = page + "?jodPreview=1";
+		if (state.slug && state.slug !== "action-360") {
+			url += "&site=" + encodeURIComponent(state.slug);
+		}
 		if (bust) url += "&r=" + Date.now();
 		return url;
 	}
@@ -469,13 +505,16 @@
 			);
 		}).join("");
 		var points = ((state.draft.registration && state.draft.registration.points) || []).join("\n");
+		var sessionsCard = isA360()
+			? '<div class="a360-card" id="a360EvsessCard">' +
+				"<h3>Event Day sessions</h3>" +
+				'<p class="a360-empty" style="padding:0 0 0.85rem">Add each session with a name, date, start time and end time, then click Save sessions. Event Day lists them so you can scan that session.</p>' +
+				'<div id="a360EvsessMount"></div></div>'
+			: "";
 		root.innerHTML =
 			headHtml("Page content", "Update the words on the conference page. Save a draft, then publish when it should go live.") +
 			barHtml() +
-			'<div class="a360-card" id="a360EvsessCard">' +
-			"<h3>Event Day sessions</h3>" +
-			'<p class="a360-empty" style="padding:0 0 0.85rem">Add each session with a name, date, start time and end time, then click Save sessions. Event Day lists them so you can scan that session.</p>' +
-			'<div id="a360EvsessMount"></div></div>' +
+			sessionsCard +
 			'<div class="a360-card"><h3>Hero</h3><div class="a360-grid">' +
 			field("Eyebrow", "hero.eyebrow") +
 			field("Lead line", "hero.lead") +
@@ -586,7 +625,9 @@
 		root.innerHTML =
 			headHtml(
 				"Registration details",
-				"These clubs, member lists, positions, and prices drive action-360-register.html. Ticket prices are GST-inclusive totals; public pages show the 18% GST breakdown."
+				isA360()
+					? "These clubs, member lists, positions, and prices drive the Action 360 register page. Ticket prices are GST-inclusive totals; public pages show the 18% GST breakdown."
+					: "These clubs, member lists, positions, and prices are placeholders for your website register page. They do not change Action 360 tickets or Razorpay checkout."
 			) +
 			barHtml() +
 			'<div class="a360-card"><h3>Prices (INR, GST-inclusive totals)</h3><div class="a360-grid">' +
@@ -620,7 +661,7 @@
 		if (manage) renderManage(manage);
 		if (design) renderDesign(design);
 		if (regs) renderRegistrations(regs);
-		placeSessionBuilder();
+		if (isA360()) placeSessionBuilder();
 		schedulePreview();
 	}
 
@@ -670,7 +711,7 @@
 		state.saving = true;
 		setStatus(publish ? "Publishing…" : "Saving draft…");
 		try {
-			var res = await adminFetch("/api/admin/landing/" + SLUG, {
+			var res = await adminFetch("/api/admin/landing/" + encodeURIComponent(state.slug), {
 				method: "PUT",
 				headers: { "Content-Type": "application/json" },
 				body: JSON.stringify({ content: state.draft, publish: Boolean(publish) }),
@@ -681,7 +722,9 @@
 			state.published = data.published_content || state.published;
 			state.publishedAt = data.published_at;
 			state.updatedAt = data.updated_at;
-			setStatus(publish ? "Published to the live Action 360 page." : "Draft saved.");
+			if (data.page_url) state.pageUrl = data.page_url;
+			if (data.register_url) state.registerUrl = data.register_url;
+			setStatus(publish ? "Published to your live website." : "Draft saved.");
 			pushPreview();
 		} catch (err) {
 			setStatus((err && err.message) || "Could not save.");
@@ -693,7 +736,7 @@
 	async function uploadImage(file) {
 		var body = new FormData();
 		body.append("file", file);
-		var res = await adminFetch("/api/admin/landing/" + SLUG + "/image", {
+		var res = await adminFetch("/api/admin/landing/" + encodeURIComponent(state.slug) + "/image", {
 			method: "POST",
 			body: body,
 		});
@@ -705,7 +748,7 @@
 	async function uploadMedia(file) {
 		var body = new FormData();
 		body.append("file", file);
-		var res = await adminFetch("/api/admin/landing/" + SLUG + "/media", {
+		var res = await adminFetch("/api/admin/landing/" + encodeURIComponent(state.slug) + "/media", {
 			method: "POST",
 			body: body,
 		});
@@ -856,13 +899,15 @@
 	}
 
 	async function load() {
-		var res = await adminFetch("/api/admin/landing/" + SLUG);
+		var res = await adminFetch("/api/admin/landing/" + encodeURIComponent(state.slug));
 		var data = await res.json().catch(function () { return {}; });
 		if (!res.ok) throw new Error(apiError(data, "Could not load landing content."));
 		state.draft = clone(data.content);
 		state.published = data.published_content ? clone(data.published_content) : null;
 		state.publishedAt = data.published_at;
 		state.updatedAt = data.updated_at;
+		if (data.page_url) state.pageUrl = data.page_url;
+		if (data.register_url) state.registerUrl = data.register_url;
 		state.status = data.published_at
 			? "Loaded. Publish after you edit so the live page updates."
 			: "Loaded defaults. Publish when the live page should use these edits.";
@@ -870,6 +915,9 @@
 
 	async function mount() {
 		if (global.__jodA360StudioMounted) return;
+		state.slug = resolveStudioSlug();
+		state.pageUrl = conferencePage();
+		state.registerUrl = registerPage();
 		Object.keys(TABS).forEach(function (tab) {
 			var studio = wrapSection(document.getElementById(TABS[tab]));
 			if (studio) bindRoot(studio);
@@ -887,12 +935,12 @@
 			syncPreviewVisibility();
 			pushPreview();
 		} catch (err) {
-			setStatus((err && err.message) || "Could not load Action 360 studio.");
+			setStatus((err && err.message) || "Could not load website studio.");
 			document.querySelectorAll(".a360-studio").forEach(function (root) {
 				root.innerHTML = '<div class="a360-card"><p>' + esc(state.status) + "</p></div>";
 			});
 		}
-		placeSessionBuilder();
+		if (isA360()) placeSessionBuilder();
 	}
 
 	global.JodAdminLandingStudio = { mount: mount };

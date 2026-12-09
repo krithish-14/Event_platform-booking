@@ -129,6 +129,50 @@ function pageStem(value) {
 		.toLowerCase();
 }
 
+function isAdminSiteSlug(seg) {
+	return /^site-[a-z0-9]+(?:-[a-z0-9]+)*$/i.test(String(seg || ""));
+}
+
+function parseAdminSiteLanding(pathname) {
+	const parts = String(pathname || "").replace(/\/+$/, "").split("/").filter(Boolean);
+	if (!parts.length || !isAdminSiteSlug(parts[0])) return null;
+	const slug = String(parts[0]).toLowerCase();
+	if (parts.length === 1) return { slug, asset: "/action-360-conference.html" };
+	if (parts.length === 2 && pageStem(parts[1]) === "register") {
+		return { slug, asset: "/action-360-register.html" };
+	}
+	return null;
+}
+
+function rewriteAdminSiteHtml(html, slug) {
+	const conference = `/${slug}`;
+	const register = `/${slug}/register`;
+	return String(html || "")
+		.replace(/action-360-register\.html/g, register)
+		.replace(/action-360-conference\.html/g, conference);
+}
+
+async function handleAdminSiteLanding(request, env, landing) {
+	if (!env || !env.ASSETS || typeof env.ASSETS.fetch !== "function") {
+		return new Response("Not found", { status: 404 });
+	}
+	const url = new URL(request.url);
+	const assetUrl = new URL(landing.asset + url.search, url.origin).toString();
+	let res;
+	try {
+		res = await env.ASSETS.fetch(new Request(assetUrl, { method: "GET" }));
+	} catch (_) {
+		return new Response("Not found", { status: 404 });
+	}
+	if (!res || !res.ok) return res || new Response("Not found", { status: 404 });
+	const type = String(res.headers.get("content-type") || "");
+	if (!type.includes("text/html")) return res;
+	const html = rewriteAdminSiteHtml(await res.text(), landing.slug);
+	const headers = new Headers(res.headers);
+	headers.set("Cache-Control", "no-store");
+	return new Response(html, { status: 200, headers });
+}
+
 function isPrettyEventCandidate(pathname) {
 	const path = String(pathname || "").replace(/\/+$/, "") || "/";
 	const parts = path.split("/").filter(Boolean);
@@ -137,6 +181,7 @@ function isPrettyEventCandidate(pathname) {
 	const seg = parts[0];
 	if (!seg || seg.includes(".")) return false;
 	if (SITE_PAGES.has(pageStem(seg))) return false;
+	if (isAdminSiteSlug(seg)) return false;
 	return true;
 }
 
@@ -537,6 +582,10 @@ export default {
  }
  if (isMoviePath(url.pathname) && env && env.ASSETS && typeof env.ASSETS.fetch === "function") {
  return handleMovie(request, env);
+ }
+ const siteLanding = parseAdminSiteLanding(url.pathname);
+ if (siteLanding) {
+ return handleAdminSiteLanding(request, env, siteLanding);
  }
  const staticRes = await fetchStaticPage(env, request);
  if (staticRes) return staticRes;

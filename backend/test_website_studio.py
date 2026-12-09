@@ -1,10 +1,18 @@
-"""Who can open the Action 360 website studio in Admin Hosting."""
+"""Who can open the website studio in Admin Hosting, and which slug they own."""
 import os
 import unittest
 from types import SimpleNamespace
 from unittest.mock import patch
 
-from APIs.admin_access import can_use_website_studio, is_super_admin
+from APIs.admin_access import (
+    A360_LANDING_SLUG,
+    can_use_website_studio,
+    is_super_admin,
+    is_website_site_slug,
+    owns_website_studio,
+    website_studio_slug,
+)
+from Utils.event_slug import is_reserved_event_slug
 
 
 class WebsiteStudioAccess(unittest.TestCase):
@@ -36,3 +44,21 @@ class WebsiteStudioAccess(unittest.TestCase):
         ):
             user = SimpleNamespace(email="extra.editor@jodbs.com")
             self.assertTrue(can_use_website_studio(user))
+
+    def test_githubjodbs_keeps_action_360_slug(self):
+        with patch.dict(os.environ, {"ADMIN_EMAIL": "githubjodbs@gmail.com"}):
+            owner = SimpleNamespace(email="githubjodbs@gmail.com")
+            other = SimpleNamespace(email="developer.jodbs@gmail.com")
+            self.assertEqual(website_studio_slug(owner), A360_LANDING_SLUG)
+            self.assertEqual(website_studio_slug(other), "site-developer-jodbs")
+            self.assertNotEqual(website_studio_slug(owner), website_studio_slug(other))
+            self.assertTrue(owns_website_studio(owner, "action-360"))
+            self.assertFalse(owns_website_studio(other, "action-360"))
+            self.assertTrue(owns_website_studio(other, "site-developer-jodbs"))
+            self.assertFalse(owns_website_studio(owner, "site-developer-jodbs"))
+
+    def test_site_slugs_are_reserved_from_event_urls(self):
+        self.assertTrue(is_website_site_slug("site-developer-jodbs"))
+        self.assertFalse(is_website_site_slug("action-360"))
+        self.assertTrue(is_reserved_event_slug("site-developer-jodbs"))
+        self.assertTrue(is_reserved_event_slug("action-360"))

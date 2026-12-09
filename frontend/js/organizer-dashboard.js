@@ -2053,6 +2053,13 @@ async function initOrganizerDashboard() {
 		const cleaned = String(value || "").trim().toLowerCase();
 		return Boolean(cleaned) && WEBSITE_STUDIO_EMAILS.indexOf(cleaned) !== -1;
 	}
+	function studioSlugFromEmail(value, superAdmin) {
+		if (superAdmin) return "action-360";
+		const cleaned = String(value || "").trim().toLowerCase();
+		if (!cleaned) return "action-360";
+		const local = cleaned.split("@")[0].replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "");
+		return local ? `site-${local}` : "action-360";
+	}
 	let isSuperAdmin = Boolean(
 		(currentUser && currentUser.is_super_admin)
 		|| (typeof window !== "undefined" && window.__adminMe && window.__adminMe.is_super_admin)
@@ -2064,7 +2071,12 @@ async function initOrganizerDashboard() {
 		|| emailHasWebsiteStudio(email)
 		|| emailHasWebsiteStudio(currentUser && currentUser.email)
 	);
-	if (isAdminEmbed && isAdminUser && (!isSuperAdmin || !hasWebsiteStudio)) {
+	let websiteStudioSlug = String(
+		(currentUser && currentUser.website_studio_slug)
+		|| (typeof window !== "undefined" && window.__adminMe && window.__adminMe.website_studio_slug)
+		|| studioSlugFromEmail(email || (currentUser && currentUser.email), isSuperAdmin)
+	).trim().toLowerCase();
+	if (isAdminEmbed && isAdminUser && (!isSuperAdmin || !hasWebsiteStudio || !websiteStudioSlug)) {
 		try {
 			const origin = String(HOST_EVENTS_API_BASE || "").replace(/\/api\/host-events\/?$/, "");
 			const meRes = await fetch(`${origin}/api/admin/me`, {
@@ -2073,6 +2085,7 @@ async function initOrganizerDashboard() {
 			});
 			if (meRes.ok) {
 				const me = await meRes.json();
+				window.__adminMe = me;
 				isSuperAdmin = Boolean(me && me.is_super_admin);
 				hasWebsiteStudio = Boolean(
 					isSuperAdmin
@@ -2080,11 +2093,16 @@ async function initOrganizerDashboard() {
 					|| emailHasWebsiteStudio(me && me.email)
 					|| emailHasWebsiteStudio(email)
 				);
+				websiteStudioSlug = String(
+					(me && me.website_studio_slug)
+					|| studioSlugFromEmail(me && me.email, isSuperAdmin)
+				).trim().toLowerCase();
 			}
 		} catch (_) {}
 	}
 	window.__jodIsSuperAdmin = isSuperAdmin;
 	window.__jodWebsiteStudio = hasWebsiteStudio;
+	window.__jodWebsiteStudioSlug = websiteStudioSlug;
 
 	/* Admin embed: skip host KYC / pending gates so admins can host inside Admin Portal */
 	if (!(isAdminEmbed && isAdminUser)) {
@@ -2145,7 +2163,7 @@ async function initOrganizerDashboard() {
 			css.href = "/css/admin-landing-studio.css?v=5";
 			document.head.appendChild(css);
 			const script = document.createElement("script");
-			script.src = "/js/admin-landing-studio.js?v=9";
+			script.src = "/js/admin-landing-studio.js?v=10";
 			script.onload = mountStudio;
 			script.onerror = function () {
 				console.error("Action 360 studio failed to load.");

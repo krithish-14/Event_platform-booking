@@ -230,7 +230,7 @@
 
 	function hostingFrameSrc() {
 		const frame = document.getElementById("adminHostingFrame");
-		const raw = (frame && frame.getAttribute("data-src")) || "/organizer-dashboard.html?adminEmbed=1&v=181";
+		const raw = (frame && frame.getAttribute("data-src")) || "/organizer-dashboard.html?adminEmbed=1&v=182";
 		if (/^https?:\/\//i.test(raw) || raw.charAt(0) === "/") return raw;
 		return `/${raw.replace(/^\.\//, "")}`;
 	}
@@ -529,7 +529,9 @@
 			if (pageTitle) pageTitle.textContent = "Hosting";
 			if (hint) {
 				hint.textContent = hasWebsiteStudio()
-					? "This Hosting workspace is the Action 360 website studio. Edit Hero, About slides, then Save draft or Publish to live page."
+					? (canManageAccess()
+						? "This is your Action 360 website studio. The other admin Hosting login has a separate website and cannot edit this page."
+						: "This is your website studio. It is separate from Action 360. Edit Hero, About slides, then Save draft or Publish to your live page.")
 					: "This Hosting workspace is yours. Create and publish your own event website. It is separate from other admins' hosted events, including Action 360.";
 			}
 			window.__adminData = payload;

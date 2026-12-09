@@ -692,7 +692,16 @@
 		};
 	}
 
+	function isAction360Checkout() {
+		var slug = (window.JodAction360Landing && window.JodAction360Landing.slug) || "action-360";
+		return slug === "action-360";
+	}
+
 	async function startRazorpayCheckout() {
+		if (!isAction360Checkout()) {
+			showBillError("This website is separate from Action 360. Checkout stays on the Action 360 register page.");
+			return;
+		}
 		if (!pendingBill || !(pendingBill.amount > 0)) {
 			showBillError("Bill amount is missing. Go back and complete registration again.");
 			return;
@@ -1274,6 +1283,10 @@
 		if (submitBtn) submitBtn.addEventListener("click", goToPayment);
 		if (submitMobileBtn) submitMobileBtn.addEventListener("click", goToPayment);
 		if (payNowBtn) payNowBtn.addEventListener("click", startRazorpayCheckout);
+		if (!isAction360Checkout() && payNowBtn && !isPreviewFrame()) {
+			payNowBtn.disabled = true;
+			payNowBtn.textContent = "Checkout not on this website";
+		}
 
 		if (addTicketBtn) {
 			addTicketBtn.addEventListener("click", function () {
