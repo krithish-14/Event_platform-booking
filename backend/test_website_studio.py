@@ -190,3 +190,11 @@ class WebsiteStudioAccess(unittest.TestCase):
             "https://pub-abc123.r2.dev/images/uploads/a.jpg",
         )
         self.assertEqual(_clean_url("https://evil.example/x.jpg"), "")
+
+    def test_footer_giant_wordmark_is_kept(self):
+        from APIs.admin_landing import _sanitize_landing
+
+        a360 = _sanitize_landing({"footer": {"giant": "action 360"}}, "action-360")
+        self.assertEqual(a360["footer"]["giant"], "action 360")
+        site = _sanitize_landing({"footer": {"giant": "Club Night"}}, "site-developer-jodbs")
+        self.assertEqual(site["footer"]["giant"], "Club Night")

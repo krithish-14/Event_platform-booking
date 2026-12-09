@@ -263,6 +263,7 @@ DEFAULT_CONTENT: Dict[str, Any] = {
         "copy": "621, Sire Mansion, 2nd Floor,\nModel School Road, Thousand Lights,\nChennai - 600006, India",
         "phone": "9150904455",
         "email": "contact@jodevents.com",
+        "giant": "ACTION 360",
     },
 }
 
@@ -365,7 +366,7 @@ GENERIC_WEBSITE_CONTENT: Dict[str, Any] = {
     },
     "schedule": {"title": "Schedule", "body": "Content coming soon."},
     "gallery": {"title": "Gallery", "body": "Content coming soon.", "images": []},
-    "footer": {"title": "Contact", "copy": "", "phone": "", "email": ""},
+    "footer": {"title": "Contact", "copy": "", "phone": "", "email": "", "giant": ""},
 }
 
 public_router = APIRouter(tags=["Landing"])
@@ -827,9 +828,10 @@ def _sanitize_site_content(raw: Any) -> Dict[str, Any]:
         base["gallery"]["images"] = images
 
     footer = src.get("footer") if isinstance(src.get("footer"), dict) else {}
-    for key in ("title", "copy", "phone", "email"):
+    for key in ("title", "copy", "phone", "email", "giant"):
         if footer.get(key) is not None:
-            base["footer"][key] = _clean_str(footer.get(key), 400)
+            limit = 80 if key == "giant" else 400
+            base["footer"][key] = _clean_str(footer.get(key), limit)
 
     if src.get("page_title") is not None:
         base["page_title"] = _clean_str(src.get("page_title"), 160) or "Your event"
@@ -994,9 +996,10 @@ def _sanitize_content(raw: Any) -> Dict[str, Any]:
         base["gallery"]["images"] = images
 
     footer = src.get("footer") if isinstance(src.get("footer"), dict) else {}
-    for key in ("title", "copy", "phone", "email"):
+    for key in ("title", "copy", "phone", "email", "giant"):
         if footer.get(key) is not None:
-            base["footer"][key] = _clean_str(footer.get(key), 400)
+            limit = 80 if key == "giant" else 400
+            base["footer"][key] = _clean_str(footer.get(key), limit)
 
     if src.get("page_title") is not None:
         base["page_title"] = _clean_str(src.get("page_title"), 160) or base["page_title"]

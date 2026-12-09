@@ -718,9 +718,17 @@
 			setText(footerCopy, footerAddress);
 		}
 		var giant = document.querySelector(".footer-giant");
-		if (giant && !isA360Landing()) {
-			giant.textContent = String(content.page_title || "Your event").replace(/\s*\|.*$/, "");
-			giant.style.visibility = "visible";
+		if (giant) {
+			var wordmark = String((footer && footer.giant) || "").trim();
+			if (!wordmark) {
+				wordmark = isA360Landing()
+					? "ACTION 360"
+					: String(content.page_title || "").replace(/\s*\|.*$/, "").trim();
+			}
+			giant.textContent = wordmark;
+			giant.hidden = !wordmark;
+			giant.style.visibility = wordmark ? "visible" : "hidden";
+			giant.classList.toggle("is-multiline", wordmark.length > 18);
 		}
 		var phoneLink = document.querySelector('.footer-menu a[href^="tel:"], .footer-contact-item[href^="tel:"]');
 		if (phoneLink && footer.phone) {

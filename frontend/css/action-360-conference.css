@@ -1521,13 +1521,19 @@ button, a { -webkit-tap-highlight-color: transparent; }
 .footer-giant {
 	position: relative;
 	z-index: 1;
+	display: block;
+	box-sizing: border-box;
+	width: 100%;
+	max-width: 100%;
 	margin: 8px 0 0;
-	padding: 0 4vw 8px;
+	padding: 8px 4vw 16px;
+	overflow: hidden;
+	text-align: center;
 	font-family: "Outfit", "DM Sans", sans-serif;
-	font-size: clamp(80px, 19vw, 280px);
+	font-size: clamp(48px, 12vw, 200px);
 	font-weight: 700;
-	letter-spacing: -.06em;
-	line-height: .78;
+	letter-spacing: -.04em;
+	line-height: .86;
 	white-space: nowrap;
 	text-transform: uppercase;
 	user-select: none;
@@ -1537,6 +1543,11 @@ button, a { -webkit-tap-highlight-color: transparent; }
 	background-clip: text;
 	color: transparent;
 	-webkit-text-fill-color: transparent;
+}
+.footer-giant.is-multiline {
+	white-space: normal;
+	line-height: 0.92;
+	overflow-wrap: anywhere;
 }
 .footer-top-btn {
 	display: none;
@@ -2851,7 +2862,7 @@ html.a360-preview-frame body::before {
 	}
 	.footer-menu a { font-size: 15px; }
 	.footer-legal { flex-direction: column; align-items: flex-start; gap: 12px; }
-	.footer-giant { font-size: clamp(56px, 18vw, 96px); padding: 0 18px 12px; }
+	.footer-giant { font-size: clamp(40px, 14vw, 88px); padding: 8px 16px 14px; text-align: center; }
 	.footer-top-btn { right: 16px; bottom: 22px; width: 44px; height: 44px; }
 	.register-flow { padding: 40px 0 56px; }
 	.register-fields,

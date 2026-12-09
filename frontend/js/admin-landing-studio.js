@@ -349,6 +349,10 @@
 		if (!state.draft.registration.register_cta) {
 			state.draft.registration.register_cta = "Register Now";
 		}
+		if (!state.draft.footer || typeof state.draft.footer !== "object") state.draft.footer = {};
+		if (!state.draft.footer.giant) {
+			state.draft.footer.giant = isA360() ? "ACTION 360" : "";
+		}
 	}
 
 	function cardTop(title) {
@@ -830,6 +834,8 @@
 			field("Schedule body", "schedule.body", true, "is-wide") +
 			field("Footer title", "footer.title") +
 			field("Footer copy", "footer.copy", true, "is-wide") +
+			field("Large footer wordmark", "footer.giant", false, "is-wide") +
+			'<p class="a360-empty is-wide">This is the big centred gradient title at the bottom of the page (currently “ACTION 360” on Action 360). Keep it short.</p>' +
 			field("Phone", "footer.phone") +
 			field("Email", "footer.email") +
 			"</div></div>";
@@ -1352,7 +1358,7 @@
 			},
 			schedule: { title: "Schedule", body: "Content coming soon." },
 			gallery: { title: "Gallery", body: "Content coming soon.", images: [] },
-			footer: { title: "Contact", copy: "", phone: "", email: "" }
+			footer: { title: "Contact", copy: "", phone: "", email: "", giant: "" }
 		};
 	}
 
