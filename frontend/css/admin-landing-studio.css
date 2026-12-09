@@ -266,6 +266,15 @@ html.admin-embed .a360-studio {
 	color: #475569;
 }
 
+.a360-upload-note {
+	margin: 0;
+	max-width: 42rem;
+	font-size: 0.76rem;
+	line-height: 1.45;
+	font-weight: 500;
+	color: #64748b;
+}
+
 .a360-image-row {
 	display: flex;
 	align-items: center;

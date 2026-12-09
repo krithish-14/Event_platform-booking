@@ -252,11 +252,29 @@
 		);
 	}
 
-	function videoField(label, path) {
+	var UPLOAD_NOTES = {
+		hero: "File size: maximum 5 MB (500 KB–2 MB is enough). Image size: 1920 × 820 px. JPG, PNG, or WEBP. Wide landscape — the banner crops to fill, so keep the main subject in the centre.",
+		video: "File size: maximum 40 MB. Video size: 1920 × 820 px, landscape. MP4, WEBM, or MOV. Keep it under 20 seconds. It loops with no sound.",
+		logo: "File size: maximum 5 MB (under 200 KB is best). Image size: about 320 × 160 px, or 160 px tall. PNG or WEBP with a transparent background.",
+		heroLogo: "File size: maximum 5 MB (under 300 KB is best). Image size: about 800 × 200 px. PNG or WEBP with a transparent background.",
+		about: "File size: maximum 5 MB. Image size: 1440 × 990 px (3:2 landscape). JPG, PNG, or WEBP. The photo fills a 720 × 495 card and crops from the centre.",
+		venue: "File size: maximum 5 MB. Image size: 1920 × 1080 px (16:9 landscape). JPG, PNG, or WEBP. Photos crop to fill the venue strip.",
+		gallery: "File size: maximum 5 MB. Image size: 1200 × 800 px (3:2 landscape). JPG, PNG, or WEBP."
+	};
+	var MAX_IMAGE_BYTES = 5 * 1024 * 1024;
+	var MAX_VIDEO_BYTES = 40 * 1024 * 1024;
+
+	function uploadNote(kind) {
+		var text = UPLOAD_NOTES[kind];
+		return text ? '<p class="a360-upload-note">' + esc(text) + "</p>" : "";
+	}
+
+	function videoField(label, path, kind) {
 		var url = getPath(state.draft, path) || "";
 		return (
 			'<div class="a360-image" data-video-path="' + esc(path) + '">' +
 			"<span>" + esc(label) + "</span>" +
+			uploadNote(kind || "video") +
 			'<div class="a360-image-row">' +
 			(url ? '<a class="a360-btn ghost" href="' + esc(mediaUrl(url)) + '" target="_blank" rel="noopener">Open video</a>' : "") +
 			'<input type="file" accept="video/mp4,video/webm,video/quicktime,.mp4,.webm,.mov" />' +
@@ -265,18 +283,33 @@
 		);
 	}
 
-	function imageField(label, path, extraClass) {
+	function imageField(label, path, extraClass, kind) {
 		var url = getPath(state.draft, path) || "";
 		var thumbClass = "a360-thumb" + (extraClass ? " " + extraClass : "");
 		return (
 			'<div class="a360-image" data-image-path="' + esc(path) + '">' +
 			"<span>" + esc(label) + "</span>" +
+			uploadNote(kind || "gallery") +
 			'<div class="a360-image-row">' +
 			'<img class="' + thumbClass + '" alt="" src="' + esc(mediaUrl(url)) + '" ' + (url ? "" : "hidden") + " />" +
 			'<input type="file" accept="image/jpeg,image/png,image/webp,.jpg,.jpeg,.png,.webp" />' +
 			'<button type="button" class="a360-btn ghost" data-clear-image>Remove</button>' +
 			"</div></div>"
 		);
+	}
+
+	function assertImageFile(file) {
+		if (!file) throw new Error("Choose an image file.");
+		if (file.size > MAX_IMAGE_BYTES) {
+			throw new Error("This image is larger than 5 MB. Compress it or pick a smaller file.");
+		}
+	}
+
+	function assertVideoFile(file) {
+		if (!file) throw new Error("Choose a video file.");
+		if (file.size > MAX_VIDEO_BYTES) {
+			throw new Error("This video is larger than 40 MB. Use a shorter or more compressed file.");
+		}
 	}
 
 	var MAX_LOGOS = 8;
@@ -308,7 +341,7 @@
 		return (
 			'<div class="a360-card">' +
 			cardTop("Hero") + "</div>" +
-			'<p class="a360-empty" style="padding:0 0 0.85rem">This is the top banner. Upload an image or video, or pick a colour. Save draft, then Publish.</p>' +
+			'<p class="a360-empty" style="padding:0 0 0.85rem">This is the top banner. Upload an image or video, or pick a colour. Each upload shows the file size and image size. Save draft, then Publish.</p>' +
 			'<div class="a360-grid">' +
 			field("Eyebrow", "hero.eyebrow") +
 			field("Lead line", "hero.lead") +
@@ -322,8 +355,8 @@
 			]) +
 			colorField("Hero colour", "hero.bg_color") +
 			"</div>" +
-			imageField("Hero image", "hero.banner_url") +
-			videoField("Hero video", "hero.banner_url") +
+			imageField("Hero image", "hero.banner_url", "", "hero") +
+			videoField("Hero video", "hero.banner_url", "video") +
 			"</div>"
 		);
 	}
@@ -333,13 +366,13 @@
 		var html =
 			'<div class="a360-card">' +
 			cardTop("Header logos") + "</div>" +
-			'<p class="a360-empty" style="padding:0 0 0.85rem">Add or remove logos. They appear in the top-left of the website. PNG or WEBP with a transparent background works best.</p>';
+			'<p class="a360-empty" style="padding:0 0 0.85rem">Add or remove logos. They appear in the top-left of the website. Each logo upload shows the file size and image size.</p>';
 		logos.forEach(function (_logo, i) {
 			html +=
 				'<div class="a360-repeat" data-logo-index="' + i + '">' +
 				'<div class="a360-repeat-head"><strong>Logo ' + (i + 1) + '</strong>' +
 				'<button type="button" class="a360-btn ghost" data-remove-logo>Remove</button></div>' +
-				imageField("Image", "header.logos." + i + ".src", "is-logo") +
+				imageField("Image", "header.logos." + i + ".src", "is-logo", "logo") +
 				field("Alt text", "header.logos." + i + ".alt") +
 				"</div>";
 		});
@@ -358,7 +391,7 @@
 				'<div class="a360-card" data-about-index="' + i + '">' +
 				cardTop("About slide " + (i + 1)) +
 				'<button type="button" class="a360-btn ghost" data-remove-about>Remove</button></div>' +
-				imageField("Slide image", "about.slides." + i + ".src") +
+				imageField("Slide image", "about.slides." + i + ".src", "", "about") +
 				'<div class="a360-grid">' +
 				field("Title", "about.slides." + i + ".title") +
 				field("Meta line", "about.slides." + i + ".meta") +
@@ -393,7 +426,7 @@
 				'<div class="a360-card" data-venue-index="' + i + '">' +
 				cardTop("Venue slide " + (i + 1)) +
 				'<button type="button" class="a360-btn ghost" data-remove-venue>Remove</button></div>' +
-				imageField("Photo", "venue.slides." + i + ".src") +
+				imageField("Photo", "venue.slides." + i + ".src", "", "venue") +
 				'<div class="a360-grid" style="margin-top:0.8rem">' +
 				field("Title", "venue.slides." + i + ".title") +
 				field("Caption", "venue.slides." + i + ".lead", true) +
@@ -702,11 +735,11 @@
 				"</div>"
 			: '<p class="a360-empty">No gallery photos yet. The live page keeps the “coming soon” note until you add images.</p>';
 		root.innerHTML =
-			headHtml("Images", "Same add/remove blocks as Page content, plus gallery photos. JPG, PNG, or WEBP up to 5 MB.") +
+			headHtml("Images", "Same add/remove blocks as Page content, plus gallery photos. Each upload shows the file size and image size for that slot.") +
 			barHtml() +
 			heroCard() +
 			'<div class="a360-card"><h3>Hero logo</h3>' +
-			imageField(isA360() ? "Action 360 mark" : "Hero logo", "hero.logo_url") +
+			imageField(isA360() ? "Action 360 mark" : "Hero logo", "hero.logo_url", "is-logo", "heroLogo") +
 			"</div>" +
 			headerLogoCard() +
 			aboutCards() +
@@ -715,8 +748,12 @@
 			field("Gallery title", "gallery.title") +
 			field("Empty-state text", "gallery.body", true) +
 			galleryHtml +
-			'<div style="margin-top:0.8rem"><input type="file" accept="image/jpeg,image/png,image/webp,.jpg,.jpeg,.png,.webp" data-gallery-upload />' +
-			"</div></div>";
+			'<div class="a360-image" style="margin-top:0.8rem">' +
+			"<span>Add gallery photo</span>" +
+			uploadNote("gallery") +
+			'<div class="a360-image-row">' +
+			'<input type="file" accept="image/jpeg,image/png,image/webp,.jpg,.jpeg,.png,.webp" data-gallery-upload />' +
+			"</div></div></div>";
 	}
 
 	function renderRegistrations(root) {
@@ -1039,6 +1076,7 @@
 			var galleryInput = event.target.closest("[data-gallery-upload]");
 			if (galleryInput && galleryInput.files && galleryInput.files[0]) {
 				try {
+					assertImageFile(galleryInput.files[0]);
 					setStatus("Uploading gallery image…");
 					var url = await uploadImage(galleryInput.files[0]);
 					state.draft.gallery.images = state.draft.gallery.images || [];
@@ -1053,6 +1091,7 @@
 			var videoInput = event.target.closest("[data-video-path] input[type=file]");
 			if (videoInput && videoInput.files && videoInput.files[0]) {
 				try {
+					assertVideoFile(videoInput.files[0]);
 					setStatus("Uploading video…");
 					var media = await uploadMedia(videoInput.files[0]);
 					var videoUrl = media.file_url;
@@ -1069,6 +1108,7 @@
 			if (fileInput && fileInput.files && fileInput.files[0]) {
 				var box = fileInput.closest("[data-image-path]");
 				try {
+					assertImageFile(fileInput.files[0]);
 					setStatus("Uploading image…");
 					var fileUrl = await uploadImage(fileInput.files[0]);
 					setPath(state.draft, box.getAttribute("data-image-path"), fileUrl);
