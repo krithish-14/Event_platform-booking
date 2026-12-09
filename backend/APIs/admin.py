@@ -33,10 +33,10 @@ from Models.user import User
 from Services.auth_service import get_password_hash
 from Services.email import send_email
 from Services.whatsapp import (
+    form_delivery_phones,
     send_booking_confirmation_whatsapp,
     send_whatsapp,
     should_send_ticket_whatsapp,
-    unique_whatsapp_destinations,
     whatsapp_template_configured,
 )
 from Services.ticket_pdf import (
@@ -1696,12 +1696,22 @@ def _deliver_ticket(
     recipients: List[str] = []
     seen_dest = set()
 
+    profile_email = (getattr(getattr(booking, "customer", None), "email", None) or "").strip().lower()
+    form_delivery_email = (form_email or "").strip().lower()
+
     def _add_recipient(raw: Any) -> None:
         dest = str(raw or "").strip()
         if not dest or "@" not in dest:
             return
         key = dest.lower()
         if key in seen_dest:
+            return
+        if (
+            profile_email
+            and key == profile_email
+            and form_delivery_email
+            and form_delivery_email != profile_email
+        ):
             return
         seen_dest.add(key)
         recipients.append(dest)
@@ -1765,15 +1775,18 @@ def _deliver_ticket(
     wa_link = ""
     wa_message_id = None
     wa_to_sent: List[str] = []
-    purchaser_phone = getattr(getattr(booking, "customer", None), "phone", None)
-    destinations = unique_whatsapp_destinations(
-        phone,
-        getattr(booking, "receiver_phone", None),
-        purchaser_phone,
-    ) or ([phone] if str(phone or "").strip() else [])
+    destinations = form_delivery_phones(
+        form_phone=_form_phone,
+        ticket_phone=getattr(ticket, "attendee_phone", None),
+        receiver_phone=_phone,
+        passed_phone=phone,
+        profile_phone=getattr(getattr(booking, "customer", None), "phone", None),
+    )
     if not send_whatsapp:
         destinations = []
         wa_channel = "skipped-already-issued"
+    elif not destinations:
+        wa_channel = "skipped-no-form-phone"
     for dest in destinations:
         dest_sent = False
         dest_channel = ""

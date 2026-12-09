@@ -74,6 +74,37 @@ def unique_whatsapp_destinations(*raw_phones: Optional[str]) -> list[str]:
     return destinations
 
 
+def _whatsapp_key(raw: Optional[str]) -> str:
+    digits = normalize_whatsapp_number(raw)
+    return digits[-10:] if len(digits) >= 10 else ""
+
+
+def form_delivery_phones(
+    *,
+    form_phone: Optional[str] = None,
+    ticket_phone: Optional[str] = None,
+    receiver_phone: Optional[str] = None,
+    passed_phone: Optional[str] = None,
+    profile_phone: Optional[str] = None,
+) -> list[str]:
+    """WhatsApp numbers from the registration form only.
+
+    Never adds the login-profile phone as an extra destination. If the form
+    number is missing, a caller-supplied number is used only when it is not
+    the profile number.
+    """
+    from_form = unique_whatsapp_destinations(form_phone, ticket_phone, receiver_phone)
+    if from_form:
+        return from_form
+    passed = unique_whatsapp_destinations(passed_phone)
+    profile_key = _whatsapp_key(profile_phone)
+    if not passed:
+        return []
+    if profile_key and _whatsapp_key(passed[0]) == profile_key:
+        return []
+    return passed
+
+
 def e164_whatsapp_number(raw: Optional[str]) -> str:
     """Return +<country><number> for Zoho CPaaS / Meta template sends."""
     digits = normalize_whatsapp_number(raw)
