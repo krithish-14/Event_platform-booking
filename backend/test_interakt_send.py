@@ -484,6 +484,34 @@ class InteraktSendHTTP(unittest.TestCase):
         interakt_post.assert_not_called()
         send_zoho.assert_not_called()
 
+    @patch("Services.whatsapp.httpx.post")
+    def test_publish_ticket_pdf_via_worker(self, post):
+        mock_res = MagicMock()
+        mock_res.status_code = 200
+        mock_res.content = b'{"url":"https://assets.jodevents.com/images/uploads/ticket_pdf/JOD-TKT-ABCDEF0123456789.pdf"}'
+        mock_res.json.return_value = {
+            "url": "https://assets.jodevents.com/images/uploads/ticket_pdf/JOD-TKT-ABCDEF0123456789.pdf",
+            "bytes": 12,
+        }
+        post.return_value = mock_res
+        with patch.dict(
+            os.environ,
+            {
+                "TICKET_PDF_UPLOAD_URL": "https://jod-ticket-pdf-upload.example.workers.dev",
+                "TICKET_PDF_UPLOAD_SECRET": "secret",
+            },
+            clear=False,
+        ):
+            from Services.whatsapp import _publish_ticket_pdf
+
+            url = _publish_ticket_pdf(
+                b"%PDF-1.4 demo",
+                "ticket.pdf",
+                token="JOD-TKT-ABCDEF0123456789",
+            )
+        self.assertTrue(url.startswith("https://assets.jodevents.com/"))
+        post.assert_called_once()
+
 
 class TicketPdfCacheTests(unittest.TestCase):
     def test_round_trip_and_reject_bad_token(self):

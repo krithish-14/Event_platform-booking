@@ -16,7 +16,7 @@ import os
 import subprocess
 import tempfile
 from typing import Any, Dict, Optional, Tuple
-from urllib.parse import quote
+from urllib.parse import quote, urlparse
 
 import httpx
 
@@ -529,10 +529,50 @@ def public_ticket_pdf_url(qr_token: str) -> str:
     return f"{origin}/api/tickets/public/{quote(token, safe='')}/pdf"
 
 
-def _publish_ticket_pdf(raw: bytes, filename: str) -> str:
-    """Upload ticket PDF to R2 and return a public HTTPS URL (empty on failure)."""
+def _publish_ticket_pdf_via_worker(raw: bytes, token: str) -> str:
+    """Upload via Cloudflare Worker → R2 (assets.jodevents.com).
+
+    Interakt/Meta reliably fetch assets.jodevents.com. Direct API/origin
+    hosts often stay queued forever after a 201.
+    """
+    endpoint = (_env_first("TICKET_PDF_UPLOAD_URL") or "").rstrip("/")
+    secret = _env_first("TICKET_PDF_UPLOAD_SECRET")
+    ticket = (token or "").strip().upper()
+    if not (endpoint and secret and ticket and raw):
+        return ""
+    try:
+        import httpx
+
+        res = httpx.post(
+            endpoint,
+            content=raw,
+            headers={
+                "Content-Type": "application/pdf",
+                "x-jod-upload-secret": secret,
+                "x-jod-ticket-token": ticket,
+            },
+            timeout=45,
+        )
+        if res.status_code >= 300:
+            _safe_print(f"[WHATSAPP] ticket PDF worker upload failed status={res.status_code}")
+            return ""
+        data = res.json() if res.content else {}
+        url = str((data or {}).get("url") or "").strip()
+        if url.startswith("https://"):
+            _safe_print(f"[WHATSAPP] published ticket PDF via worker host={urlparse(url).netloc}")
+            return url
+    except Exception as exc:
+        _safe_print(f"[WHATSAPP] ticket PDF worker upload error: {exc}")
+    return ""
+
+
+def _publish_ticket_pdf(raw: bytes, filename: str, *, token: str = "") -> str:
+    """Upload ticket PDF to a public HTTPS URL Interakt can fetch."""
     if not raw:
         return ""
+    worker_url = _publish_ticket_pdf_via_worker(raw, token)
+    if worker_url:
+        return worker_url
     try:
         from Services.r2_storage import is_configured, upload_public_file
 
@@ -819,7 +859,7 @@ def send_booking_confirmation_whatsapp(
             # Prefer R2 only when configured; otherwise the DNS-only ticket-pdf
             # host. Never hand Interakt api.jodevents.com — Cloudflare blocks
             # their media fetcher and WhatsApp stays queued forever.
-            pdf_url = _publish_ticket_pdf(raw, fname) if raw else ""
+            pdf_url = _publish_ticket_pdf(raw, fname, token=token) if raw else ""
             if not pdf_url:
                 pdf_url = public_ticket_pdf_url(token)
             if "api.jodevents.com" in (pdf_url or "").lower():
