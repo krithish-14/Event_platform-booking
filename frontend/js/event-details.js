@@ -1825,9 +1825,8 @@ async function triggerBookingModal() {
  regUrl.searchParams.set("eventId", eventId);
  regUrl.searchParams.set("ticket", pendingTicket);
  regUrl.searchParams.set("price", String(pendingPrice));
- regUrl.searchParams.set("v", "22");
- if (status.state === "payment_pending") {
- regUrl.searchParams.set("resume", "payment");
- }
+ regUrl.searchParams.set("v", "23");
+ // Always open the registration form from Buy Ticket. Never skip to billing —
+ // resume=payment raced auth and skipped the form for hosts testing as attendees.
  window.location.href = regUrl.toString();
 }

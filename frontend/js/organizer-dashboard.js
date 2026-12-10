@@ -6168,6 +6168,23 @@ async function initOrganizerDashboard() {
 				if (typeof switchTab === "function") switchTab("ticket");
 			});
 		}
+		const editPricesBtn = document.getElementById("btnEditTicketPrices");
+		if (editPricesBtn && !editPricesBtn._wired) {
+			editPricesBtn._wired = true;
+			editPricesBtn.addEventListener("click", function () {
+				if (typeof switchTab === "function") switchTab("manage");
+				setTimeout(function () {
+					const host = document.getElementById("ticketTiersContainer") || document.getElementById("ticketTiersRows");
+					if (host && typeof host.scrollIntoView === "function") {
+						host.scrollIntoView({ behavior: "smooth", block: "start" });
+					}
+					document.querySelectorAll("#ticketTiersRows .ticket-tier-row").forEach((row) => {
+						setTicketTierExpanded(row, true);
+						refreshTicketTierSummary(row);
+					});
+				}, 80);
+			});
+		}
 		updateTicketPublishUi();
 		if (ticketSeedBlankDraft && activeEventId && ticketCanvasCtrl) {
 			ticketSeedBlankDraft = false;
@@ -7269,8 +7286,14 @@ async function initOrganizerDashboard() {
 					section.offer
 				);
 				ticketTiersRows.appendChild(row);
-				setTicketTierExpanded(row, idx === 0);
+				// Keep every offer expanded so price / capacity stay editable after publish.
+				setTicketTierExpanded(row, true);
+				refreshTicketTierSummary(row);
 			});
+		} else if (ticketTiersRows && !ticketTiersRows.querySelector(".ticket-tier-body")) {
+			// Replace legacy static markup (no .ticket-tier-body) so prices are not stuck collapsed.
+			ticketTiersRows.innerHTML = "";
+			ticketTiersRows.appendChild(createTicketTierRowHtml("Guest Pass", "1", "500"));
 		}
 		if (ticketTiersRows) {
 			const coupons = event.policies && Array.isArray(event.policies._coupons) ? event.policies._coupons : [];

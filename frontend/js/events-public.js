@@ -116,16 +116,20 @@
 	}
 
 	function eventDetailsUrl(event) {
+		// Prefer id-based event-details URLs. Website-studio public slugs
+		// (e.g. youth-action-360-conference) resolve to a separate landing/register
+		// site — using the slug here sent "More Events" / cards to the wrong page.
+		const id = event && (event.id || event.event_id);
+		if (id) {
+			const raw = `event-details.html?id=${encodeURIComponent(id)}`;
+			return (global.JodUrls && typeof global.JodUrls.prettyHref === "function")
+				? global.JodUrls.prettyHref(raw)
+				: raw;
+		}
 		if (global.JodUrls && typeof global.JodUrls.eventHref === "function") {
 			return global.JodUrls.eventHref(event || {});
 		}
-		const slug = String((event && event.slug) || "").replace(/^\/+|\/+$/g, "");
-		if (slug) return `/${slug}`;
-		const id = event && (event.id || event.event_id);
-		const raw = id ? `event-details.html?id=${encodeURIComponent(id)}` : "event-details.html";
-		return (global.JodUrls && typeof global.JodUrls.prettyHref === "function")
-			? global.JodUrls.prettyHref(raw)
-			: raw;
+		return "event-details.html";
 	}
 
 	function parseEventMs(iso) {

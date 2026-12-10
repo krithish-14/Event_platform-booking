@@ -623,6 +623,9 @@ export default {
  }
  const local = isLocalHost(url.hostname);
  const apiOrigin = local ? `${url.protocol}//127.0.0.1:8001` : API_ORIGIN;
+ // Website-studio landings (action-360 / site-* / published public_slug) first.
+ // Catalog event-details for the same slug is reached via /event-details?id=…
+ // so normal hosted events never open another studio's register page.
  const siteLanding = await resolveAdminSiteLanding(url.pathname, apiOrigin);
  if (siteLanding) {
  return handleAdminSiteLanding(request, env, siteLanding);
