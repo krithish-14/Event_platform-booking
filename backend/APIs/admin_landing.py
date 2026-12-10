@@ -423,10 +423,165 @@ def _require_slug(slug: str) -> str:
     return clean
 
 
-def _public_page_urls(slug: str) -> tuple[str, str]:
+def _public_page_urls(slug: str, public_slug: Optional[str] = None) -> tuple[str, str]:
     if slug == A360_LANDING_SLUG:
         return "/action-360-conference.html", "/action-360-register.html"
-    return f"/{slug}", f"/{slug}/register"
+    path = str(public_slug or slug or "").strip().strip("/")
+    if not path:
+        path = slug
+    return f"/{path}", f"/{path}/register"
+
+
+def _landing_notes(row: Optional[AdminLandingPage]) -> Dict[str, Any]:
+    if row is None:
+        return {}
+    raw = getattr(row, "notes", None)
+    if isinstance(raw, dict):
+        return dict(raw)
+    text = str(raw or "").strip()
+    if not text:
+        return {}
+    try:
+        parsed = json.loads(text)
+        return parsed if isinstance(parsed, dict) else {}
+    except Exception:
+        return {}
+
+
+def _set_landing_notes(row: AdminLandingPage, patch: Dict[str, Any]) -> None:
+    notes = _landing_notes(row)
+    notes.update({k: v for k, v in (patch or {}).items() if v is not None})
+    row.notes = json.dumps(notes)
+
+
+def _site_event_title(content: Optional[Dict[str, Any]]) -> str:
+    blob = content if isinstance(content, dict) else {}
+    reg = blob.get("registration") if isinstance(blob.get("registration"), dict) else {}
+    hero = blob.get("hero") if isinstance(blob.get("hero"), dict) else {}
+    generic = {
+        "",
+        "your event",
+        "your event title",
+        "website",
+        "event",
+        "untitled event",
+    }
+    for cand in (
+        reg.get("ticket_title"),
+        reg.get("register_brand"),
+        hero.get("lead"),
+        blob.get("page_title"),
+    ):
+        text = str(cand or "").strip()
+        if not text:
+            continue
+        text = text.split("|")[0].strip()
+        if text.lower() in generic:
+            continue
+        return text[:300]
+    return "Website event"
+
+
+def _sync_site_public_event(
+    db: Session,
+    *,
+    slug: str,
+    content: Dict[str, Any],
+    admin: User,
+    row: AdminLandingPage,
+) -> Optional[str]:
+    """Publish/update a live Event for a website-studio site and return its public title slug."""
+    if slug == A360_LANDING_SLUG or not is_website_site_slug(slug):
+        return None
+    from Models.event import Event
+    from APIs.admin import _lookup_event
+    from Utils.event_slug import ensure_event_slug, slugify_event_title
+
+    title = _site_event_title(content)
+    notes = _landing_notes(row)
+    event = _lookup_event(db, notes.get("event_id")) if notes.get("event_id") else None
+    if event is None:
+        # Prefer an existing event that already owns this title slug for this host.
+        desired = slugify_event_title(title)
+        owner_cid = str(getattr(admin, "customer_id", "") or "").strip()
+        if desired:
+            try:
+                candidate = (
+                    db.query(Event)
+                    .filter(func.lower(Event.slug) == desired.lower())
+                    .first()
+                )
+                if candidate is not None:
+                    cand_owner = str(getattr(candidate, "customer_id", "") or "").strip()
+                    if not owner_cid or not cand_owner or cand_owner == owner_cid:
+                        event = candidate
+            except Exception:
+                event = None
+    reg = content.get("registration") if isinstance(content.get("registration"), dict) else {}
+    hero = content.get("hero") if isinstance(content.get("hero"), dict) else {}
+    about = content.get("about") if isinstance(content.get("about"), dict) else {}
+    slides = about.get("slides") if isinstance(about.get("slides"), list) else []
+    desc = ""
+    if slides:
+        first = slides[0] if isinstance(slides[0], dict) else {}
+        desc = str(first.get("desc") or first.get("title") or "").strip()
+    image = str(hero.get("banner_url") or hero.get("logo_url") or "").strip() or None
+    price = float(reg.get("conference_price") or 0)
+    venue = ""
+    venue_block = content.get("venue") if isinstance(content.get("venue"), dict) else {}
+    venue_slides = venue_block.get("slides") if isinstance(venue_block.get("slides"), list) else []
+    if venue_slides and isinstance(venue_slides[0], dict):
+        venue = str(venue_slides[0].get("title") or venue_slides[0].get("lead") or "").strip()
+    if event is None:
+        event = Event(
+            title=title,
+            description=desc or title,
+            location=venue or None,
+            venue=venue or None,
+            category="Conferences",
+            image_url=image,
+            home_banner=image,
+            start_date=utc_now(),
+            price=price,
+            is_published=True,
+            is_cancelled=False,
+            is_private=False,
+            customer_id=getattr(admin, "customer_id", None),
+            host_id=getattr(admin, "customer_id", None) or getattr(admin, "host_id", None),
+        )
+        db.add(event)
+        db.flush()
+    else:
+        event.title = title
+        if desc:
+            event.description = desc
+        if venue:
+            event.location = venue
+            event.venue = venue
+        if image:
+            event.image_url = image
+            event.home_banner = image
+        event.price = price
+        event.is_published = True
+        event.is_cancelled = False
+        event.is_private = False
+        if getattr(admin, "customer_id", None) and not event.customer_id:
+            event.customer_id = admin.customer_id
+    public_slug = ensure_event_slug(db, event)
+    row.title = title
+    _set_landing_notes(
+        row,
+        {
+            "event_id": str(getattr(event, "id", "") or ""),
+            "public_slug": public_slug,
+            "site_slug": slug,
+        },
+    )
+    try:
+        db.flush()
+    except Exception:
+        logger.exception("Could not sync public event for landing %s", slug)
+    return public_slug
 
 
 def _clean_hex_color(value: Any, default: str = "#0A1E49") -> str:
@@ -1140,10 +1295,14 @@ def _payload(
     published_at: Optional[datetime] = None,
     updated_at: Optional[datetime] = None,
     source: str = "defaults",
+    public_slug: Optional[str] = None,
+    event_id: Optional[str] = None,
 ) -> Dict[str, Any]:
-    page_url, register_url = _public_page_urls(slug)
+    page_url, register_url = _public_page_urls(slug, public_slug=public_slug)
     return {
         "slug": slug,
+        "public_slug": public_slug or (None if slug == A360_LANDING_SLUG else slug),
+        "event_id": event_id,
         "page_url": page_url,
         "register_url": register_url,
         "is_action_360": slug == A360_LANDING_SLUG,
@@ -1155,8 +1314,100 @@ def _payload(
     }
 
 
+def _payload_for_row(
+    *,
+    slug: str,
+    content: Dict[str, Any],
+    row: Optional[AdminLandingPage],
+    published: Optional[Dict[str, Any]] = None,
+    source: str = "defaults",
+) -> Dict[str, Any]:
+    notes = _landing_notes(row)
+    return _payload(
+        slug=slug,
+        content=content,
+        published=published,
+        published_at=getattr(row, "published_at", None) if row else None,
+        updated_at=getattr(row, "updated_at", None) if row else None,
+        source=source,
+        public_slug=notes.get("public_slug"),
+        event_id=notes.get("event_id"),
+    )
+
+
 def _row_or_none(db: Session, slug: str) -> Optional[AdminLandingPage]:
     return db.query(AdminLandingPage).filter(AdminLandingPage.slug == slug).first()
+
+
+@public_router.get("/api/landing/resolve/{path_slug}")
+def resolve_landing_path(path_slug: str, db: Session = Depends(get_db)):
+    """Map jodevents.com/<event-title> (or /site-*) to the website-studio landing slug."""
+    clean = str(path_slug or "").strip().strip("/").lower()
+    if not clean:
+        raise HTTPException(status_code=404, detail="Unknown landing page.")
+    if clean == A360_LANDING_SLUG:
+        return {
+            "path_slug": clean,
+            "site_slug": A360_LANDING_SLUG,
+            "public_slug": A360_LANDING_SLUG,
+            "page": "conference",
+            "event_id": None,
+            "published": True,
+        }
+    if is_website_site_slug(clean):
+        row = _row_or_none(db, clean)
+        notes = _landing_notes(row)
+        return {
+            "path_slug": clean,
+            "site_slug": clean,
+            "public_slug": notes.get("public_slug") or clean,
+            "page": "conference",
+            "event_id": notes.get("event_id"),
+            "published": bool(row and row.published_json),
+        }
+    try:
+        rows = (
+            db.query(AdminLandingPage)
+            .filter(AdminLandingPage.published_json.isnot(None))
+            .all()
+        )
+    except Exception:
+        rows = []
+    for row in rows:
+        site = str(row.slug or "")
+        if not is_website_site_slug(site):
+            continue
+        notes = _landing_notes(row)
+        public_slug = str(notes.get("public_slug") or "").strip().lower()
+        if public_slug and public_slug == clean:
+            return {
+                "path_slug": clean,
+                "site_slug": site,
+                "public_slug": public_slug,
+                "page": "conference",
+                "event_id": notes.get("event_id"),
+                "published": True,
+            }
+    try:
+        from Models.event import Event
+
+        event = db.query(Event).filter(func.lower(Event.slug) == clean).first()
+    except Exception:
+        event = None
+    if event is not None:
+        event_id = str(getattr(event, "id", "") or "")
+        for row in rows:
+            notes = _landing_notes(row)
+            if str(notes.get("event_id") or "") == event_id and is_website_site_slug(str(row.slug or "")):
+                return {
+                    "path_slug": clean,
+                    "site_slug": str(row.slug),
+                    "public_slug": str(notes.get("public_slug") or clean),
+                    "page": "conference",
+                    "event_id": event_id,
+                    "published": True,
+                }
+    raise HTTPException(status_code=404, detail="Unknown landing page.")
 
 
 @public_router.get("/api/landing/{slug}")
@@ -1167,12 +1418,11 @@ def get_public_landing(slug: str, db: Session = Depends(get_db)):
     row = _row_or_none(db, slug)
     if row and row.published_json:
         content = _sanitize_landing(row.published_json, slug)
-        payload = _payload(
+        payload = _payload_for_row(
             slug=slug,
             content=content,
+            row=row,
             published=content,
-            published_at=row.published_at,
-            updated_at=row.updated_at,
             source="published",
         )
     elif slug == A360_LANDING_SLUG:
@@ -1205,12 +1455,11 @@ def get_admin_landing(
     else:
         draft = _sanitize_landing(raw_draft, slug)
     published = _sanitize_landing(row.published_json, slug) if row.published_json else None
-    return _payload(
+    return _payload_for_row(
         slug=slug,
         content=draft,
+        row=row,
         published=published,
-        published_at=row.published_at,
-        updated_at=row.updated_at,
         source="draft" if row.draft_json else "defaults",
     )
 
@@ -1257,17 +1506,17 @@ def put_admin_landing(
     if body.publish:
         row.published_json = json.loads(json.dumps(content))
         row.published_at = datetime.utcnow()
+        _sync_site_public_event(db, slug=slug, content=content, admin=admin, row=row)
     db.commit()
     db.refresh(row)
     if slug == A360_LANDING_SLUG:
         _ensure_a360_sessions(db, _find_a360_host_event(db))
     published = _sanitize_landing(row.published_json, slug) if row.published_json else None
-    return _payload(
+    return _payload_for_row(
         slug=slug,
         content=content,
+        row=row,
         published=published,
-        published_at=row.published_at,
-        updated_at=row.updated_at,
         source="published" if body.publish else "draft",
     )
 
@@ -1288,16 +1537,16 @@ def publish_admin_landing(
     row.updated_by_email = (admin.email or "").lower()
     row.updated_by_customer_id = admin.customer_id
     row.updated_at = datetime.utcnow()
+    _sync_site_public_event(db, slug=slug, content=content, admin=admin, row=row)
     db.commit()
     db.refresh(row)
     if slug == A360_LANDING_SLUG:
         _ensure_a360_sessions(db, _find_a360_host_event(db))
-    return _payload(
+    return _payload_for_row(
         slug=slug,
         content=content,
+        row=row,
         published=content,
-        published_at=row.published_at,
-        updated_at=row.updated_at,
         source="published",
     )
 

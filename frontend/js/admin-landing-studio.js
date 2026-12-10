@@ -11,6 +11,8 @@
 	var STUDIO_TABS = ["overview", "manage", "design", "registrations"];
 	var state = {
 		slug: "action-360",
+		publicSlug: "",
+		eventId: "",
 		pageUrl: "/action-360-conference.html",
 		registerUrl: "/action-360-register.html",
 		draft: null,
@@ -59,11 +61,19 @@
 	}
 
 	function conferencePage() {
-		return isA360() ? "/action-360-conference.html" : "/" + state.slug;
+		if (isA360()) return "/action-360-conference.html";
+		var path = String(state.publicSlug || state.pageUrl || state.slug || "").trim();
+		if (path.indexOf("http") === 0) {
+			try { path = new URL(path).pathname; } catch (_) {}
+		}
+		path = path.replace(/^\/+|\/+$/g, "");
+		if (!path || path === "action-360-conference.html") path = state.slug;
+		return "/" + path;
 	}
 
 	function registerPage() {
-		return isA360() ? "/action-360-register.html" : "/" + state.slug + "/register";
+		if (isA360()) return "/action-360-register.html";
+		return conferencePage().replace(/\/+$/, "") + "/register";
 	}
 
 	function esc(value) {
@@ -1579,6 +1589,8 @@
 			state.published = data.published_content || state.published;
 			state.publishedAt = data.published_at;
 			state.updatedAt = data.updated_at;
+			if (data.public_slug) state.publicSlug = data.public_slug;
+			if (data.event_id) state.eventId = data.event_id;
 			if (data.page_url) state.pageUrl = data.page_url;
 			if (data.register_url) state.registerUrl = data.register_url;
 			state.lastSavedJson = draftFingerprint();
@@ -2114,6 +2126,8 @@
 		state.published = data.published_content ? clone(data.published_content) : null;
 		state.publishedAt = data.published_at;
 		state.updatedAt = data.updated_at;
+		if (data.public_slug) state.publicSlug = data.public_slug;
+		if (data.event_id) state.eventId = data.event_id;
 		if (data.page_url) state.pageUrl = data.page_url;
 		if (data.register_url) state.registerUrl = data.register_url;
 		state.lastSavedJson = draftFingerprint();

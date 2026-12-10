@@ -137,19 +137,53 @@ function parseAdminSiteLanding(pathname) {
 	const parts = String(pathname || "").replace(/\/+$/, "").split("/").filter(Boolean);
 	if (!parts.length || !isAdminSiteSlug(parts[0])) return null;
 	const slug = String(parts[0]).toLowerCase();
-	if (parts.length === 1) return { slug, asset: "/action-360-conference.html" };
+	if (parts.length === 1) return { slug, publicSlug: slug, asset: "/action-360-conference.html" };
 	if (parts.length === 2 && pageStem(parts[1]) === "register") {
-		return { slug, asset: "/action-360-register.html" };
+		return { slug, publicSlug: slug, asset: "/action-360-register.html" };
 	}
 	return null;
 }
 
-function rewriteAdminSiteHtml(html, slug) {
-	const conference = `/${slug}`;
-	const register = `/${slug}/register`;
-	return String(html || "")
+async function resolveAdminSiteLanding(pathname, apiOrigin) {
+	const direct = parseAdminSiteLanding(pathname);
+	if (direct) return direct;
+	const parts = String(pathname || "").replace(/\/+$/, "").split("/").filter(Boolean);
+	if (!parts.length || parts.length > 2) return null;
+	if (parts.length === 2 && pageStem(parts[1]) !== "register") return null;
+	const pathSlug = String(parts[0] || "").toLowerCase();
+	if (!pathSlug || pathSlug.includes(".") || SITE_PAGES.has(pageStem(pathSlug))) return null;
+	if (pathSlug === "action-360" || pathSlug === "event-details" || pathSlug === "e") return null;
+	try {
+		const res = await fetch(`${apiOrigin}/api/landing/resolve/${encodeURIComponent(pathSlug)}`, {
+			headers: { Accept: "application/json", "User-Agent": "JOD-Events-Site/1.0" },
+		});
+		if (!res.ok) return null;
+		const data = await res.json();
+		const siteSlug = String((data && data.site_slug) || "").trim().toLowerCase();
+		if (!isAdminSiteSlug(siteSlug)) return null;
+		const publicSlug = String((data && data.public_slug) || pathSlug).trim().toLowerCase() || pathSlug;
+		const asset = parts.length === 2
+			? "/action-360-register.html"
+			: "/action-360-conference.html";
+		return { slug: siteSlug, publicSlug, asset };
+	} catch (_) {
+		return null;
+	}
+}
+
+function rewriteAdminSiteHtml(html, siteSlug, publicSlug) {
+	const pathSlug = publicSlug || siteSlug;
+	const conference = `/${pathSlug}`;
+	const register = `/${pathSlug}/register`;
+	const boot =
+		`<script>window.__jodLandingSite=${JSON.stringify(siteSlug)};` +
+		`window.__jodLandingPublicSlug=${JSON.stringify(pathSlug)};</script>`;
+	let out = String(html || "")
 		.replace(/action-360-register\.html/g, register)
 		.replace(/action-360-conference\.html/g, conference);
+	if (/<\/head>/i.test(out)) out = out.replace(/<\/head>/i, `${boot}</head>`);
+	else out = boot + out;
+	return out;
 }
 
 async function handleAdminSiteLanding(request, env, landing) {
@@ -167,7 +201,11 @@ async function handleAdminSiteLanding(request, env, landing) {
 	if (!res || !res.ok) return res || new Response("Not found", { status: 404 });
 	const type = String(res.headers.get("content-type") || "");
 	if (!type.includes("text/html")) return res;
-	const html = rewriteAdminSiteHtml(await res.text(), landing.slug);
+	const html = rewriteAdminSiteHtml(
+		await res.text(),
+		landing.slug,
+		landing.publicSlug || landing.slug
+	);
 	const headers = new Headers(res.headers);
 	headers.set("Cache-Control", "no-store");
 	return new Response(html, { status: 200, headers });
@@ -583,7 +621,9 @@ export default {
  if (isMoviePath(url.pathname) && env && env.ASSETS && typeof env.ASSETS.fetch === "function") {
  return handleMovie(request, env);
  }
- const siteLanding = parseAdminSiteLanding(url.pathname);
+ const local = isLocalHost(url.hostname);
+ const apiOrigin = local ? `${url.protocol}//127.0.0.1:8001` : API_ORIGIN;
+ const siteLanding = await resolveAdminSiteLanding(url.pathname, apiOrigin);
  if (siteLanding) {
  return handleAdminSiteLanding(request, env, siteLanding);
  }

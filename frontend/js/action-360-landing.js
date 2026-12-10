@@ -7,6 +7,10 @@
 
 	function resolveLandingSlug() {
 		try {
+			if (global.__jodLandingSite) {
+				var boot = String(global.__jodLandingSite || "").trim().toLowerCase();
+				if (boot === "action-360" || isSiteSlug(boot)) return boot;
+			}
 			var params = new URLSearchParams(window.location.search);
 			var fromQuery = String(params.get("site") || "").trim().toLowerCase();
 			if (fromQuery === "action-360" || isSiteSlug(fromQuery)) return fromQuery;
@@ -16,7 +20,19 @@
 		return "action-360";
 	}
 
+	function publicPathSlug() {
+		try {
+			if (global.__jodLandingPublicSlug) {
+				return String(global.__jodLandingPublicSlug || "").trim().toLowerCase();
+			}
+			var parts = String(window.location.pathname || "").replace(/\/+$/, "").split("/").filter(Boolean);
+			if (parts[0]) return String(parts[0]).toLowerCase();
+		} catch (_) {}
+		return resolveLandingSlug();
+	}
+
 	var SLUG = resolveLandingSlug();
+	var PUBLIC_SLUG = publicPathSlug();
 
 	function isA360Landing() {
 		return SLUG === "action-360";
@@ -42,11 +58,11 @@
 	}
 
 	function conferenceHref() {
-		return SLUG === "action-360" ? "/action-360-conference.html" : "/" + SLUG;
+		return SLUG === "action-360" ? "/action-360-conference.html" : "/" + (PUBLIC_SLUG || SLUG);
 	}
 
 	function registerHref() {
-		return SLUG === "action-360" ? "/action-360-register.html" : "/" + SLUG + "/register";
+		return SLUG === "action-360" ? "/action-360-register.html" : "/" + (PUBLIC_SLUG || SLUG) + "/register";
 	}
 
 	function rewriteSiteLinks() {
