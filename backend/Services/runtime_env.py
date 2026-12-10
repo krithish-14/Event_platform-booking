@@ -160,6 +160,11 @@ def allowed_hosts() -> list[str]:
         for loopback in ("127.0.0.1", "localhost"):
             if loopback not in hosts:
                 hosts.append(loopback)
+        pdf_origin = (os.getenv("TICKET_PDF_PUBLIC_ORIGIN") or "").strip()
+        if pdf_origin:
+            pdf_host = urlparse(pdf_origin).hostname
+            if pdf_host and pdf_host not in hosts:
+                hosts.append(pdf_host)
     return hosts
 
 

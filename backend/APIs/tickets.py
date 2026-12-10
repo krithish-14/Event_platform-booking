@@ -22,6 +22,8 @@ from Models.ticket import Ticket
 from Models.user import User
 
 router = APIRouter()
+public_pdf_files_router = APIRouter(tags=["Tickets"])
+_PUBLIC_PDF_TOKEN_RE = re.compile(r"^JOD-(?:TKT|A360)-[A-F0-9]{8,}$", re.IGNORECASE)
 
 
 # ── Schemas ───────────────────────────────────────────────────────────────────
@@ -435,6 +437,18 @@ def download_public_ticket_pdf(qr_token: str, kind: str = "ticket", db: Session 
         combined=False,
         public=True,
     )
+
+
+@public_pdf_files_router.get("/ticket-pdfs/{filename}")
+def download_cached_ticket_pdf_file(filename: str, db: Session = Depends(get_db)):
+    """Static-looking PDF URL for Interakt/WhatsApp. Served on ticket-pdf.jodevents.com."""
+    name = (filename or "").strip()
+    if name.lower().endswith(".pdf"):
+        name = name[:-4]
+    token = name.strip().upper()
+    if not _PUBLIC_PDF_TOKEN_RE.match(token):
+        raise HTTPException(status_code=404, detail="Ticket not found.")
+    return download_public_ticket_pdf(token, db=db)
 
 
 @router.get("/public/{qr_token}")

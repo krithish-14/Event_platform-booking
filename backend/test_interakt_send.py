@@ -24,6 +24,19 @@ from Services.whatsapp import (
     whatsapp_template_configured,
 )
 
+_sleep_patcher = None
+
+
+def setUpModule():
+    global _sleep_patcher
+    _sleep_patcher = patch("Services.interakt.time.sleep")
+    _sleep_patcher.start()
+
+
+def tearDownModule():
+    if _sleep_patcher is not None:
+        _sleep_patcher.stop()
+
 
 class InteraktPayloadTests(unittest.TestCase):
     def test_split_phone_strips_country_code(self):
@@ -47,10 +60,26 @@ class InteraktPayloadTests(unittest.TestCase):
             self.assertTrue(whatsapp_template_configured())
 
     def test_public_ticket_pdf_url(self):
-        with patch.dict(os.environ, {"PUBLIC_API_ORIGIN": "https://api.jodevents.com"}, clear=False):
+        with patch.dict(
+            os.environ,
+            {"PUBLIC_API_ORIGIN": "https://api.jodevents.com", "TICKET_PDF_PUBLIC_ORIGIN": ""},
+            clear=False,
+        ):
+            os.environ.pop("TICKET_PDF_PUBLIC_ORIGIN", None)
             self.assertEqual(
                 public_ticket_pdf_url("abc123"),
                 "https://api.jodevents.com/api/tickets/public/abc123/pdf",
+            )
+
+    def test_public_ticket_pdf_url_uses_dns_only_origin(self):
+        with patch.dict(
+            os.environ,
+            {"TICKET_PDF_PUBLIC_ORIGIN": "https://ticket-pdf.jodevents.com"},
+            clear=False,
+        ):
+            self.assertEqual(
+                public_ticket_pdf_url("JOD-TKT-1F4AE8DF993F13D91B45BAB7F7D8A058"),
+                "https://ticket-pdf.jodevents.com/ticket-pdfs/JOD-TKT-1F4AE8DF993F13D91B45BAB7F7D8A058.pdf",
             )
 
     def test_document_header_payload(self):
@@ -377,6 +406,7 @@ class InteraktSendHTTP(unittest.TestCase):
             {
                 "INTERAKT_API_KEY": "test-key",
                 "INTERAKT_TEMPLATE_NAME": "ticket_pdf_confirmation",
+                "INTERAKT_TRACK_SETTLE_SECONDS": "0",
                 "PUBLIC_API_ORIGIN": "https://api.jodevents.com",
             },
             clear=True,
@@ -395,6 +425,40 @@ class InteraktSendHTTP(unittest.TestCase):
         self.assertEqual(message_id, "msg-public")
         header = interakt_post.call_args.kwargs["json"]["template"]["headerValues"][0]
         self.assertEqual(header, "https://api.jodevents.com/api/tickets/public/abc123/pdf")
+
+    @patch("Services.whatsapp._publish_ticket_pdf", return_value="")
+    @patch("Services.interakt.httpx.post")
+    def test_booking_send_uses_dns_only_pdf_origin(self, interakt_post, _publish):
+        mock_res = MagicMock()
+        mock_res.status_code = 200
+        mock_res.text = '{"result":true,"id":"msg-dns"}'
+        mock_res.json.return_value = {"result": True, "id": "msg-dns"}
+        interakt_post.return_value = mock_res
+        token = "JOD-TKT-1F4AE8DF993F13D91B45BAB7F7D8A058"
+        with patch.dict(
+            os.environ,
+            {
+                "INTERAKT_API_KEY": "test-key",
+                "INTERAKT_TEMPLATE_NAME": "ticket_pdf_confirmation",
+                "INTERAKT_TRACK_SETTLE_SECONDS": "0",
+                "TICKET_PDF_PUBLIC_ORIGIN": "https://ticket-pdf.jodevents.com",
+            },
+            clear=True,
+        ):
+            sent, channel, _link, message_id = send_booking_confirmation_whatsapp(
+                "9876543210",
+                name="Guest",
+                event_name="ACTION 360",
+                event_date="TBA",
+                booking_id="7c9df206-3fcb-48da-a800-c9c51afd7c04",
+                ticket_url=f"https://jodevents.com/ticket-details.html?token={token}",
+                attachment_bytes=b"%PDF-1.4 demo",
+            )
+        self.assertTrue(sent)
+        self.assertEqual(channel, "interakt-template")
+        self.assertEqual(message_id, "msg-dns")
+        header = interakt_post.call_args.kwargs["json"]["template"]["headerValues"][0]
+        self.assertEqual(header, f"https://ticket-pdf.jodevents.com/ticket-pdfs/{token}.pdf")
 
     @patch("Services.whatsapp._publish_ticket_pdf", return_value="")
     @patch("Services.whatsapp.send_whatsapp_template", return_value=(True, "zepto-template", "https://wa.me/x", "zoho-1"))
@@ -442,6 +506,28 @@ class TicketPdfCacheTests(unittest.TestCase):
                 self.assertFalse(store_ticket_pdf("../secret", payload))
                 self.assertEqual(load_ticket_pdf("../secret"), b"")
                 self.assertTrue((Path(tmp) / f"{token}.pdf").is_file())
+
+
+class PosterImageTests(unittest.TestCase):
+    def test_jpeg_poster_is_thumbnailed(self):
+        from io import BytesIO
+
+        try:
+            from PIL import Image
+        except Exception:
+            self.skipTest("Pillow is not installed")
+        from Services.ticket_pdf import _via_pillow
+
+        image = Image.new("RGB", (2000, 3000), (255, 0, 0))
+        buf = BytesIO()
+        image.save(buf, format="JPEG", quality=95)
+        raw = buf.getvalue()
+        via = _via_pillow(raw)
+        self.assertIsNotNone(via)
+        _filter, data, width, height = via
+        self.assertLessEqual(width, 360)
+        self.assertLessEqual(height, 480)
+        self.assertLess(len(data), len(raw))
 
 
 if __name__ == "__main__":

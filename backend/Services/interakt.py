@@ -18,6 +18,7 @@ from __future__ import annotations
 import logging
 import os
 import re
+import time
 import unicodedata
 from typing import Any, Dict, Optional, Sequence, Tuple
 from urllib.parse import urlparse
@@ -34,8 +35,10 @@ ENV_TEMPLATE_LANG = "INTERAKT_TEMPLATE_LANG"
 ENV_COUNTRY_CODE = "INTERAKT_COUNTRY_CODE"
 ENV_CAMPAIGN_ID = "INTERAKT_CAMPAIGN_ID"
 ENV_BUTTON_INDEX = "INTERAKT_BUTTON_INDEX"
+ENV_TRACK_SETTLE = "INTERAKT_TRACK_SETTLE_SECONDS"
 # jod_ticket_confirmation is approved with 3 body params ({{1}} {{2}} {{3}}).
 DEFAULT_BODY_KEYS = ("name", "event_name", "event_date")
+DEFAULT_TRACK_SETTLE_SECONDS = 2.0
 
 
 def _env(name: str, default: str = "") -> str:
@@ -164,6 +167,14 @@ def _body_values(merge_info: Optional[Dict[str, str]]) -> list[str]:
     return values
 
 
+def track_settle_seconds() -> float:
+    raw = _env(ENV_TRACK_SETTLE, str(DEFAULT_TRACK_SETTLE_SECONDS))
+    try:
+        return max(0.0, min(10.0, float(raw)))
+    except ValueError:
+        return DEFAULT_TRACK_SETTLE_SECONDS
+
+
 def track_interakt_user(to_phone: str, *, name: str = "") -> bool:
     """Create/update the Interakt contact before a template send.
 
@@ -289,7 +300,12 @@ def send_interakt_template(
         )
         return False, channel, None
 
-    track_interakt_user(to_phone, name=str((merge_info or {}).get("name") or ""))
+    tracked = track_interakt_user(to_phone, name=str((merge_info or {}).get("name") or ""))
+    settle = track_settle_seconds()
+    if tracked and settle:
+        # Track User returns 202 before the contact is queryable. Sending the
+        # template in the same instant stays queued and never reaches WhatsApp.
+        time.sleep(settle)
 
     headers = {
         "Authorization": f"Basic {interakt_api_key()}",

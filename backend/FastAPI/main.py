@@ -36,7 +36,7 @@ from APIs.users import router as users_router
 from APIs.location import router as location_router
 from APIs.maps import router as maps_router
 from APIs.bookings import router as bookings_router
-from APIs.tickets import router as tickets_router
+from APIs.tickets import router as tickets_router, public_pdf_files_router
 from APIs.organizers import router as organizers_router
 from APIs.forms import router as forms_router
 from APIs.data_mapping import admin_router as data_mapping_admin_router, public_router as data_mapping_public_router
@@ -261,6 +261,7 @@ app.include_router(location_router,    prefix="/api/location",    tags=["Locatio
 app.include_router(maps_router,        prefix="/api/maps",        tags=["Maps"])
 app.include_router(bookings_router,    prefix="/api/bookings",    tags=["Bookings"])
 app.include_router(tickets_router,     prefix="/api/tickets",     tags=["Tickets"])
+app.include_router(public_pdf_files_router, tags=["Tickets"])
 app.include_router(organizers_router,  prefix="/api/organizers",  tags=["Organizers"])
 app.include_router(host_events_router, prefix="/api/host-events", tags=["Host Events"])
 app.include_router(wishlist_router,    prefix="/api/wishlist",    tags=["Wishlist"])

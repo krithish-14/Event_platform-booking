@@ -511,10 +511,18 @@ def _meta_template_lang() -> str:
 
 
 def public_ticket_pdf_url(qr_token: str) -> str:
-    """HTTPS URL Interakt can fetch: GET /api/tickets/public/{token}/pdf."""
+    """HTTPS URL Interakt can fetch.
+
+    Prefer TICKET_PDF_PUBLIC_ORIGIN (DNS-only ticket-pdf host). api.jodevents.com
+    sits behind Cloudflare; Interakt's media fetcher never reaches origin there,
+    so WhatsApp never receives the PDF even after a 201 queue.
+    """
     token = (qr_token or "").strip()
     if not token:
         return ""
+    pdf_origin = (_env_first("TICKET_PDF_PUBLIC_ORIGIN") or "").rstrip("/")
+    if pdf_origin:
+        return f"{pdf_origin}/ticket-pdfs/{quote(token, safe='')}.pdf"
     origin = (
         _env_first("PUBLIC_API_ORIGIN", "API_PUBLIC_ORIGIN") or "https://api.jodevents.com"
     ).rstrip("/")

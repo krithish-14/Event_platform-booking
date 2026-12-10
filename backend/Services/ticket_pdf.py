@@ -329,7 +329,9 @@ def _scale_rgb(rgb: bytes, width: int, height: int, max_w: int = 360, max_h: int
     return bytes(out), nw, nh
 
 
-def _via_pillow(data: bytes) -> Optional[tuple[str, bytes, int, int]]:
+def _via_pillow(
+    data: bytes, max_w: int = 360, max_h: int = 480
+) -> Optional[tuple[str, bytes, int, int]]:
     try:
         from PIL import Image
     except Exception:
@@ -337,7 +339,7 @@ def _via_pillow(data: bytes) -> Optional[tuple[str, bytes, int, int]]:
     try:
         image = Image.open(BytesIO(data))
         image = image.convert("RGB")
-        image.thumbnail((360, 480))
+        image.thumbnail((max(1, int(max_w)), max(1, int(max_h))))
         buf = BytesIO()
         image.save(buf, format="JPEG", quality=85)
         jpeg = buf.getvalue()
@@ -354,6 +356,12 @@ def _load_poster_image(url: str) -> Optional[tuple[str, bytes, int, int]]:
     if not data:
         return None
     if data[:2] == b"\xff\xd8":
+        # Keep full-resolution JPEGs out of the ticket PDF. A 4MB poster makes
+        # Interakt/Meta fail to fetch the document header, so WhatsApp never
+        # delivers. Thumbnail the same way PNG posters already are.
+        via = _via_pillow(data)
+        if via:
+            return via
         width, height = _jpeg_dimensions(data)
         return "DCTDecode", data, width, height
     png = _decode_png_rgb(data)
@@ -2892,6 +2900,9 @@ def _load_image_from_bytes(data: bytes, max_w: int = 360, max_h: int = 480) -> O
     if not data:
         return None
     if data[:2] == b"\xff\xd8":
+        via = _via_pillow(data, max_w=max_w, max_h=max_h)
+        if via:
+            return via
         width, height = _jpeg_dimensions(data)
         return "DCTDecode", data, width, height
     png = _decode_png_rgb(data)
@@ -2899,7 +2910,7 @@ def _load_image_from_bytes(data: bytes, max_w: int = 360, max_h: int = 480) -> O
         rgb, width, height = png
         rgb, width, height = _scale_rgb(rgb, width, height, max_w=max_w, max_h=max_h)
         return "FlateDecode", zlib.compress(rgb, 9), width, height
-    return _via_pillow(data)
+    return _via_pillow(data, max_w=max_w, max_h=max_h)
 
 
 def _admin_logo_candidates(variant: str = "black") -> list[str]:
