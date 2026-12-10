@@ -371,6 +371,7 @@ class InteraktSendHTTP(unittest.TestCase):
             {
                 "INTERAKT_API_KEY": "test-key",
                 "INTERAKT_TEMPLATE_NAME": "ticket_pdf_confirmation",
+                "WHATSAPP_TICKET_PROVIDER": "interakt",
                 "ZOHO_CPAAS_API_KEY": "tok",
                 "ZOHO_CPAAS_WHATSAPP_FROM": "+919876500000",
                 "ZOHO_CPAAS_WHATSAPP_TICKET_TEMPLATE_KEY": "zoho-key",
@@ -401,6 +402,7 @@ class InteraktSendHTTP(unittest.TestCase):
             {
                 "INTERAKT_API_KEY": "test-key",
                 "INTERAKT_TEMPLATE_NAME": "ticket_pdf_confirmation",
+                "WHATSAPP_TICKET_PROVIDER": "interakt",
                 "INTERAKT_TRACK_SETTLE_SECONDS": "0",
                 "PUBLIC_API_ORIGIN": "https://api.jodevents.com",
             },
@@ -417,7 +419,7 @@ class InteraktSendHTTP(unittest.TestCase):
                 attachment_bytes=b"%PDF-1.4 demo",
             )
         self.assertFalse(sent)
-        self.assertEqual(channel, "interakt-template")
+        self.assertEqual(channel, "none")
         self.assertIsNone(message_id)
         interakt_post.assert_not_called()
 
@@ -435,6 +437,7 @@ class InteraktSendHTTP(unittest.TestCase):
             {
                 "INTERAKT_API_KEY": "test-key",
                 "INTERAKT_TEMPLATE_NAME": "ticket_pdf_confirmation",
+                "WHATSAPP_TICKET_PROVIDER": "interakt",
                 "INTERAKT_TRACK_SETTLE_SECONDS": "0",
                 "TICKET_PDF_PUBLIC_ORIGIN": "https://ticket-pdf.jodevents.com",
             },
@@ -458,12 +461,13 @@ class InteraktSendHTTP(unittest.TestCase):
     @patch("Services.whatsapp._publish_ticket_pdf", return_value="")
     @patch("Services.whatsapp.send_whatsapp_template", return_value=(True, "zepto-template", "https://wa.me/x", "zoho-1"))
     @patch("Services.interakt.httpx.post")
-    def test_interakt_configured_does_not_call_zoho(self, interakt_post, send_zoho, _publish):
+    def test_default_provider_uses_zoho_when_both_configured(self, interakt_post, send_zoho, _publish):
         with patch.dict(
             os.environ,
             {
                 "INTERAKT_API_KEY": "test-key",
                 "INTERAKT_TEMPLATE_NAME": "ticket_pdf_confirmation",
+                "WHATSAPP_TICKET_PROVIDER": "zoho",
                 "ZOHO_CPAAS_API_KEY": "tok",
                 "ZOHO_CPAAS_WHATSAPP_FROM": "+919876500000",
                 "ZOHO_CPAAS_WHATSAPP_TICKET_TEMPLATE_KEY": "zoho-key",
@@ -478,11 +482,11 @@ class InteraktSendHTTP(unittest.TestCase):
                 booking_id="abc",
                 attachment_bytes=b"%PDF-1.4 demo",
             )
-        self.assertFalse(sent)
-        self.assertEqual(channel, "interakt-template")
-        self.assertIsNone(message_id)
+        self.assertTrue(sent)
+        self.assertEqual(channel, "zepto-template")
+        self.assertEqual(message_id, "zoho-1")
         interakt_post.assert_not_called()
-        send_zoho.assert_not_called()
+        send_zoho.assert_called_once()
 
     @patch("Services.whatsapp.httpx.post")
     def test_publish_ticket_pdf_via_worker(self, post):

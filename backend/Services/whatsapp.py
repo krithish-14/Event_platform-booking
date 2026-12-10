@@ -802,6 +802,21 @@ def send_whatsapp_template(
     return False, "zepto-template", link, None
 
 
+def ticket_whatsapp_provider() -> str:
+    """Channel for ticket WhatsApp: zoho (default) or interakt.
+
+    Interakt DOCUMENT templates return HTTP 201 Queued but Meta often never
+    fetches the PDF URL, so WhatsApp never arrives. Zoho CPaaS sends the
+    approved ticket template to the registration-form number without depending
+    on Meta fetching our host. Set WHATSAPP_TICKET_PROVIDER=interakt to force
+    Interakt again after their media pipeline is healthy.
+    """
+    raw = (_env_first("WHATSAPP_TICKET_PROVIDER") or "zoho").strip().lower()
+    if raw in ("interakt", "zoho"):
+        return raw
+    return "zoho"
+
+
 def send_booking_confirmation_whatsapp(
     to_phone: str,
     *,
@@ -816,10 +831,11 @@ def send_booking_confirmation_whatsapp(
     attachment_filename: str = "ticket.pdf",
 ) -> Tuple[bool, str, str, Optional[str]]:
     """
-    Send booking confirmation on WhatsApp.
+    Send booking confirmation on WhatsApp to the registration-form number.
 
-    Interakt (when configured): DOCUMENT header with a public PDF URL.
-    Otherwise Zoho CPaaS text + View ticket template.
+    Default provider is Zoho CPaaS (reliable template delivery). Interakt is
+    optional via WHATSAPP_TICKET_PROVIDER=interakt and falls back to Zoho on
+    failure so tickets still reach the attendee.
     """
     del attachment_file_key
     merge = booking_confirmation_merge_info(
@@ -831,71 +847,91 @@ def send_booking_confirmation_whatsapp(
         ticket_type=ticket_type,
     )
     link = wa_me_url(to_phone, "Your JOD Events booking confirmation.")
+    raw = bytes(attachment_bytes) if isinstance(attachment_bytes, (bytes, bytearray)) else b""
+    fname = (attachment_filename or "ticket.pdf").strip() or "ticket.pdf"
+    token = str(merge.get("ticket_token") or "").strip()
+    if raw and token:
+        try:
+            from Services.ticket_pdf_cache import store_ticket_pdf
+
+            store_ticket_pdf(token, raw)
+        except Exception as exc:
+            _safe_print(f"[WHATSAPP] PDF cache failed (non-fatal): {exc}")
+
     try:
         from Services.interakt import interakt_configured, send_interakt_template
     except Exception:
         interakt_configured = lambda: False  # type: ignore[assignment]
         send_interakt_template = None  # type: ignore[assignment]
 
-    if interakt_configured():
-        try:
-            raw = bytes(attachment_bytes) if isinstance(attachment_bytes, (bytes, bytearray)) else b""
-            fname = (attachment_filename or "ticket.pdf").strip() or "ticket.pdf"
-            token = str(merge.get("ticket_token") or "").strip()
-            if raw and token:
-                try:
-                    from Services.ticket_pdf_cache import store_ticket_pdf
+    provider = ticket_whatsapp_provider()
+    booking_ref = format_booking_id(booking_id)
 
-                    stored = store_ticket_pdf(token, raw)
-                    # Real JOD tokens must land on the DNS-only host before Meta fetches.
-                    if (not stored) and token.upper().startswith("JOD-"):
-                        _safe_print("[WHATSAPP] Interakt skipped: could not cache ticket PDF")
-                        return False, "interakt-template", link, None
-                except Exception as exc:
-                    if token.upper().startswith("JOD-"):
-                        _safe_print(f"[WHATSAPP] Interakt skipped: PDF cache failed: {exc}")
-                        return False, "interakt-template", link, None
-                    _safe_print(f"[WHATSAPP] PDF cache failed (non-fatal): {exc}")
-            # Prefer R2 only when configured; otherwise the DNS-only ticket-pdf
-            # host. Never hand Interakt api.jodevents.com — Cloudflare blocks
-            # their media fetcher and WhatsApp stays queued forever.
-            pdf_url = _publish_ticket_pdf(raw, fname, token=token) if raw else ""
-            if not pdf_url:
-                pdf_url = public_ticket_pdf_url(token)
-            if "api.jodevents.com" in (pdf_url or "").lower():
-                _safe_print(
-                    "[WHATSAPP] Interakt skipped: refusing Cloudflare API PDF URL; "
-                    "set TICKET_PDF_PUBLIC_ORIGIN=https://ticket-pdf.jodevents.com"
-                )
-                return False, "interakt-template", link, None
-            if pdf_url:
-                booking_ref = format_booking_id(booking_id)
-                sent, channel, message_id = send_interakt_template(
-                    to_phone,
-                    merge_info=merge,
-                    document_url=pdf_url,
-                    document_filename=fname,
-                    callback_data=f"{booking_id} {booking_ref}".strip(),
-                    ticket_token=str(merge.get("ticket_token") or ""),
-                )
-                if sent:
-                    digits = normalize_whatsapp_number(to_phone)
-                    _safe_print(
-                        f"[WHATSAPP] Interakt queued last4={digits[-4:] if len(digits) >= 4 else ''} "
-                        f"id={message_id or '-'} pdf_host={(pdf_url.split('/')[2] if '://' in pdf_url else '')}"
-                    )
-                    return True, channel, link, message_id
-                return False, channel, link, message_id
+    def _send_interakt() -> Tuple[bool, str, Optional[str]]:
+        if not (interakt_configured() and send_interakt_template):
+            return False, "interakt-template", None
+        pdf_url = _publish_ticket_pdf(raw, fname, token=token) if raw else ""
+        if not pdf_url:
+            pdf_url = public_ticket_pdf_url(token)
+        if "api.jodevents.com" in (pdf_url or "").lower():
+            _safe_print(
+                "[WHATSAPP] Interakt skipped: refusing Cloudflare API PDF URL; "
+                "set TICKET_PDF_PUBLIC_ORIGIN or TICKET_PDF_UPLOAD_URL"
+            )
+            return False, "interakt-template", None
+        if not pdf_url:
             _safe_print("[WHATSAPP] Interakt skipped: no public ticket PDF URL")
-            return False, "interakt-template", link, None
+            return False, "interakt-template", None
+        sent, channel, message_id = send_interakt_template(
+            to_phone,
+            merge_info=merge,
+            document_url=pdf_url,
+            document_filename=fname,
+            callback_data=f"{booking_id} {booking_ref}".strip(),
+            ticket_token=token,
+        )
+        if sent:
+            digits = normalize_whatsapp_number(to_phone)
+            _safe_print(
+                f"[WHATSAPP] Interakt queued last4={digits[-4:] if len(digits) >= 4 else ''} "
+                f"id={message_id or '-'} pdf_host={(pdf_url.split('/')[2] if '://' in pdf_url else '')}"
+            )
+        return sent, channel, message_id
+
+    if provider == "interakt":
+        try:
+            sent, channel, message_id = _send_interakt()
+            if sent:
+                return True, channel, link, message_id
+            _safe_print("[WHATSAPP] Interakt failed; falling back to Zoho CPaaS")
         except Exception as exc:
-            _safe_print(f"[WHATSAPP] Interakt send error: {exc}")
-            return False, "interakt-template", link, None
-    return send_whatsapp_template(
-        to_phone,
-        merge_info=merge,
-        client_reference=format_booking_id(booking_id),
-    )
+            _safe_print(f"[WHATSAPP] Interakt send error: {exc}; falling back to Zoho CPaaS")
+
+    if zoho_cpaas_api_key() and zoho_cpaas_whatsapp_from() and (
+        zoho_cpaas_ticket_template_key()
+        or _env_first(
+            "ZOHO_CPAAS_WHATSAPP_TICKET_TEMPLATE_ALIAS",
+            "WHATSAPP_TEMPLATE_ALIAS",
+            "ZEPTO_WHATSAPP_TEMPLATE_ALIAS",
+        )
+    ):
+        return send_whatsapp_template(
+            to_phone,
+            merge_info=merge,
+            client_reference=booking_ref,
+            attachment_bytes=raw or None,
+            attachment_filename=fname,
+        )
+
+    if provider != "interakt":
+        try:
+            sent, channel, message_id = _send_interakt()
+            if sent:
+                return True, channel, link, message_id
+        except Exception as exc:
+            _safe_print(f"[WHATSAPP] Interakt fallback error: {exc}")
+
+    return False, "none", link, None
 
 
 def send_whatsapp(to_phone: str, text: str, image_url: Optional[str] = None) -> Tuple[bool, str, str]:
