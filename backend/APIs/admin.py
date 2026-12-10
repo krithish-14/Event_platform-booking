@@ -238,6 +238,174 @@ def _event_filter_fields(
     }
 
 
+def _hosted_event_filter_item(
+    db: Session,
+    *,
+    event: Optional[Event] = None,
+    host: Optional[Any] = None,
+    source: str = "",
+    event_title: Optional[str] = None,
+) -> Optional[dict]:
+    """Stub row so a hosted event appears in Attendees/Payment Event filters before any form fill."""
+    title = (
+        (event_title or "").strip()
+        or (getattr(host, "event_title", None) or "").strip()
+        or (getattr(event, "title", None) or "").strip()
+        or "Event"
+    )
+    event_id = str(
+        getattr(event, "id", None)
+        or getattr(host, "linked_event_id", None)
+        or getattr(host, "event_id", None)
+        or ""
+    ).strip()
+    if not event_id and not title:
+        return None
+    hosting = _is_admin_hosting_event(source=source, event_title=title)
+    if hosting and not source:
+        source = "web"
+    published = None
+    if host is not None:
+        published = getattr(host, "published_at", None) or getattr(host, "created_at", None)
+    if published is None and event is not None:
+        published = getattr(event, "created_at", None) or getattr(event, "updated_at", None)
+    venue = (
+        getattr(event, "venue", None)
+        or getattr(event, "location", None)
+        or getattr(host, "venue", None)
+        or getattr(host, "address", None)
+    )
+    return {
+        "kind": "hosted_event",
+        "id": f"hosted:{event_id or title.lower()}",
+        "event_id": event_id,
+        "event_title": title,
+        "source": source or None,
+        "from_admin_hosting": hosting,
+        "event_venue": venue,
+        "event_start_date": json_datetime(getattr(event, "start_date", None) if event else getattr(host, "event_start_date", None)),
+        "event_end_date": json_datetime(getattr(event, "end_date", None) if event else getattr(host, "event_end_date", None)),
+        "event_published_at": json_datetime(published),
+        "submitted_at": json_datetime(published),
+        "attendee_name": "",
+        "user_email": "",
+        "attendee_phone": "",
+        "has_qr": False,
+        "status": "hosted",
+    }
+
+
+def _list_hosted_events_for_filter(db: Session) -> List[dict]:
+    """Published/hosted events for the admin Event dropdown even with zero attendees/payments."""
+    items: List[dict] = []
+    seen = set()
+
+    def _add(item: Optional[dict]) -> None:
+        if not item:
+            return
+        eid = str(item.get("event_id") or "").replace("-", "").lower()
+        title = str(item.get("event_title") or "").strip().lower()
+        source = str(item.get("source") or "").strip().lower()
+        key = f"id:{eid}:{source}" if eid else f"title:{title}:{source}"
+        if key in seen:
+            return
+        seen.add(key)
+        items.append(item)
+
+    try:
+        event_rows = (
+            db.query(Event)
+            .filter(Event.is_published.is_(True))
+            .filter((Event.is_cancelled.is_(False)) | (Event.is_cancelled.is_(None)))
+            .all()
+        )
+    except Exception:
+        _db_safe_rollback(db)
+        event_rows = []
+    for event in event_rows:
+        host = _lookup_event_management(db, getattr(event, "id", None))
+        title = getattr(event, "title", None) or "Event"
+        source = "web" if _is_admin_hosting_event(event_title=title) else ""
+        _add(_hosted_event_filter_item(db, event=event, host=host, source=source, event_title=title))
+
+    try:
+        from Models.event_management import EventManagement
+
+        host_rows = (
+            db.query(EventManagement)
+            .filter(func.lower(EventManagement.event_status) == "published")
+            .all()
+        )
+    except Exception:
+        _db_safe_rollback(db)
+        host_rows = []
+    for host in host_rows:
+        event = None
+        for cand in (getattr(host, "linked_event_id", None), getattr(host, "event_id", None)):
+            if not cand:
+                continue
+            event = _lookup_event(db, cand)
+            if event is not None:
+                break
+        title = getattr(host, "event_title", None) or getattr(event, "title", None) or "Event"
+        source = "web" if _is_admin_hosting_event(event_title=title) else ""
+        _add(_hosted_event_filter_item(db, event=event, host=host, source=source, event_title=title))
+
+    # Admin website-studio pages that are published should always appear (Action 360, etc.).
+    try:
+        from Models.admin_landing_page import AdminLandingPage
+
+        landing_rows = (
+            db.query(AdminLandingPage)
+            .filter(AdminLandingPage.published_json.isnot(None))
+            .all()
+        )
+    except Exception:
+        _db_safe_rollback(db)
+        landing_rows = []
+    for landing in landing_rows:
+        slug = str(getattr(landing, "slug", "") or "").strip().lower()
+        title = (
+            "Action 360 Conference"
+            if "action" in slug or slug == "action-360"
+            else (slug.replace("-", " ").title() or "Website event")
+        )
+        event = None
+        host = None
+        try:
+            if "action" in slug:
+                from APIs.admin_landing import _find_a360_event, _find_a360_host_event
+
+                event = _find_a360_event(db)
+                a360_host = _find_a360_host_event(db)
+                if a360_host is not None:
+                    host = a360_host
+                    if event is None:
+                        event = _lookup_event(
+                            db,
+                            getattr(a360_host, "linked_event_id", None) or getattr(a360_host, "event_id", None),
+                        )
+        except Exception:
+            _db_safe_rollback(db)
+            event = None
+            host = None
+        if host is None and event is not None:
+            host = _lookup_event_management(db, getattr(event, "id", None))
+        item = _hosted_event_filter_item(
+            db,
+            event=event,
+            host=host,
+            source="web",
+            event_title=getattr(event, "title", None) or title,
+        )
+        if item is not None and getattr(landing, "published_at", None) is not None:
+            item["event_published_at"] = json_datetime(landing.published_at)
+            item["submitted_at"] = json_datetime(landing.published_at)
+        _add(item)
+
+    return items
+
+
 def _lookup_event(db: Session, event_id) -> Optional[Event]:
     eid = _text_or_none(event_id)
     if not eid:
@@ -2401,11 +2569,18 @@ def list_form_submissions(
     items = _dedupe_payment_list_items(items)
     pay_items = [item for item in items if item.get("kind") == "payment"]
     ready = sum(1 for item in pay_items if item.get("has_qr"))
+    hosted_events = []
+    try:
+        hosted_events = _list_hosted_events_for_filter(db)
+    except Exception:
+        _db_safe_rollback(db)
+        hosted_events = []
     return {
         "total": len(pay_items),
         "pending_qr": max(0, len(pay_items) - ready),
         "qr_ready": ready,
         "submissions": items,
+        "hosted_events": hosted_events,
     }
 
 

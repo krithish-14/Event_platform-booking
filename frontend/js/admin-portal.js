@@ -515,12 +515,17 @@
 	function applySection(data) {
 		const payload = data || window.__adminData || { submissions: [] };
 		const rows = payload.submissions || [];
+		const hostedEvents = Array.isArray(payload.hosted_events) ? payload.hosted_events : [];
 		const cancelRows = window.__cancelRequests || [];
-		fillEventFilter(rows.concat(cancelRows));
+		// Hosted/published events appear in the Event filter even before any form/payment rows exist.
+		fillEventFilter(rows.concat(cancelRows, hostedEvents));
 		const eventFilter = currentEventFilter();
 		const scoped = rowsForEvent(rows, eventFilter);
 		const scopedCancel = rowsForEvent(cancelRows, eventFilter);
-		const hostRowsAll = scoped.filter((row) => (row.kind || "form") !== "payment");
+		const hostRowsAll = scoped.filter((row) => {
+			const kind = row.kind || "form";
+			return kind !== "payment" && kind !== "hosted_event";
+		});
 		const payRowsAll = dedupeVisiblePaymentRows(scoped.filter((row) => row.kind === "payment"));
 		const section = currentSection();
 		syncStatusFilterOptions(section);
