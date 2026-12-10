@@ -986,18 +986,74 @@
 		var categories = reg.categories || [];
 		var foods = reg.food_options || [];
 		var addons = reg.addons || [];
+		var clubPreviewOptions = clubs
+			.map(function (club) {
+				return '<option value="' + esc(club.name || "") + '">' + esc(club.name || "") + "</option>";
+			})
+			.join("");
 		var clubHtml = clubs.map(function (club, i) {
+			var members = Array.isArray(club.members) ? club.members : [];
+			var chips = members
+				.map(function (name, mi) {
+					return (
+						'<span class="a360-member-chip" data-member-index="' +
+						mi +
+						'">' +
+						esc(name) +
+						'<button type="button" class="a360-member-chip-x" data-remove-member aria-label="Remove member">&times;</button></span>'
+					);
+				})
+				.join("");
 			return (
 				'<article class="a360-club" data-club-index="' + i + '">' +
 				'<div class="a360-club-top">' +
 				'<label class="a360-field" style="flex:1"><span>Club name</span>' +
-				'<input data-club-name value="' + esc(club.name || "") + '" /></label>' +
+				'<input data-club-name list="a360ClubNameHints" autocomplete="off" placeholder="Type or pick a club" value="' +
+				esc(club.name || "") +
+				'" /></label>' +
 				'<button type="button" class="a360-btn ghost" data-remove-club>Remove</button></div>' +
-				'<label class="a360-field"><span>Members (one name per line)</span>' +
-				'<textarea data-club-members>' + esc((club.members || []).join("\n")) + "</textarea></label>" +
-				"</article>"
+				'<div class="a360-field"><span>Members <em style="font-weight:500;color:#64748b">(smart search — type and press Enter or pick)</em></span>' +
+				'<div class="a360-member-smart" data-member-smart>' +
+				'<div class="a360-member-chips" data-member-chips>' +
+				(chips || '<span class="a360-empty" style="padding:0">No members yet.</span>') +
+				"</div>" +
+				'<div class="a360-member-add-row">' +
+				'<input type="text" data-member-search autocomplete="off" placeholder="Search or add member name" />' +
+				'<button type="button" class="a360-btn ghost" data-add-member>Add</button></div>' +
+				'<div class="a360-member-suggest" data-member-suggest hidden></div>' +
+				'<input type="hidden" data-club-members value="' +
+				esc(members.join("\n")) +
+				'" />' +
+				"</div></div></article>"
 			);
 		}).join("");
+		var clubSmartPanel =
+			'<div class="a360-club-smart">' +
+			'<p class="a360-empty" style="padding:0 0 0.75rem">Works like organizer Excel dropdowns: <strong>Club</strong> filters <strong>Member</strong> on the register form. Import a roster, upload a Club/Member sheet, or edit with smart search.</p>' +
+			'<div class="a360-club-smart-actions">' +
+			'<button type="button" class="a360-btn ghost" data-import-district-roster>Import District 3234 roster</button>' +
+			'<label class="a360-btn ghost a360-file-btn">Upload Excel / CSV' +
+			'<input type="file" accept=".csv,.xlsx,.xls,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel" data-club-roster-upload hidden /></label>' +
+			'<button type="button" class="a360-btn ghost" data-add-club>Add club</button></div>' +
+			'<p class="a360-empty" data-club-import-status style="padding:0.35rem 0 0.75rem"></p>' +
+			'<div class="a360-club-preview">' +
+			'<div class="a360-club-preview-title">Live dropdown preview</div>' +
+			'<div class="a360-grid">' +
+			'<label class="a360-field"><span>1. Club</span>' +
+			'<select data-club-preview-club><option value="">Select club…</option>' +
+			clubPreviewOptions +
+			"</select></label>" +
+			'<label class="a360-field"><span>2. Member (filtered by club)</span>' +
+			'<select data-club-preview-member disabled><option value="">Select club first</option></select></label>' +
+			"</div></div>" +
+			'<datalist id="a360ClubNameHints">' +
+			clubs
+				.map(function (c) {
+					return '<option value="' + esc(c.name || "") + '"></option>';
+				})
+				.join("") +
+			"</datalist>" +
+			"</div>";
 		var categoryHtml = categories.map(function (cat, i) {
 			var mode = cat.club_mode || "text";
 			return (
@@ -1085,8 +1141,9 @@
 			field("Help phone", "registration.help_phone") +
 			"</div></div>" +
 			'<div class="a360-card"><h3>Clubs & members</h3>' +
-			(clubHtml || '<p class="a360-empty">No clubs yet.</p>') +
-			'<button type="button" class="a360-btn ghost" data-add-club>Add club</button></div>';
+			clubSmartPanel +
+			(clubHtml || '<p class="a360-empty">No clubs yet — import a roster or add a club.</p>') +
+			"</div>";
 	}
 
 	function renderAll() {
@@ -1191,11 +1248,301 @@
 			seen[clubKey] = true;
 			var nameInput = card.querySelector("[data-club-name]");
 			var membersInput = card.querySelector("[data-club-members]");
+			var chipNames = Array.prototype.map
+				.call(card.querySelectorAll("[data-member-chips] .a360-member-chip"), function (chip) {
+					return String(chip.childNodes[0] && chip.childNodes[0].textContent || "").trim();
+				})
+				.filter(Boolean);
 			state.draft.registration.clubs[index].name = nameInput ? nameInput.value.trim() : "";
-			state.draft.registration.clubs[index].members = membersInput
-				? membersInput.value.split(/\n+/).map(function (s) { return s.trim(); }).filter(Boolean)
-				: [];
+			if (chipNames.length) {
+				state.draft.registration.clubs[index].members = chipNames;
+			} else if (membersInput) {
+				state.draft.registration.clubs[index].members = membersInput.value
+					.split(/\n+/)
+					.map(function (s) { return s.trim(); })
+					.filter(Boolean);
+			} else {
+				state.draft.registration.clubs[index].members = [];
+			}
 		});
+	}
+
+	function setClubImportStatus(text) {
+		document.querySelectorAll("[data-club-import-status]").forEach(function (el) {
+			el.textContent = text || "";
+		});
+	}
+
+	function syncClubMembersHidden(card) {
+		if (!card) return;
+		var names = Array.prototype.map
+			.call(card.querySelectorAll("[data-member-chips] .a360-member-chip"), function (chip) {
+				return String(chip.childNodes[0] && chip.childNodes[0].textContent || "").trim();
+			})
+			.filter(Boolean);
+		var hidden = card.querySelector("[data-club-members]");
+		if (hidden) hidden.value = names.join("\n");
+		var index = Number(card.getAttribute("data-club-index"));
+		if (!Number.isNaN(index) && state.draft.registration.clubs[index]) {
+			state.draft.registration.clubs[index].members = names;
+		}
+	}
+
+	function addMemberToClubCard(card, name) {
+		var cleaned = String(name || "").trim();
+		if (!cleaned || !card) return;
+		var chips = card.querySelector("[data-member-chips]");
+		if (!chips) return;
+		var existing = Array.prototype.map
+			.call(chips.querySelectorAll(".a360-member-chip"), function (chip) {
+				return String(chip.childNodes[0] && chip.childNodes[0].textContent || "").trim().toLowerCase();
+			});
+		if (existing.indexOf(cleaned.toLowerCase()) >= 0) return;
+		if (chips.querySelector(".a360-empty")) chips.innerHTML = "";
+		var chip = document.createElement("span");
+		chip.className = "a360-member-chip";
+		chip.setAttribute("data-member-index", String(existing.length));
+		chip.appendChild(document.createTextNode(cleaned));
+		var btn = document.createElement("button");
+		btn.type = "button";
+		btn.className = "a360-member-chip-x";
+		btn.setAttribute("data-remove-member", "");
+		btn.setAttribute("aria-label", "Remove member");
+		btn.innerHTML = "&times;";
+		chip.appendChild(btn);
+		chips.appendChild(chip);
+		syncClubMembersHidden(card);
+		var search = card.querySelector("[data-member-search]");
+		if (search) search.value = "";
+		var suggest = card.querySelector("[data-member-suggest]");
+		if (suggest) {
+			suggest.hidden = true;
+			suggest.innerHTML = "";
+		}
+	}
+
+	function memberSuggestionsFor(card, query) {
+		var q = String(query || "").trim().toLowerCase();
+		if (!q || q.length < 1) return [];
+		var pool = {};
+		(state.draft.registration.clubs || []).forEach(function (club) {
+			(club.members || []).forEach(function (name) {
+				pool[String(name)] = true;
+			});
+		});
+		var roster = global.JodAction360DistrictRoster;
+		if (roster && roster.members) {
+			Object.keys(roster.members).forEach(function (clubName) {
+				(roster.members[clubName] || []).forEach(function (name) {
+					pool[String(name)] = true;
+				});
+			});
+		}
+		var existing = {};
+		card.querySelectorAll("[data-member-chips] .a360-member-chip").forEach(function (chip) {
+			existing[String(chip.childNodes[0] && chip.childNodes[0].textContent || "").trim().toLowerCase()] = true;
+		});
+		return Object.keys(pool)
+			.filter(function (name) {
+				return name.toLowerCase().indexOf(q) >= 0 && !existing[name.toLowerCase()];
+			})
+			.sort(function (a, b) {
+				return a.localeCompare(b);
+			})
+			.slice(0, 12);
+	}
+
+	function renderMemberSuggestions(card, query) {
+		var box = card.querySelector("[data-member-suggest]");
+		if (!box) return;
+		var hits = memberSuggestionsFor(card, query);
+		if (!hits.length) {
+			box.hidden = true;
+			box.innerHTML = "";
+			return;
+		}
+		box.hidden = false;
+		box.innerHTML = hits
+			.map(function (name) {
+				return '<button type="button" class="a360-member-suggest-item" data-pick-member="' + esc(name) + '">' + esc(name) + "</button>";
+			})
+			.join("");
+	}
+
+	function refreshClubPreview(root) {
+		var scope = root || document;
+		var clubSelect = scope.querySelector("[data-club-preview-club]");
+		var memberSelect = scope.querySelector("[data-club-preview-member]");
+		if (!clubSelect || !memberSelect) return;
+		var clubs = (state.draft.registration && state.draft.registration.clubs) || [];
+		var selected = clubSelect.value;
+		clubSelect.innerHTML =
+			'<option value="">Select club…</option>' +
+			clubs
+				.map(function (club) {
+					return (
+						'<option value="' +
+						esc(club.name || "") +
+						'"' +
+						(club.name === selected ? " selected" : "") +
+						">" +
+						esc(club.name || "") +
+						"</option>"
+					);
+				})
+				.join("");
+		fillClubPreviewMembers(clubSelect, memberSelect);
+	}
+
+	function fillClubPreviewMembers(clubSelect, memberSelect) {
+		if (!clubSelect || !memberSelect) return;
+		var clubName = clubSelect.value;
+		var clubs = (state.draft.registration && state.draft.registration.clubs) || [];
+		var match = clubs.find(function (club) {
+			return club.name === clubName;
+		});
+		var members = match && Array.isArray(match.members) ? match.members : [];
+		if (!clubName) {
+			memberSelect.innerHTML = '<option value="">Select club first</option>';
+			memberSelect.disabled = true;
+			return;
+		}
+		memberSelect.disabled = false;
+		memberSelect.innerHTML =
+			'<option value="">Select member…</option>' +
+			members
+				.map(function (name) {
+					return '<option value="' + esc(name) + '">' + esc(name) + "</option>";
+				})
+				.join("");
+	}
+
+	function loadScriptOnce(src) {
+		return new Promise(function (resolve, reject) {
+			var existing = document.querySelector('script[data-a360-src="' + src + '"]');
+			if (existing) {
+				resolve();
+				return;
+			}
+			var script = document.createElement("script");
+			script.src = src;
+			script.async = true;
+			script.setAttribute("data-a360-src", src);
+			script.onload = function () {
+				resolve();
+			};
+			script.onerror = function () {
+				reject(new Error("Could not load " + src));
+			};
+			document.head.appendChild(script);
+		});
+	}
+
+	async function ensureDistrictRoster() {
+		if (global.JodAction360DistrictRoster && Array.isArray(global.JodAction360DistrictRoster.clubs)) {
+			return global.JodAction360DistrictRoster;
+		}
+		await loadScriptOnce("/js/action-360-district-3234.js?v=1");
+		if (!global.JodAction360DistrictRoster) throw new Error("District roster failed to load.");
+		return global.JodAction360DistrictRoster;
+	}
+
+	function clubsFromRoster(roster) {
+		var clubs = [];
+		(roster.clubs || []).forEach(function (name) {
+			var key = String(name || "").trim();
+			if (!key) return;
+			clubs.push({
+				name: key,
+				members: Array.isArray(roster.members && roster.members[key])
+					? roster.members[key].slice()
+					: [],
+			});
+		});
+		return clubs;
+	}
+
+	function parseDelimitedRows(text) {
+		var lines = String(text || "")
+			.replace(/^\uFEFF/, "")
+			.split(/\r?\n/)
+			.map(function (line) {
+				return line.trim();
+			})
+			.filter(Boolean);
+		if (!lines.length) return [];
+		function splitLine(line) {
+			var out = [];
+			var cur = "";
+			var inQuotes = false;
+			for (var i = 0; i < line.length; i++) {
+				var ch = line[i];
+				if (ch === '"') {
+					if (inQuotes && line[i + 1] === '"') {
+						cur += '"';
+						i++;
+					} else {
+						inQuotes = !inQuotes;
+					}
+				} else if ((ch === "," || ch === "\t" || ch === ";") && !inQuotes) {
+					out.push(cur.trim());
+					cur = "";
+				} else {
+					cur += ch;
+				}
+			}
+			out.push(cur.trim());
+			return out;
+		}
+		return lines.map(splitLine);
+	}
+
+	function clubsFromTableRows(rows) {
+		if (!rows || rows.length < 2) throw new Error("Sheet needs a header row plus data.");
+		var headers = rows[0].map(function (h) {
+			return String(h || "").trim().toLowerCase();
+		});
+		var clubIdx = headers.findIndex(function (h) {
+			return /^(club|club name|rotary club|club_name)$/.test(h) || h.indexOf("club") >= 0;
+		});
+		var memberIdx = headers.findIndex(function (h) {
+			return /^(member|member name|full name|name|member_name)$/.test(h) || h.indexOf("member") >= 0;
+		});
+		if (clubIdx < 0) clubIdx = 0;
+		if (memberIdx < 0) memberIdx = headers.length > 1 ? 1 : -1;
+		if (memberIdx < 0) throw new Error("Could not find a Member column. Use headers like Club, Member.");
+		var map = {};
+		var order = [];
+		for (var r = 1; r < rows.length; r++) {
+			var row = rows[r] || [];
+			var club = String(row[clubIdx] || "").trim();
+			var member = String(row[memberIdx] || "").trim();
+			if (!club) continue;
+			if (!map[club]) {
+				map[club] = [];
+				order.push(club);
+			}
+			if (member && map[club].indexOf(member) < 0) map[club].push(member);
+		}
+		return order.map(function (name) {
+			return { name: name, members: map[name] };
+		});
+	}
+
+	async function parseClubRosterFile(file) {
+		var name = String(file && file.name || "").toLowerCase();
+		if (name.endsWith(".csv") || (file.type || "").indexOf("csv") >= 0) {
+			return clubsFromTableRows(parseDelimitedRows(await file.text()));
+		}
+		await loadScriptOnce("https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js");
+		if (!global.XLSX) throw new Error("Excel parser failed to load.");
+		var buffer = await file.arrayBuffer();
+		var workbook = global.XLSX.read(buffer, { type: "array" });
+		var sheetName = workbook.SheetNames[0];
+		if (!sheetName) throw new Error("Workbook has no sheets.");
+		var sheet = workbook.Sheets[sheetName];
+		var rows = global.XLSX.utils.sheet_to_json(sheet, { header: 1, raw: false, defval: "" });
+		return clubsFromTableRows(rows);
 	}
 
 	function collectAll() {
@@ -1345,6 +1692,61 @@
 				renderAll();
 				return;
 			}
+			var removeMember = event.target.closest("[data-remove-member]");
+			if (removeMember) {
+				var memberCard = removeMember.closest("[data-club-index]");
+				var chip = removeMember.closest(".a360-member-chip");
+				if (chip) chip.remove();
+				if (memberCard) {
+					var chipsWrap = memberCard.querySelector("[data-member-chips]");
+					if (chipsWrap && !chipsWrap.querySelector(".a360-member-chip")) {
+						chipsWrap.innerHTML = '<span class="a360-empty" style="padding:0">No members yet.</span>';
+					}
+					syncClubMembersHidden(memberCard);
+					collectAll();
+					refreshClubPreview(memberCard.closest(".a360-studio") || document);
+					schedulePreview();
+					scheduleAutosave();
+				}
+				return;
+			}
+			var pickMember = event.target.closest("[data-pick-member]");
+			if (pickMember) {
+				var pickCard = pickMember.closest("[data-club-index]");
+				addMemberToClubCard(pickCard, pickMember.getAttribute("data-pick-member"));
+				collectAll();
+				refreshClubPreview(pickCard && pickCard.closest(".a360-studio"));
+				schedulePreview();
+				scheduleAutosave();
+				return;
+			}
+			var addMemberBtn = event.target.closest("[data-add-member]");
+			if (addMemberBtn) {
+				var addCard = addMemberBtn.closest("[data-club-index]");
+				var addInput = addCard && addCard.querySelector("[data-member-search]");
+				addMemberToClubCard(addCard, addInput && addInput.value);
+				collectAll();
+				refreshClubPreview(addCard && addCard.closest(".a360-studio"));
+				schedulePreview();
+				scheduleAutosave();
+				return;
+			}
+			if (event.target.closest("[data-import-district-roster]")) {
+				(async function () {
+					try {
+						setClubImportStatus("Loading District 3234 roster…");
+						var roster = await ensureDistrictRoster();
+						collectAll();
+						state.draft.registration.clubs = clubsFromRoster(roster);
+						setStatus("Imported " + state.draft.registration.clubs.length + " clubs from District 3234.");
+						renderAll();
+						scheduleAutosave();
+					} catch (err) {
+						setClubImportStatus(err && err.message ? err.message : "Could not import district roster.");
+					}
+				})();
+				return;
+			}
 			if (event.target.closest("[data-add-category]")) {
 				collectAll();
 				ensureRegistrationFlexible();
@@ -1490,6 +1892,32 @@
 				renderAll();
 				return;
 			}
+			if (event.target && event.target.matches("[data-club-preview-club]")) {
+				fillClubPreviewMembers(
+					event.target,
+					root.querySelector("[data-club-preview-member]")
+				);
+				return;
+			}
+			if (event.target && event.target.matches("[data-club-roster-upload]")) {
+				var rosterFile = event.target.files && event.target.files[0];
+				event.target.value = "";
+				if (!rosterFile) return;
+				try {
+					setClubImportStatus("Reading " + rosterFile.name + "…");
+					var imported = await parseClubRosterFile(rosterFile);
+					if (!imported.length) throw new Error("No clubs found in that file.");
+					collectAll();
+					state.draft.registration.clubs = imported;
+					setStatus("Imported " + imported.length + " clubs from " + rosterFile.name + ".");
+					setClubImportStatus("Ready — Club filters Member in the preview below.");
+					renderAll();
+					scheduleAutosave();
+				} catch (err) {
+					setClubImportStatus((err && err.message) || "Could not import that file.");
+				}
+				return;
+			}
 			if (event.target && event.target.getAttribute("data-path") === "hero.banner_mode") {
 				collectAll();
 				renderAll();
@@ -1559,7 +1987,29 @@
 				}
 			}
 		});
-		root.addEventListener("input", schedulePreview);
+		root.addEventListener("input", function (event) {
+			if (event.target && event.target.matches("[data-member-search]")) {
+				var searchCard = event.target.closest("[data-club-index]");
+				if (searchCard) renderMemberSuggestions(searchCard, event.target.value);
+			}
+			if (event.target && event.target.matches("[data-club-name]")) {
+				collectAll();
+				refreshClubPreview(root);
+			}
+			schedulePreview();
+			scheduleAutosave();
+		});
+		root.addEventListener("keydown", function (event) {
+			if (!event.target || !event.target.matches("[data-member-search]")) return;
+			if (event.key !== "Enter") return;
+			event.preventDefault();
+			var keyCard = event.target.closest("[data-club-index]");
+			addMemberToClubCard(keyCard, event.target.value);
+			collectAll();
+			refreshClubPreview(root);
+			schedulePreview();
+			scheduleAutosave();
+		});
 		root.addEventListener("change", schedulePreview);
 	}
 
