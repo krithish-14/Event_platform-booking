@@ -320,6 +320,15 @@
 	max-width: 320px;
 }
 
+.admin-section-label[for="adminStatusFilter"] select {
+	min-width: 180px;
+	max-width: 220px;
+}
+
+.admin-section-label[hidden] {
+	display: none;
+}
+
 button.admin-event-title {
 	display: block;
 	width: 100%;

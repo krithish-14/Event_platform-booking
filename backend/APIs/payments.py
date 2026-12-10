@@ -615,8 +615,15 @@ def _record_razorpay_payment(
             db.commit()
             db.refresh(dup)
             try:
-                from APIs.admin import _collapse_duplicate_form_payments
+                from APIs.admin import _collapse_checkout_order_stubs, _collapse_duplicate_form_payments
                 _collapse_duplicate_form_payments(db, dup, submission_id=submission_id)
+                _collapse_checkout_order_stubs(
+                    db,
+                    keep=dup,
+                    razorpay_order_id=sanitize_text(razorpay_order_id or "", max_length=120),
+                    attendee_email=delivery_email,
+                    event_id=event_key,
+                )
             except Exception:
                 logger.exception("Could not collapse duplicate FORM payment for submission %s", submission_id)
             return dup, submission_id
@@ -629,7 +636,9 @@ def _record_razorpay_payment(
             .order_by(PaymentProof.created_at.desc())
             .first()
         )
-        if reserved is not None and (reserved.status or "") == "checkout_reserved":
+        # Upgrade any order_* stub (not only checkout_reserved) so Pending checkout
+        # rows do not remain after a successful pay_*.
+        if reserved is not None:
             reserved.attendee_name = name
             reserved.attendee_email = delivery_email
             reserved.attendee_phone = phone
@@ -644,12 +653,28 @@ def _record_razorpay_payment(
             _stamp_quote(reserved)
             db.commit()
             db.refresh(reserved)
+            try:
+                from APIs.admin import _collapse_duplicate_form_payments, _collapse_checkout_order_stubs
+                _collapse_duplicate_form_payments(db, reserved, submission_id=submission_id)
+                _collapse_checkout_order_stubs(
+                    db,
+                    keep=reserved,
+                    razorpay_order_id=order_key,
+                    attendee_email=delivery_email,
+                    event_id=event_key,
+                )
+            except Exception:
+                logger.exception("Could not collapse checkout stubs for order %s", order_key)
             return reserved, submission_id
 
     # Prefer upgrading the form's existing FORM-* row instead of creating a second payment.
     if submission_id is not None:
         try:
-            from APIs.admin import _collapse_duplicate_form_payments, _payment_by_form_submission_id
+            from APIs.admin import (
+                _collapse_checkout_order_stubs,
+                _collapse_duplicate_form_payments,
+                _payment_by_form_submission_id,
+            )
             existing_form_proof = _payment_by_form_submission_id(db, submission_id)
             if existing_form_proof is not None:
                 existing_form_proof.attendee_name = name
@@ -667,6 +692,13 @@ def _record_razorpay_payment(
                 db.commit()
                 db.refresh(existing_form_proof)
                 _collapse_duplicate_form_payments(db, existing_form_proof, submission_id=submission_id)
+                _collapse_checkout_order_stubs(
+                    db,
+                    keep=existing_form_proof,
+                    razorpay_order_id=order_key,
+                    attendee_email=delivery_email,
+                    event_id=event_key,
+                )
                 return existing_form_proof, submission_id
         except Exception:
             logger.exception("Could not upgrade FORM payment to Razorpay for submission %s", submission_id)
@@ -695,8 +727,15 @@ def _record_razorpay_payment(
     db.commit()
     db.refresh(row)
     try:
-        from APIs.admin import _collapse_duplicate_form_payments
+        from APIs.admin import _collapse_checkout_order_stubs, _collapse_duplicate_form_payments
         _collapse_duplicate_form_payments(db, row, submission_id=submission_id)
+        _collapse_checkout_order_stubs(
+            db,
+            keep=row,
+            razorpay_order_id=order_key,
+            attendee_email=delivery_email,
+            event_id=event_key,
+        )
     except Exception:
         logger.exception("Could not collapse duplicate FORM payment for submission %s", submission_id)
     return row, submission_id

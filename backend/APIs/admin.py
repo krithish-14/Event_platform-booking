@@ -487,6 +487,93 @@ def _is_gateway_txn(txn: Optional[str]) -> bool:
     return text.startswith("pay_") or text.startswith("order_")
 
 
+def _is_paid_gateway_txn(txn: Optional[str]) -> bool:
+    return (txn or "").strip().lower().startswith("pay_")
+
+
+def _is_checkout_order_txn(txn: Optional[str]) -> bool:
+    return (txn or "").strip().lower().startswith("order_")
+
+
+def _collapse_checkout_order_stubs(
+    db: Session,
+    *,
+    keep: PaymentProof,
+    razorpay_order_id: Optional[str] = None,
+    attendee_email: Optional[str] = None,
+    event_id: Optional[str] = None,
+) -> None:
+    """Delete leftover order_* Pending checkout rows after a real pay_* is recorded."""
+    if keep is None or getattr(keep, "id", None) is None:
+        return
+    if not _is_paid_gateway_txn(getattr(keep, "transaction_id", None)):
+        return
+    victims = []
+    order_key = (razorpay_order_id or "").strip()
+    if order_key:
+        try:
+            victims.extend(
+                db.query(PaymentProof)
+                .filter(PaymentProof.transaction_id == order_key)
+                .all()
+            )
+        except Exception:
+            _db_safe_rollback(db)
+    email = (attendee_email or getattr(keep, "attendee_email", None) or "").strip().lower()
+    event_key = str(event_id or getattr(keep, "event_id", "") or "").strip()
+    if email:
+        try:
+            candidates = (
+                db.query(PaymentProof)
+                .filter(func.lower(PaymentProof.attendee_email) == email)
+                .all()
+            )
+        except Exception:
+            _db_safe_rollback(db)
+            candidates = []
+        for row in candidates:
+            if row.id == keep.id:
+                continue
+            if not _is_checkout_order_txn(row.transaction_id):
+                continue
+            row_event = str(getattr(row, "event_id", "") or "").strip()
+            if event_key and row_event and row_event != event_key:
+                continue
+            name = str(getattr(row, "attendee_name", "") or "").strip().lower()
+            status_val = str(getattr(row, "status", "") or "").strip().lower()
+            if name == "pending checkout" or status_val in ("checkout_reserved", "payment_pending", "pending", ""):
+                victims.append(row)
+    keep_bid = _column_as_text(db, "payment_proofs", "id", keep.id, "booking_id")
+    if keep_bid:
+        try:
+            all_rows = db.query(PaymentProof).all()
+        except Exception:
+            _db_safe_rollback(db)
+            all_rows = []
+        for row in all_rows:
+            if row.id == keep.id:
+                continue
+            if not _is_checkout_order_txn(row.transaction_id):
+                continue
+            bid = _column_as_text(db, "payment_proofs", "id", row.id, "booking_id")
+            if bid and str(bid) == str(keep_bid):
+                victims.append(row)
+    seen = set()
+    for row in victims:
+        if row.id in seen or row.id == keep.id:
+            continue
+        seen.add(row.id)
+        try:
+            db.delete(row)
+        except Exception:
+            _db_safe_rollback(db)
+    if seen:
+        try:
+            db.commit()
+        except Exception:
+            _db_safe_rollback(db)
+
+
 def _payment_by_booking_id(db: Session, booking_id) -> Optional[PaymentProof]:
     """Prefer the real gateway payment over a FORM-* placeholder for the same booking."""
     bid = _text_or_none(booking_id)
@@ -751,25 +838,60 @@ def _backfill_payment_data_from_forms(db: Session, form_rows) -> int:
 
 
 def _dedupe_payment_list_items(items: list) -> list:
-    """Hide FORM-* placeholders when a gateway payment already exists for the same booking."""
+    """Hide FORM-* and leftover order_* Pending checkout rows when a real pay_* exists."""
     pay_rows = [i for i in items if i.get("kind") == "payment"]
     others = [i for i in items if i.get("kind") != "payment"]
 
     covered_bookings = set()
+    paid_emails = set()
+    paid_email_events = set()
     for item in pay_rows:
         txn = str(item.get("transaction_id") or "")
-        if not _is_gateway_txn(txn):
+        if not _is_paid_gateway_txn(txn):
             continue
         bid = str(item.get("booking_id") or "").strip()
         if bid:
             covered_bookings.add(bid)
+        email = str(item.get("user_email") or item.get("attendee_email") or "").strip().lower()
+        event_id = str(item.get("event_id") or "").strip()
+        if email:
+            paid_emails.add(email)
+            if event_id:
+                paid_email_events.add((email, event_id))
+
+    # Also treat gateway rows that already have QR as covering their booking.
+    for item in pay_rows:
+        txn = str(item.get("transaction_id") or "")
+        if _is_gateway_txn(txn) and item.get("has_qr"):
+            bid = str(item.get("booking_id") or "").strip()
+            if bid:
+                covered_bookings.add(bid)
 
     cleaned = []
     for item in pay_rows:
         txn = str(item.get("transaction_id") or "")
+        bid = str(item.get("booking_id") or "").strip()
+        email = str(item.get("user_email") or item.get("attendee_email") or "").strip().lower()
+        event_id = str(item.get("event_id") or "").strip()
+        name = str(item.get("attendee_name") or "").strip().lower()
         if _is_form_placeholder_txn(txn):
-            bid = str(item.get("booking_id") or "").strip()
             if bid and bid in covered_bookings:
+                continue
+            if email and (
+                (email, event_id) in paid_email_events
+                or (not event_id and email in paid_emails)
+            ):
+                continue
+        if _is_checkout_order_txn(txn) or name == "pending checkout":
+            if item.get("has_qr"):
+                cleaned.append(item)
+                continue
+            if bid and bid in covered_bookings:
+                continue
+            if email and (
+                (email, event_id) in paid_email_events
+                or (not event_id and email in paid_emails)
+            ):
                 continue
         cleaned.append(item)
     return cleaned + others

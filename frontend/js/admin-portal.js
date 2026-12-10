@@ -199,6 +199,9 @@
 			</tr>`;
 		}
 		const ready = Boolean(row.has_qr);
+		const checkoutPending = isPendingCheckoutRow(row);
+		const statusClass = ready ? "ready" : "pending";
+		const statusLabel = ready ? "QR ready" : (checkoutPending ? "Pending checkout" : "Pending");
 		const showGenerate = Boolean(options && options.showGenerate);
 		const generateLabel = ready ? "Resend QR" : "Generate QR";
 		const showDownload = showGenerate && ready;
@@ -214,7 +217,7 @@
 				${row.transaction_id ? `<div class="admin-muted">Txn ${escapeHtml(row.transaction_id)}</div>` : ""}
 			</td>
 			<td class="admin-submitted">${escapeHtml(formatWhen(row.submitted_at))}</td>
-			<td><span class="admin-badge ${ready ? "ready" : "pending"}">${ready ? "QR ready" : "Pending"}</span></td>
+			<td><span class="admin-badge ${statusClass}">${statusLabel}</span></td>
 			<td>
 				<div class="admin-actions">
 					${showGenerate ? `<button type="button" class="admin-btn" data-kind="${escapeHtml(kind)}" data-generate="${recordId}">${generateLabel}</button>` : ""}
@@ -415,6 +418,100 @@
 		openSupportTicket(code, (row.status || "open") !== "resolved");
 	}
 
+	function isPendingCheckoutRow(row) {
+		if (!row || row.has_qr) return false;
+		const txn = String(row.transaction_id || "").trim().toLowerCase();
+		const name = String(row.attendee_name || "").trim().toLowerCase();
+		const status = String(row.status || "").trim().toLowerCase();
+		return txn.startsWith("order_")
+			|| name === "pending checkout"
+			|| status === "checkout_reserved";
+	}
+
+	function rowStatusKey(row) {
+		if (row && row.has_qr) return "qr_ready";
+		if (isPendingCheckoutRow(row)) return "pending_checkout";
+		return "pending";
+	}
+
+	function currentStatusFilter() {
+		const select = document.getElementById("adminStatusFilter");
+		return (select && select.value) || "all";
+	}
+
+	function persistStatusFilter(value) {
+		try { sessionStorage.setItem("jod_admin_status_filter", value || "all"); } catch (_) {}
+	}
+
+	function readPersistedStatusFilter() {
+		try { return sessionStorage.getItem("jod_admin_status_filter") || "all"; } catch (_) { return "all"; }
+	}
+
+	function syncStatusFilterOptions(section) {
+		const wrap = document.getElementById("adminStatusFilterWrap");
+		const select = document.getElementById("adminStatusFilter");
+		if (!wrap || !select) return;
+		const show = section === "payment" || section === "host";
+		wrap.hidden = !show;
+		if (!show) return;
+		const prev = (select.dataset.bound === "1" ? select.value : readPersistedStatusFilter()) || "all";
+		select.dataset.bound = "1";
+		const options = section === "payment"
+			? [
+				["all", "All statuses"],
+				["qr_ready", "QR ready"],
+				["pending", "Pending"],
+				["pending_checkout", "Pending checkout"],
+			]
+			: [
+				["all", "All statuses"],
+				["qr_ready", "QR ready"],
+				["pending", "Pending"],
+			];
+		select.innerHTML = options
+			.map(([value, label]) => `<option value="${value}">${label}</option>`)
+			.join("");
+		const valid = options.some(([value]) => value === prev);
+		select.value = valid ? prev : "all";
+		persistStatusFilter(select.value);
+	}
+
+	function rowsForStatus(rows, key) {
+		if (!key || key === "all") return rows;
+		if (key === "pending") {
+			return rows.filter((row) => !row.has_qr);
+		}
+		return rows.filter((row) => rowStatusKey(row) === key);
+	}
+
+	function dedupeVisiblePaymentRows(rows) {
+		const paidEmails = new Set();
+		const paidEmailEvents = new Set();
+		const coveredBookings = new Set();
+		(rows || []).forEach((row) => {
+			const txn = String(row.transaction_id || "").trim().toLowerCase();
+			if (!txn.startsWith("pay_") && !(txn && row.has_qr && !txn.startsWith("order_"))) return;
+			const email = String(row.user_email || row.attendee_email || "").trim().toLowerCase();
+			const eventId = String(row.event_id || "").trim();
+			const bid = String(row.booking_id || "").trim();
+			if (bid) coveredBookings.add(bid);
+			if (email) {
+				paidEmails.add(email);
+				if (eventId) paidEmailEvents.add(`${email}::${eventId}`);
+			}
+		});
+		return (rows || []).filter((row) => {
+			if (!isPendingCheckoutRow(row)) return true;
+			const email = String(row.user_email || row.attendee_email || "").trim().toLowerCase();
+			const eventId = String(row.event_id || "").trim();
+			const bid = String(row.booking_id || "").trim();
+			if (bid && coveredBookings.has(bid)) return false;
+			if (email && paidEmailEvents.has(`${email}::${eventId}`)) return false;
+			if (email && !eventId && paidEmails.has(email)) return false;
+			return true;
+		});
+	}
+
 	function applySection(data) {
 		const payload = data || window.__adminData || { submissions: [] };
 		const rows = payload.submissions || [];
@@ -423,9 +520,13 @@
 		const eventFilter = currentEventFilter();
 		const scoped = rowsForEvent(rows, eventFilter);
 		const scopedCancel = rowsForEvent(cancelRows, eventFilter);
-		const hostRows = scoped.filter((row) => (row.kind || "form") !== "payment");
-		const payRows = scoped.filter((row) => row.kind === "payment");
+		const hostRowsAll = scoped.filter((row) => (row.kind || "form") !== "payment");
+		const payRowsAll = dedupeVisiblePaymentRows(scoped.filter((row) => row.kind === "payment"));
 		const section = currentSection();
+		syncStatusFilterOptions(section);
+		const statusFilter = currentStatusFilter();
+		const hostRows = rowsForStatus(hostRowsAll, statusFilter);
+		const payRows = rowsForStatus(payRowsAll, statusFilter);
 		const supportRows = window.__supportTickets || [];
 		const supportOpen = (window.__supportMeta && window.__supportMeta.open)
 			|| supportRows.filter((t) => (t.status || "open") !== "resolved").length;
@@ -442,17 +543,17 @@
 			const el = document.getElementById(id);
 			if (el) el.textContent = String(value);
 		};
-		const payPending = payRows.filter((row) => !row.has_qr).length;
-		const payReady = payRows.filter((row) => row.has_qr).length;
-		setText("statHost", hostRows.length);
-		setText("statPay", payRows.length);
+		const payPending = payRowsAll.filter((row) => !row.has_qr).length;
+		const payReady = payRowsAll.filter((row) => row.has_qr).length;
+		setText("statHost", hostRowsAll.length);
+		setText("statPay", payRowsAll.length);
 		setText("statPending", payPending);
 		setText("statReady", payReady);
 		setText("statCancel", scopedCancel.length);
 		setText("statSupport", supportOpen);
 		setText("statHostData", hostPending);
-		setText("navCountHost", hostRows.length);
-		setText("navCountPay", payRows.length);
+		setText("navCountHost", hostRowsAll.length);
+		setText("navCountPay", payRowsAll.length);
 		setText("navCountCancel", scopedCancel.length);
 		setText("navCountSupport", supportOpen);
 		setText("navCountHostData", hostPending);
@@ -463,6 +564,7 @@
 		const hint = document.getElementById("adminSectionHint");
 		const ticketCol = document.getElementById("ticketCol");
 		const eventFilterWrap = document.getElementById("adminEventFilterWrap");
+		const statusFilterWrap = document.getElementById("adminStatusFilterWrap");
 		const searchInput = document.getElementById("adminSearch");
 		const overviewPanel = document.getElementById("adminOverviewPanel");
 		const dataPanel = document.getElementById("adminDataPanel");
@@ -484,6 +586,10 @@
 		if (hostingPanel) hostingPanel.hidden = !showingHosting;
 		if (searchInput) searchInput.hidden = showingNotifications || showingOverview || showingAccess || showingHosting;
 		if (eventFilterWrap) eventFilterWrap.hidden = showingNotifications || showingAccess || showingHosting || section === "support" || section === "host-data";
+		if (statusFilterWrap) {
+			statusFilterWrap.hidden = showingNotifications || showingAccess || showingHosting
+				|| showingOverview || !(section === "payment" || section === "host");
+		}
 		const toolbar = document.getElementById("adminToolbar");
 		if (toolbar) toolbar.hidden = showingNotifications || showingHosting;
 		if (backBtn) backBtn.hidden = !showingNotifications;
@@ -605,10 +711,13 @@
 				? `Payment records for ${eventLabel}. QR is issued automatically after payment; use Resend QR if needed. Download saves the staff ticket PDF (name + logo, no prices).`
 				: "Payment records. QR is issued automatically after payment; use Resend QR to email/WhatsApp again. Download saves the staff ticket PDF (name + logo, no prices).";
 			if (hint) hint.textContent = eventLabel
-				? `Payment data${eventNote}.`
-				: "Select an event to view that event's payment data, or keep All events.";
+				? `Payment data${eventNote}. Filter by QR ready or Pending checkout.`
+				: "Select an event and status to filter payment data, or keep All.";
 			if (ticketCol) ticketCol.textContent = "Ticket / Txn";
-			fillTable(payRows, eventLabel ? `No payment data for ${eventLabel} yet.` : "No payment data yet.", { showGenerate: true });
+			const payEmpty = statusFilter !== "all"
+				? `No ${statusFilter === "qr_ready" ? "QR ready" : statusFilter === "pending_checkout" ? "pending checkout" : "pending"} payments${eventLabel ? ` for ${eventLabel}` : ""}.`
+				: (eventLabel ? `No payment data for ${eventLabel} yet.` : "No payment data yet.");
+			fillTable(payRows, payEmpty, { showGenerate: true });
 			window.__adminRows = payRows;
 		} else {
 			if (searchInput) searchInput.placeholder = "Search name, email, phone, or event";
@@ -623,10 +732,13 @@
 				? `Registered attendees for ${eventLabel}. Generate QR creates Payment Data and emails the host-form guest (not the login profile).`
 				: "Host-form registrations. Generate QR creates a Payment Data row and sends the ticket to the name/email on the form.";
 			if (hint) hint.textContent = eventLabel
-				? `Attendee data${eventNote}. Use Generate QR to issue tickets from form answers.`
-				: "Select an event to view that event's attendee data, or keep All events.";
+				? `Attendee data${eventNote}. Filter by QR ready or Pending.`
+				: "Select an event and status to filter attendee data, or keep All.";
 			if (ticketCol) ticketCol.textContent = "Ticket";
-			fillTable(hostRows, eventLabel ? `No attendee data for ${eventLabel} yet.` : "No attendee data yet.", { showGenerate: true });
+			const hostEmpty = statusFilter !== "all"
+				? `No ${statusFilter === "qr_ready" ? "QR ready" : "pending"} attendees${eventLabel ? ` for ${eventLabel}` : ""}.`
+				: (eventLabel ? `No attendee data for ${eventLabel} yet.` : "No attendee data yet.");
+			fillTable(hostRows, hostEmpty, { showGenerate: true });
 			window.__adminRows = hostRows;
 		}
 		window.__adminData = payload;
@@ -1768,6 +1880,10 @@
 		});
 		document.getElementById("adminEventFilter")?.addEventListener("change", () => {
 			persistEventFilter(currentEventFilter());
+			applySection(window.__adminData);
+		});
+		document.getElementById("adminStatusFilter")?.addEventListener("change", () => {
+			persistStatusFilter(currentStatusFilter());
 			applySection(window.__adminData);
 		});
 		let searchTimer = null;
