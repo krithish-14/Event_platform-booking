@@ -178,10 +178,11 @@
 	}
 	body.home-page {
 		--hero-header-offset: calc(var(--hero-announcement-height, 0px) + var(--site-header-height, 3.85rem));
-		--hero-banner-height: min(420px, calc(100vw * 420 / 1200));
+		/* Keep 1200 × 600 (2:1) host-banner ratio on tablet */
+		--hero-banner-height: min(600px, calc(100vw * 600 / 1200));
 	}
 	body.home-page .hero.has-featured-event {
-		--hero-banner-height: max(220px, min(360px, calc(100vw * 420 / 1200)));
+		--hero-banner-height: min(600px, calc(100vw * 600 / 1200));
 	}
 	body.home-page .hero {
 		padding-top: 0;
@@ -424,10 +425,11 @@
 	:root { --header-logo-height: 3.1rem; --site-header-height: 3.4rem; }
 	body.home-page {
 		--hero-header-offset: calc(var(--hero-announcement-height, 0px) + var(--site-header-height, 3.4rem));
-		--hero-banner-height: min(420px, calc(100vw * 420 / 1200));
+		/* Keep 1200 × 600 (2:1) host-banner ratio on mobile */
+		--hero-banner-height: min(600px, calc(100vw * 600 / 1200));
 	}
 	body.home-page .hero.has-featured-event {
-		--hero-banner-height: max(200px, min(320px, calc(100vw * 420 / 1200)));
+		--hero-banner-height: min(600px, calc(100vw * 600 / 1200));
 	}
 	.header-search {
 		max-width: none;
