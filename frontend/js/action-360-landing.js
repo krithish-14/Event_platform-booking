@@ -431,21 +431,26 @@
 	}
 
 	function fetchPublished() {
-		var controller = typeof AbortController !== "undefined" ? new AbortController() : null;
-		var timer = controller ? setTimeout(function () { controller.abort(); }, 2500) : null;
-		return fetch(apiOrigin() + "/api/landing/" + SLUG, {
-			credentials: "omit",
-			cache: "no-store",
-			signal: controller ? controller.signal : undefined,
-		}).then(function (res) {
-			if (!res.ok) return null;
-			return res.json();
-		}).catch(function () {
-			return null;
-		}).then(function (data) {
-			if (timer) clearTimeout(timer);
-			return data;
-		});
+		var attempts = 0;
+		function once() {
+			attempts += 1;
+			var controller = typeof AbortController !== "undefined" ? new AbortController() : null;
+			var timer = controller ? setTimeout(function () { controller.abort(); }, 8000) : null;
+			return fetch(apiOrigin() + "/api/landing/" + SLUG, {
+				credentials: "omit",
+				cache: "no-store",
+				signal: controller ? controller.signal : undefined,
+			}).then(function (res) {
+				if (!res.ok) throw new Error("landing " + res.status);
+				return res.json();
+			}).finally(function () {
+				if (timer) clearTimeout(timer);
+			}).catch(function () {
+				if (attempts < 2) return once();
+				return null;
+			});
+		}
+		return once();
 	}
 
 	function applyHeroBanner(hero) {
@@ -775,7 +780,11 @@
 		var content = payload && payload.content;
 		if (!content) return null;
 		var reg = content.registration || {};
-		setText(document.querySelector(".register-flow-brand"), reg.register_brand || (isA360Landing() ? "" : "Your event"));
+		var brandLabel =
+			reg.register_brand ||
+			content.page_title ||
+			(isA360Landing() ? "Action 360 Conference" : "Your event");
+		setText(document.querySelector(".register-flow-brand"), brandLabel);
 		setText(
 			document.querySelector(".register-flow-meta"),
 			isA360Landing() ? registerMetaCopy(reg.register_meta) : (reg.register_meta || "")
@@ -784,6 +793,10 @@
 			document.querySelector(".register-flow-chip"),
 			isA360Landing() ? locationCopy(reg.register_chip, "ITC Grand Chola") : (reg.register_chip || "")
 		);
+		try {
+			var cleanTitle = String(brandLabel || "").replace(/\s*\|\s*.*$/, "").trim();
+			if (cleanTitle) document.title = "Register | " + cleanTitle;
+		} catch (_) {}
 
 		reg.conference_price = conferencePriceValue(reg.conference_price);
 		var ticket = document.getElementById("conferenceTicket");
@@ -915,6 +928,7 @@
 
 	global.JodAction360Landing = {
 		slug: SLUG,
+		publicSlug: PUBLIC_SLUG,
 		isAction360: isA360Landing,
 		apiOrigin: apiOrigin,
 		mediaUrl: mediaUrl,

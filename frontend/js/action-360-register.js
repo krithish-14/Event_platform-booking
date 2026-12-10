@@ -619,8 +619,13 @@
 		const company = ((document.getElementById("primaryCompany") || {}).value || "").trim();
 		const addonFlags = collectPrimaryAddonFlags();
 		return {
-			eventTitle: "Action 360 Conference",
-			ticket: "Main Conference",
+			eventTitle:
+				((document.querySelector(".register-flow-brand") || {}).textContent || "").trim() ||
+				((document.querySelector(".reg-ticket-title") || {}).textContent || "").trim() ||
+				(isAction360Checkout() ? "Action 360 Conference" : "Event registration"),
+			ticket:
+				((document.querySelector(".reg-ticket-title") || {}).textContent || "").trim() ||
+				"Main Conference",
 			name: getPersonName(),
 			club: getClubName(),
 			phone,
@@ -1466,10 +1471,14 @@
 		if (!window.JodAction360Landing || typeof window.JodAction360Landing.applyRegister !== "function") return;
 		const applied = window.JodAction360Landing.applyRegister(payload);
 		if (!applied) return;
-		if (applied.conferencePrice) {
+		if (applied.conferencePrice != null && applied.conferencePrice !== "") {
 			const nextPrice = Number(applied.conferencePrice);
-			if (Number.isFinite(nextPrice) && nextPrice > 0 && nextPrice !== 1) {
-				CONFERENCE_PRICE = nextPrice;
+			// Official Action 360 used price=1 as an unset placeholder → keep ₹4999.
+			// Website-studio events (Youth, etc.) may legitimately price at ₹1.
+			if (Number.isFinite(nextPrice) && nextPrice >= 0) {
+				if (!isAction360Checkout() || nextPrice !== 1) {
+					CONFERENCE_PRICE = nextPrice;
+				}
 			}
 		}
 		if (Array.isArray(applied.categories) && applied.categories.length) {
@@ -1551,7 +1560,7 @@
 		["clubOtherInput", "clubTextInput", "nameTextInput", "primaryPhone", "primaryEmail", "primaryCompany"].forEach(
 			function (id) {
 				const el = document.getElementById(id);
-				if (!el) return;
+		if (!el) return;
 				el.addEventListener("input", updateStep2Summary);
 				el.addEventListener("change", updateStep2Summary);
 			}

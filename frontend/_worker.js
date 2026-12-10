@@ -181,6 +181,12 @@ function rewriteAdminSiteHtml(html, siteSlug, publicSlug) {
 	let out = String(html || "")
 		.replace(/action-360-register\.html/g, register)
 		.replace(/action-360-conference\.html/g, conference);
+	// /youth-…/register is a nested path — relative js/css/images would 404 as
+	// /youth-…/js/…. Force site-root assets so register.js actually loads.
+	out = out
+		.replace(/(\s(?:src|href)=["'])\.?\/?(js\/)/gi, "$1/$2")
+		.replace(/(\s(?:src|href)=["'])\.?\/?(css\/)/gi, "$1/$2")
+		.replace(/(\s(?:src|href)=["'])\.?\/?(images\/)/gi, "$1/$2");
 	if (/<\/head>/i.test(out)) out = out.replace(/<\/head>/i, `${boot}</head>`);
 	else out = boot + out;
 	return out;
