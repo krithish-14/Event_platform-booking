@@ -2163,7 +2163,7 @@ async function initOrganizerDashboard() {
 			css.href = "/css/admin-landing-studio.css?v=11";
 			document.head.appendChild(css);
 			const script = document.createElement("script");
-			script.src = "/js/admin-landing-studio.js?v=21";
+			script.src = "/js/admin-landing-studio.js?v=22";
 			script.onload = mountStudio;
 			script.onerror = function () {
 				console.error("Action 360 studio failed to load.");

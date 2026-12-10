@@ -60,20 +60,43 @@
 		return state.slug === "action-360";
 	}
 
-	function conferencePage() {
-		if (isA360()) return "/action-360-conference.html";
-		var path = String(state.publicSlug || state.pageUrl || state.slug || "").trim();
+	function normalizePathSlug(value) {
+		var path = String(value || "").trim();
+		if (!path) return "";
 		if (path.indexOf("http") === 0) {
 			try { path = new URL(path).pathname; } catch (_) {}
 		}
-		path = path.replace(/^\/+|\/+$/g, "");
-		if (!path || path === "action-360-conference.html") path = state.slug;
-		return "/" + path;
+		return path.replace(/^\/+|\/+$/g, "").toLowerCase();
+	}
+
+	function conferencePage() {
+		if (isA360()) return "/action-360-conference.html";
+		// Prefer the published event-title slug — never keep the internal site-* path once public_slug exists.
+		var publicSlug = normalizePathSlug(state.publicSlug);
+		if (publicSlug && !isSiteSlug(publicSlug)) return "/" + publicSlug;
+		var fromApi = normalizePathSlug(state.pageUrl);
+		if (fromApi && !isSiteSlug(fromApi) && fromApi !== "action-360-conference.html") {
+			return "/" + fromApi;
+		}
+		var site = normalizePathSlug(state.slug) || "site-admin";
+		return "/" + site;
 	}
 
 	function registerPage() {
 		if (isA360()) return "/action-360-register.html";
 		return conferencePage().replace(/\/+$/, "") + "/register";
+	}
+
+	function syncLiveLinks() {
+		state.pageUrl = conferencePage();
+		state.registerUrl = registerPage();
+		document.querySelectorAll("a[data-a360-live-link]").forEach(function (a) {
+			a.setAttribute("href", state.pageUrl);
+		});
+		document.querySelectorAll("[data-a360-live-url]").forEach(function (el) {
+			el.textContent = "jodevents.com" + state.pageUrl;
+			el.setAttribute("href", state.pageUrl);
+		});
 	}
 
 	function esc(value) {
@@ -580,22 +603,32 @@
 	}
 
 	function barHtml() {
+		var liveHref = conferencePage();
 		return (
 			'<div class="a360-bar">' +
 			'<div class="a360-bar-status" data-a360-status>' + esc(state.status) + "</div>" +
 			'<button type="button" class="a360-btn ghost" data-a360-save>Save now</button>' +
 			'<button type="button" class="a360-btn gold" data-a360-publish>Publish to live page</button>' +
-			'<a class="a360-btn ghost" href="' + esc(state.pageUrl || conferencePage()) + '" target="_blank" rel="noopener">Open live page</a>' +
+			'<a class="a360-btn ghost" data-a360-live-link href="' + esc(liveHref) + '" target="_blank" rel="noopener">Open live page</a>' +
 			"</div>"
 		);
 	}
 
 	function headHtml(title, copy) {
+		var liveHref = conferencePage();
 		var chips = '<div class="a360-chip-row">';
 		chips += '<span class="a360-chip">' + (isA360() ? "Action 360" : "Your website") + "</span>";
 		chips += state.publishedAt
 			? '<span class="a360-chip is-live">Live</span>'
 			: '<span class="a360-chip is-draft">Not published yet</span>';
+		if (!isA360() && state.publishedAt) {
+			chips +=
+				'<a class="a360-chip" data-a360-live-url href="' +
+				esc(liveHref) +
+				'" target="_blank" rel="noopener" title="Open live page">jodevents.com' +
+				esc(liveHref) +
+				"</a>";
+		}
 		chips += "</div>";
 		return (
 			'<div class="a360-studio-head"><div><h2>' +
@@ -1593,6 +1626,8 @@
 			if (data.event_id) state.eventId = data.event_id;
 			if (data.page_url) state.pageUrl = data.page_url;
 			if (data.register_url) state.registerUrl = data.register_url;
+			syncLiveLinks();
+			if (publish) renderAll();
 			state.lastSavedJson = draftFingerprint();
 			setStatus(
 				publish
@@ -2130,6 +2165,7 @@
 		if (data.event_id) state.eventId = data.event_id;
 		if (data.page_url) state.pageUrl = data.page_url;
 		if (data.register_url) state.registerUrl = data.register_url;
+		syncLiveLinks();
 		state.lastSavedJson = draftFingerprint();
 		state.status = data.published_at
 			? "Loaded. Edits auto-save. Publish when the live page should update."
@@ -2139,8 +2175,9 @@
 	async function mount() {
 		if (global.__jodA360StudioMounted) return;
 		state.slug = resolveStudioSlug();
-		state.pageUrl = conferencePage();
-		state.registerUrl = registerPage();
+		state.publicSlug = "";
+		state.pageUrl = "";
+		state.registerUrl = "";
 		Object.keys(TABS).forEach(function (tab) {
 			var studio = wrapSection(document.getElementById(TABS[tab]));
 			if (studio) bindRoot(studio);
@@ -2158,7 +2195,9 @@
 		});
 		try {
 			await load();
+			syncLiveLinks();
 			renderAll();
+			syncLiveLinks();
 			syncPreviewVisibility();
 			pushPreview();
 			setTimeout(applyPreviewDevice, 40);
