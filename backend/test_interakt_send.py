@@ -372,21 +372,28 @@ class InteraktSendHTTP(unittest.TestCase):
                 "INTERAKT_API_KEY": "test-key",
                 "INTERAKT_TEMPLATE_NAME": "ticket_pdf_confirmation",
                 "WHATSAPP_TICKET_PROVIDER": "interakt",
+                "WHATSAPP_ENABLE_ZOHO_FALLBACK": "false",
                 "ZOHO_CPAAS_API_KEY": "tok",
                 "ZOHO_CPAAS_WHATSAPP_FROM": "+919876500000",
                 "ZOHO_CPAAS_WHATSAPP_TICKET_TEMPLATE_KEY": "zoho-key",
             },
             clear=False,
         ):
-            sent, channel, _link, message_id = send_booking_confirmation_whatsapp(
-                "9876543210",
-                name="Guest",
-                event_name="ACTION 360",
-                event_date="TBA",
-                booking_id="7c9df206-3fcb-48da-a800-c9c51afd7c04",
-                attachment_bytes=b"%PDF-1.4 demo",
-                attachment_filename="ticket.pdf",
-            )
+            with patch("Services.pdf_url_validate.validate_public_pdf_url") as validate:
+                validate.return_value = type(
+                    "R",
+                    (),
+                    {"ok": True, "reason": "ok", "content_type": "application/pdf", "content_length": 12, "final_url": ""},
+                )()
+                sent, channel, _link, message_id = send_booking_confirmation_whatsapp(
+                    "9876543210",
+                    name="Guest",
+                    event_name="ACTION 360",
+                    event_date="TBA",
+                    booking_id="7c9df206-3fcb-48da-a800-c9c51afd7c04",
+                    attachment_bytes=b"%PDF-1.4 demo",
+                    attachment_filename="ticket.pdf",
+                )
         self.assertTrue(sent)
         self.assertEqual(channel, "interakt-template")
         self.assertEqual(message_id, "msg-pref")
@@ -409,17 +416,19 @@ class InteraktSendHTTP(unittest.TestCase):
             clear=True,
         ):
             os.environ.pop("TICKET_PDF_PUBLIC_ORIGIN", None)
-            sent, channel, _link, message_id = send_booking_confirmation_whatsapp(
-                "9876543210",
-                name="Guest",
-                event_name="ACTION 360",
-                event_date="TBA",
-                booking_id="7c9df206-3fcb-48da-a800-c9c51afd7c04",
-                ticket_url="https://jodevents.com/ticket-details.html?token=JOD-TKT-ABC1234567890",
-                attachment_bytes=b"%PDF-1.4 demo",
-            )
+            with patch("Services.pdf_url_validate.validate_public_pdf_url") as validate:
+                validate.return_value = type("R", (), {"ok": False, "reason": "cloudflare_api_host_refused"})()
+                sent, channel, _link, message_id = send_booking_confirmation_whatsapp(
+                    "9876543210",
+                    name="Guest",
+                    event_name="ACTION 360",
+                    event_date="TBA",
+                    booking_id="7c9df206-3fcb-48da-a800-c9c51afd7c04",
+                    ticket_url="https://jodevents.com/ticket-details.html?token=JOD-TKT-ABC1234567890",
+                    attachment_bytes=b"%PDF-1.4 demo",
+                )
         self.assertFalse(sent)
-        self.assertEqual(channel, "none")
+        self.assertEqual(channel, "interakt-template")
         self.assertIsNone(message_id)
         interakt_post.assert_not_called()
 
@@ -443,15 +452,21 @@ class InteraktSendHTTP(unittest.TestCase):
             },
             clear=True,
         ):
-            sent, channel, _link, message_id = send_booking_confirmation_whatsapp(
-                "9876543210",
-                name="Guest",
-                event_name="ACTION 360",
-                event_date="TBA",
-                booking_id="7c9df206-3fcb-48da-a800-c9c51afd7c04",
-                ticket_url=f"https://jodevents.com/ticket-details.html?token={token}",
-                attachment_bytes=b"%PDF-1.4 demo",
-            )
+            with patch("Services.pdf_url_validate.validate_public_pdf_url") as validate:
+                validate.return_value = type(
+                    "R",
+                    (),
+                    {"ok": True, "reason": "ok", "content_type": "application/pdf", "content_length": 12, "final_url": ""},
+                )()
+                sent, channel, _link, message_id = send_booking_confirmation_whatsapp(
+                    "9876543210",
+                    name="Guest",
+                    event_name="ACTION 360",
+                    event_date="TBA",
+                    booking_id="7c9df206-3fcb-48da-a800-c9c51afd7c04",
+                    ticket_url=f"https://jodevents.com/ticket-details.html?token={token}",
+                    attachment_bytes=b"%PDF-1.4 demo",
+                )
         self.assertTrue(sent)
         self.assertEqual(channel, "interakt-template")
         self.assertEqual(message_id, "msg-dns")

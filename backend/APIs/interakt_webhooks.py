@@ -83,6 +83,7 @@ async def receive_interakt_webhook(request: Request, db: Session = Depends(get_d
     rank = status_rank(event.get("status"))
     should_process = remember_event(event.get("message_id") or "", event["type"], rank)
     booking_id: Optional[str] = None
+    updated = False
     if should_process and event.get("is_status"):
         try:
             booking_id = find_booking_id(db, event)
@@ -92,18 +93,41 @@ async def receive_interakt_webhook(request: Request, db: Session = Depends(get_d
                 extra={"endpoint": "/api/webhooks/interakt"},
             )
             booking_id = None
+        try:
+            from Services.whatsapp_delivery_store import apply_webhook_status
 
+            row = apply_webhook_status(
+                db,
+                message_id=str(event.get("message_id") or ""),
+                status=str(event.get("status") or ""),
+                failure_code=str(event.get("error_code") or ""),
+                failure_reason=str(event.get("failure_reason") or ""),
+                booking_id=booking_id,
+            )
+            if row is not None:
+                updated = True
+                booking_id = booking_id or str(row.booking_id)
+                db.commit()
+        except Exception:
+            logger.exception(
+                "interakt_webhook_persist_error",
+                extra={"endpoint": "/api/webhooks/interakt"},
+            )
+            try:
+                db.rollback()
+            except Exception:
+                pass
+
+    # Put diagnostics in the message string — JsonLogFormatter drops unknown extras.
     logger.info(
-        "interakt_webhook",
-        extra={
-            "endpoint": "/api/webhooks/interakt",
-            "event_type": event["type"],
-            "message_id": event.get("message_id") or "",
-            "status": event.get("status") or "",
-            "booking_id": booking_id or "",
-            "duplicate": not should_process,
-            "known": bool(event.get("known")),
-        },
+        "interakt_webhook type=%s status=%s mid=%s booking=%s updated=%s duplicate=%s",
+        event.get("type") or "",
+        event.get("status") or "",
+        (event.get("message_id") or "")[:36],
+        booking_id or "",
+        updated,
+        not should_process,
+        extra={"endpoint": "/api/webhooks/interakt"},
     )
     return JSONResponse(
         status_code=200,
@@ -111,5 +135,6 @@ async def receive_interakt_webhook(request: Request, db: Session = Depends(get_d
             "ok": True,
             "type": event["type"],
             "duplicate": not should_process,
+            "updated": updated,
         },
     )

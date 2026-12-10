@@ -787,8 +787,18 @@
 
 	function whatsappDeliveryLabel(d) {
 		const channel = String(d.whatsapp_channel || "");
-		const status = String(d.whatsapp_status || "");
-		if (status === "queued" || (d.whatsapp_sent && channel.indexOf("interakt") >= 0)) {
+		const status = String(d.whatsapp_status || "").toLowerCase();
+		const persisted = String(d.delivery_status || d.whatsapp_delivery_status || "").toUpperCase();
+		if (persisted === "DELIVERED" || persisted === "READ") {
+			return { text: persisted === "READ" ? "Read" : "Delivered", cls: "ok" };
+		}
+		if (persisted === "FAILED") {
+			return { text: "Failed", cls: "warn" };
+		}
+		if (persisted === "SENT") {
+			return { text: "Sent to Meta", cls: "warn" };
+		}
+		if (status === "queued" || persisted === "QUEUED" || (d.whatsapp_sent && channel.indexOf("interakt") >= 0)) {
 			return { text: "Queued", cls: "warn" };
 		}
 		if (status === "skipped" || channel.indexOf("skipped-") === 0) {
@@ -816,7 +826,10 @@
 			? `<a class="admin-btn" href="${escapeHtml(d.whatsapp_url)}" target="_blank" rel="noopener">Open WhatsApp</a>`
 			: "";
 		const queuedHint = wa.text === "Queued"
-			? `<p class="delivery-note">Queued means Interakt accepted the message — it is not on the phone yet. Open WhatsApp on ${escapeHtml(d.whatsapp_to || "the form number")} and check the JOD Events chat, including Message requests. Email: check inbox and spam for ${escapeHtml(d.email_to || "the form address")}.</p>`
+			? `<p class="delivery-note">Queued means Interakt accepted the message — it is not on the phone yet. Check Interakt dashboard / webhooks for Sent, Delivered, or Failed. Open WhatsApp on ${escapeHtml(d.whatsapp_to || "the form number")} including Message requests. Email: ${escapeHtml(d.email_to || "the form address")}.</p>`
+			: "";
+		const midLine = d.whatsapp_message_id
+			? `<div class="delivery-item"><span>Provider message id</span><span>${escapeHtml(d.whatsapp_message_id)}</span></div>`
 			: "";
 		body.innerHTML = `
 			<div class="qr-preview">
@@ -827,6 +840,7 @@
 				<div class="delivery-item"><span>Website ticket</span><span class="ok">Ready</span></div>
 				<div class="delivery-item"><span>Email ${escapeHtml(d.email_to || "")}</span><span class="${d.email_sent ? "ok" : "warn"}">${d.email_sent ? "Sent" : "Logged (SMTP not configured)"}</span></div>
 				<div class="delivery-item"><span>WhatsApp ${escapeHtml(d.whatsapp_to || "no number")}</span><span class="${wa.cls}">${escapeHtml(wa.text)}</span></div>
+				${midLine}
 				${queuedHint}
 			</div>
 			<div class="admin-actions">

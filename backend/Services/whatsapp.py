@@ -805,16 +805,23 @@ def send_whatsapp_template(
 def ticket_whatsapp_provider() -> str:
     """Channel for ticket WhatsApp: zoho (default) or interakt.
 
-    Interakt DOCUMENT templates return HTTP 201 Queued but Meta often never
-    fetches the PDF URL, so WhatsApp never arrives. Zoho CPaaS sends the
-    approved ticket template to the registration-form number without depending
-    on Meta fetching our host. Set WHATSAPP_TICKET_PROVIDER=interakt to force
-    Interakt again after their media pipeline is healthy.
+    Live provider is controlled only by WHATSAPP_TICKET_PROVIDER (not auto-flipped).
+    Interakt HTTP 201 means Queued, not Delivered.
     """
     raw = (_env_first("WHATSAPP_TICKET_PROVIDER") or "zoho").strip().lower()
     if raw in ("interakt", "zoho"):
         return raw
     return "zoho"
+
+
+def zoho_fallback_enabled() -> bool:
+    """Zoho only after confirmed Interakt failure when explicitly enabled."""
+    return (_env_first("WHATSAPP_ENABLE_ZOHO_FALLBACK") or "false").strip().lower() in (
+        "1",
+        "true",
+        "yes",
+        "on",
+    )
 
 
 def send_booking_confirmation_whatsapp(
@@ -833,9 +840,9 @@ def send_booking_confirmation_whatsapp(
     """
     Send booking confirmation on WhatsApp to the registration-form number.
 
-    Default provider is Zoho CPaaS (reliable template delivery). Interakt is
-    optional via WHATSAPP_TICKET_PROVIDER=interakt and falls back to Zoho on
-    failure so tickets still reach the attendee.
+    Provider is WHATSAPP_TICKET_PROVIDER. Interakt success = queued (not delivered).
+    Zoho fallback runs only when WHATSAPP_ENABLE_ZOHO_FALLBACK=true and Interakt
+    returns a hard failure (never after a Queued accept).
     """
     del attachment_file_key
     merge = booking_confirmation_merge_info(
@@ -866,13 +873,39 @@ def send_booking_confirmation_whatsapp(
 
     provider = ticket_whatsapp_provider()
     booking_ref = format_booking_id(booking_id)
+    last_pdf_url = ""
+
+    def _zoho_ready() -> bool:
+        return bool(
+            zoho_cpaas_api_key()
+            and zoho_cpaas_whatsapp_from()
+            and (
+                zoho_cpaas_ticket_template_key()
+                or _env_first(
+                    "ZOHO_CPAAS_WHATSAPP_TICKET_TEMPLATE_ALIAS",
+                    "WHATSAPP_TEMPLATE_ALIAS",
+                    "ZEPTO_WHATSAPP_TEMPLATE_ALIAS",
+                )
+            )
+        )
+
+    def _send_zoho() -> Tuple[bool, str, str, Optional[str]]:
+        return send_whatsapp_template(
+            to_phone,
+            merge_info=merge,
+            client_reference=booking_ref,
+            attachment_bytes=raw or None,
+            attachment_filename=fname,
+        )
 
     def _send_interakt() -> Tuple[bool, str, Optional[str]]:
+        nonlocal last_pdf_url
         if not (interakt_configured() and send_interakt_template):
             return False, "interakt-template", None
         pdf_url = _publish_ticket_pdf(raw, fname, token=token) if raw else ""
         if not pdf_url:
             pdf_url = public_ticket_pdf_url(token)
+        last_pdf_url = pdf_url or ""
         if "api.jodevents.com" in (pdf_url or "").lower():
             _safe_print(
                 "[WHATSAPP] Interakt skipped: refusing Cloudflare API PDF URL; "
@@ -881,6 +914,16 @@ def send_booking_confirmation_whatsapp(
             return False, "interakt-template", None
         if not pdf_url:
             _safe_print("[WHATSAPP] Interakt skipped: no public ticket PDF URL")
+            return False, "interakt-template", None
+        try:
+            from Services.pdf_url_validate import validate_public_pdf_url
+
+            check = validate_public_pdf_url(pdf_url)
+            if not check.ok:
+                _safe_print(f"[WHATSAPP] Interakt skipped: PDF validation failed ({check.reason})")
+                return False, "interakt-template", None
+        except Exception as exc:
+            _safe_print(f"[WHATSAPP] Interakt skipped: PDF validation error ({exc})")
             return False, "interakt-template", None
         sent, channel, message_id = send_interakt_template(
             to_phone,
@@ -903,33 +946,27 @@ def send_booking_confirmation_whatsapp(
             sent, channel, message_id = _send_interakt()
             if sent:
                 return True, channel, link, message_id
-            _safe_print("[WHATSAPP] Interakt failed; falling back to Zoho CPaaS")
+            if zoho_fallback_enabled() and _zoho_ready():
+                _safe_print("[WHATSAPP] Interakt failed; Zoho fallback enabled")
+                return _send_zoho()
+            _safe_print("[WHATSAPP] Interakt failed; Zoho fallback disabled")
+            return False, channel, link, message_id
         except Exception as exc:
-            _safe_print(f"[WHATSAPP] Interakt send error: {exc}; falling back to Zoho CPaaS")
+            _safe_print(f"[WHATSAPP] Interakt send error: {exc}")
+            if zoho_fallback_enabled() and _zoho_ready():
+                return _send_zoho()
+            return False, "interakt-template", link, None
 
-    if zoho_cpaas_api_key() and zoho_cpaas_whatsapp_from() and (
-        zoho_cpaas_ticket_template_key()
-        or _env_first(
-            "ZOHO_CPAAS_WHATSAPP_TICKET_TEMPLATE_ALIAS",
-            "WHATSAPP_TEMPLATE_ALIAS",
-            "ZEPTO_WHATSAPP_TEMPLATE_ALIAS",
-        )
-    ):
-        return send_whatsapp_template(
-            to_phone,
-            merge_info=merge,
-            client_reference=booking_ref,
-            attachment_bytes=raw or None,
-            attachment_filename=fname,
-        )
+    if _zoho_ready():
+        return _send_zoho()
 
-    if provider != "interakt":
-        try:
-            sent, channel, message_id = _send_interakt()
-            if sent:
-                return True, channel, link, message_id
-        except Exception as exc:
-            _safe_print(f"[WHATSAPP] Interakt fallback error: {exc}")
+    # Zoho selected but not configured — optional Interakt attempt.
+    try:
+        sent, channel, message_id = _send_interakt()
+        if sent:
+            return True, channel, link, message_id
+    except Exception as exc:
+        _safe_print(f"[WHATSAPP] Interakt fallback error: {exc}")
 
     return False, "none", link, None
 

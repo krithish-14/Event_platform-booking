@@ -1829,6 +1829,24 @@ def _deliver_ticket(
         dest_channel = ""
         dest_link = ""
         dest_mid = None
+        delivery_row = None
+        if db is not None:
+            try:
+                from Services.whatsapp_delivery_store import create_delivery, mark_processing
+                from Services.whatsapp import ticket_whatsapp_provider
+                from Services.interakt import interakt_template_name
+
+                delivery_row = create_delivery(
+                    db,
+                    booking_id=booking.booking_id,
+                    phone=dest,
+                    provider=ticket_whatsapp_provider(),
+                    customer_id=getattr(booking, "customer_id", None),
+                    template_name=interakt_template_name() or None,
+                )
+                mark_processing(db, delivery_row)
+            except Exception:
+                delivery_row = None
         if whatsapp_template_configured():
             dest_sent, dest_channel, dest_link, dest_mid = send_booking_confirmation_whatsapp(
                 dest,
@@ -1846,6 +1864,39 @@ def _deliver_ticket(
                 dest_mid = None
         else:
             dest_sent, dest_channel, dest_link = send_whatsapp(dest, wa_text, image_url=image)
+        if db is not None and delivery_row is not None:
+            try:
+                from Services.whatsapp_delivery_store import mark_api_accepted, mark_api_failed
+                from Models.whatsapp_delivery import STATUS_QUEUED, STATUS_SENT
+                from Services.whatsapp import public_ticket_pdf_url
+
+                if dest_sent:
+                    status = STATUS_QUEUED if "interakt" in (dest_channel or "").lower() else STATUS_SENT
+                    delivery_row.provider = (dest_channel or delivery_row.provider or "")[:40]
+                    try:
+                        delivery_row.pdf_url = public_ticket_pdf_url(token) or delivery_row.pdf_url
+                    except Exception:
+                        pass
+                    mark_api_accepted(
+                        db,
+                        delivery_row,
+                        provider_message_id=dest_mid,
+                        delivery_status=status,
+                        api_response_safe=f"channel={dest_channel}",
+                    )
+                else:
+                    mark_api_failed(
+                        db,
+                        delivery_row,
+                        failure_code="send_failed",
+                        failure_reason=f"channel={dest_channel or 'none'}",
+                    )
+                db.commit()
+            except Exception:
+                try:
+                    db.rollback()
+                except Exception:
+                    pass
         if dest_sent:
             wa_sent = True
             wa_channel = dest_channel
@@ -1898,6 +1949,96 @@ def admin_me(current_admin: User = Depends(get_current_admin)):
         "is_action_360_host": slug == A360_LANDING_SLUG,
         "customer_id": current_admin.customer_id,
     }
+
+
+@router.get("/whatsapp-deliveries")
+def list_whatsapp_deliveries(
+    status: Optional[str] = Query(None),
+    limit: int = Query(50, ge=1, le=200),
+    db: Session = Depends(get_db),
+    current_admin: User = Depends(get_current_admin),
+):
+    """Admin log of ticket WhatsApp notifications (Interakt/Zoho)."""
+    del current_admin
+    from Models.whatsapp_delivery import WhatsAppTicketDelivery
+    from Services.whatsapp_delivery_store import serialize_delivery
+
+    q = db.query(WhatsAppTicketDelivery)
+    status_key = (status or "").strip().upper()
+    if status_key:
+        q = q.filter(WhatsAppTicketDelivery.delivery_status == status_key)
+    rows = q.order_by(WhatsAppTicketDelivery.created_at.desc()).limit(limit).all()
+    counts = dict(
+        db.query(WhatsAppTicketDelivery.delivery_status, func.count(WhatsAppTicketDelivery.id))
+        .group_by(WhatsAppTicketDelivery.delivery_status)
+        .all()
+    )
+    return {
+        "counts": {str(k): int(v) for k, v in counts.items()},
+        "items": [serialize_delivery(row) for row in rows],
+    }
+
+
+@router.get("/whatsapp-deliveries/{delivery_id}")
+def get_whatsapp_delivery(
+    delivery_id: str,
+    db: Session = Depends(get_db),
+    current_admin: User = Depends(get_current_admin),
+):
+    del current_admin
+    from Models.whatsapp_delivery import WhatsAppTicketDelivery
+    from Services.whatsapp_delivery_store import serialize_delivery
+
+    row = db.query(WhatsAppTicketDelivery).filter(WhatsAppTicketDelivery.id == delivery_id).first()
+    if not row:
+        raise HTTPException(status_code=404, detail="Delivery not found.")
+    return serialize_delivery(row)
+
+
+class WhatsAppRetryRequest(BaseModel):
+    confirm: bool = False
+
+
+@router.post("/whatsapp-deliveries/{delivery_id}/retry")
+def retry_whatsapp_delivery(
+    delivery_id: str,
+    body: WhatsAppRetryRequest,
+    db: Session = Depends(get_db),
+    current_admin: User = Depends(get_current_admin),
+):
+    """Manual retry for eligible FAILED deliveries only (requires confirm=true)."""
+    del current_admin
+    if not body.confirm:
+        raise HTTPException(status_code=400, detail="Set confirm=true to retry.")
+    from Models.whatsapp_delivery import STATUS_RETRY_PENDING, WhatsAppTicketDelivery
+    from Models.booking import Booking
+    from Services.whatsapp_delivery_store import delivery_allows_retry, mark_processing
+    from Services.whatsapp import should_send_ticket_whatsapp
+
+    row = db.query(WhatsAppTicketDelivery).filter(WhatsAppTicketDelivery.id == delivery_id).first()
+    if not row:
+        raise HTTPException(status_code=404, detail="Delivery not found.")
+    max_attempts = 3
+    try:
+        max_attempts = max(0, int((os.getenv("WHATSAPP_RETRY_MAX_ATTEMPTS") or "3").strip()))
+    except ValueError:
+        max_attempts = 3
+    if not delivery_allows_retry(row, max_attempts=max_attempts):
+        raise HTTPException(status_code=400, detail="Delivery is not eligible for retry.")
+    booking = db.query(Booking).filter(Booking.booking_id == row.booking_id).first()
+    if not booking:
+        raise HTTPException(status_code=404, detail="Booking not found.")
+    row.retry_count = int(row.retry_count or 0) + 1
+    row.delivery_status = STATUS_RETRY_PENDING
+    mark_processing(db, row)
+    db.commit()
+    delivery = _deliver_ticket(
+        booking,
+        row.phone or "",
+        db=db,
+        send_whatsapp=should_send_ticket_whatsapp(already_issued=True, resend=True),
+    )
+    return {"ok": True, "delivery": delivery}
 
 
 @router.get("/submissions")
