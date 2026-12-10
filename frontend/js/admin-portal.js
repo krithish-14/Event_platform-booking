@@ -233,7 +233,7 @@
 
 	function hostingFrameSrc() {
 		const frame = document.getElementById("adminHostingFrame");
-		const raw = (frame && frame.getAttribute("data-src")) || "/organizer-dashboard.html?adminEmbed=1&v=190";
+		const raw = (frame && frame.getAttribute("data-src")) || "/organizer-dashboard.html?adminEmbed=1&v=191";
 		if (/^https?:\/\//i.test(raw) || raw.charAt(0) === "/") return raw;
 		return `/${raw.replace(/^\.\//, "")}`;
 	}
