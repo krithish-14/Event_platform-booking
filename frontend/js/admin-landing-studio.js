@@ -349,9 +349,112 @@
 		if (!state.draft.registration.register_cta) {
 			state.draft.registration.register_cta = "Register Now";
 		}
+		ensureRegistrationFlexible();
 		if (!state.draft.footer || typeof state.draft.footer !== "object") state.draft.footer = {};
 		if (!state.draft.footer.giant) {
 			state.draft.footer.giant = isA360() ? "ACTION 360" : "";
+		}
+	}
+
+	function slugId(value, fallback) {
+		var text = String(value || "")
+			.trim()
+			.toLowerCase()
+			.replace(/[^a-z0-9]+/g, "-")
+			.replace(/^-+|-+$/g, "");
+		return (text || fallback || "item").slice(0, 40);
+	}
+
+	function ensureRegistrationFlexible() {
+		var reg = state.draft.registration;
+		if (!Array.isArray(reg.categories) || !reg.categories.length) {
+			var fromPositions = Array.isArray(reg.positions) ? reg.positions : [];
+			if (fromPositions.length) {
+				reg.categories = fromPositions.map(function (label) {
+					var text = String(label || "").trim();
+					var id = slugId(text, "category");
+					var mode = "text";
+					if (/^rotarian$/i.test(text)) mode = "dropdown";
+					else if (/^(ann|guest)$/i.test(text)) mode = "none";
+					return { id: id, label: text, club_mode: mode };
+				});
+			} else if (isA360()) {
+				reg.categories = [
+					{ id: "rotarian", label: "Rotarian", club_mode: "dropdown" },
+					{ id: "ann", label: "ANN", club_mode: "none" },
+					{ id: "annette", label: "Annette", club_mode: "text" },
+					{ id: "rotaractor", label: "Rotaractor", club_mode: "text" },
+					{ id: "guest", label: "Guest", club_mode: "none" }
+				];
+			} else {
+				reg.categories = [];
+			}
+		}
+		reg.categories = reg.categories.map(function (item) {
+			var row = item && typeof item === "object" ? item : { label: item };
+			var label = String(row.label || "").trim();
+			var mode = String(row.club_mode || "text").toLowerCase();
+			if (mode !== "dropdown" && mode !== "text" && mode !== "none") mode = "text";
+			return { id: slugId(row.id || label, "category"), label: label, club_mode: mode };
+		}).filter(function (row) { return row.label; });
+		reg.positions = reg.categories.map(function (row) { return row.label; });
+
+		if (!Array.isArray(reg.food_options) || !reg.food_options.length) {
+			reg.food_options = isA360()
+				? [{ id: "veg", label: "Vegetarian" }, { id: "nonveg", label: "Non-vegetarian" }]
+				: [];
+		}
+		reg.food_options = reg.food_options.map(function (item) {
+			var row = item && typeof item === "object" ? item : { label: item };
+			var label = String(row.label || "").trim();
+			return { id: slugId(row.id || label, "food"), label: label };
+		}).filter(function (row) { return row.label; });
+
+		if (!Array.isArray(reg.addons) || !reg.addons.length) {
+			reg.addons = [
+				{
+					id: "youth",
+					label: reg.youth_label || (isA360() ? "Youth conference" : "Add-on 1"),
+					price: Number(reg.youth_price || 0) || 0,
+					ticket_type: "youth"
+				},
+				{
+					id: "pre",
+					label: reg.pre_label || (isA360() ? "Pre-conference" : "Add-on 2"),
+					price: Number(reg.pre_price || 0) || 0,
+					ticket_type: "pre"
+				}
+			];
+		}
+		reg.addons = reg.addons.map(function (item) {
+			var row = item && typeof item === "object" ? item : {};
+			var label = String(row.label || "").trim();
+			var ticketType = slugId(row.ticket_type || row.id || label, "addon");
+			return {
+				id: slugId(row.id || ticketType, "addon"),
+				label: label,
+				price: Number(row.price || 0) || 0,
+				ticket_type: ticketType
+			};
+		}).filter(function (row) { return row.label; });
+		syncLegacyAddonFields();
+	}
+
+	function syncLegacyAddonFields() {
+		var reg = state.draft && state.draft.registration;
+		if (!reg || !Array.isArray(reg.addons)) return;
+		reg.addons.forEach(function (addon) {
+			var tid = String((addon && (addon.ticket_type || addon.id)) || "");
+			if (tid === "youth") {
+				reg.youth_label = addon.label || reg.youth_label;
+				reg.youth_price = Number(addon.price || 0) || 0;
+			} else if (tid === "pre") {
+				reg.pre_label = addon.label || reg.pre_label;
+				reg.pre_price = Number(addon.price || 0) || 0;
+			}
+		});
+		if (Array.isArray(reg.categories)) {
+			reg.positions = reg.categories.map(function (row) { return row.label; }).filter(Boolean);
 		}
 	}
 
@@ -877,8 +980,12 @@
 	}
 
 	function renderRegistrations(root) {
-		var clubs = ((state.draft.registration && state.draft.registration.clubs) || []);
-		var positions = ((state.draft.registration && state.draft.registration.positions) || []).join("\n");
+		ensureRegistrationFlexible();
+		var reg = state.draft.registration || {};
+		var clubs = reg.clubs || [];
+		var categories = reg.categories || [];
+		var foods = reg.food_options || [];
+		var addons = reg.addons || [];
 		var clubHtml = clubs.map(function (club, i) {
 			return (
 				'<article class="a360-club" data-club-index="' + i + '">' +
@@ -891,31 +998,91 @@
 				"</article>"
 			);
 		}).join("");
+		var categoryHtml = categories.map(function (cat, i) {
+			var mode = cat.club_mode || "text";
+			return (
+				'<article class="a360-club" data-category-index="' + i + '">' +
+				'<div class="a360-club-top">' +
+				'<label class="a360-field" style="flex:1"><span>Category label</span>' +
+				'<input data-category-label value="' + esc(cat.label || "") + '" /></label>' +
+				'<label class="a360-field" style="min-width:10rem"><span>Club fields</span>' +
+				'<select data-category-club-mode>' +
+				'<option value="dropdown"' + (mode === "dropdown" ? " selected" : "") + ">Club dropdown + member list</option>" +
+				'<option value="text"' + (mode === "text" ? " selected" : "") + ">Free-text club + name</option>" +
+				'<option value="none"' + (mode === "none" ? " selected" : "") + ">No club fields</option>" +
+				"</select></label>" +
+				'<button type="button" class="a360-btn ghost" data-remove-category>Remove</button></div>' +
+				'<input type="hidden" data-category-id value="' + esc(cat.id || "") + '" />' +
+				"</article>"
+			);
+		}).join("");
+		var foodHtml = foods.map(function (food, i) {
+			return (
+				'<article class="a360-club" data-food-index="' + i + '">' +
+				'<div class="a360-club-top">' +
+				'<label class="a360-field" style="flex:1"><span>Food option</span>' +
+				'<input data-food-label value="' + esc(food.label || "") + '" /></label>' +
+				'<button type="button" class="a360-btn ghost" data-remove-food>Remove</button></div>' +
+				'<input type="hidden" data-food-id value="' + esc(food.id || "") + '" />' +
+				"</article>"
+			);
+		}).join("");
+		var addonHtml = addons.map(function (addon, i) {
+			var ticketType = addon.ticket_type || addon.id || "addon";
+			return (
+				'<article class="a360-club" data-addon-index="' + i + '">' +
+				'<div class="a360-grid">' +
+				'<label class="a360-field is-wide"><span>Additional ticket label</span>' +
+				'<input data-addon-label value="' + esc(addon.label || "") + '" /></label>' +
+				'<label class="a360-field"><span>Price (INR, GST-inclusive)</span>' +
+				'<input type="number" min="0" step="1" data-addon-price value="' + esc(String(addon.price != null ? addon.price : 0)) + '" /></label>' +
+				'<label class="a360-field"><span>Checkout key</span>' +
+				'<select data-addon-ticket-type>' +
+				'<option value="youth"' + (ticketType === "youth" ? " selected" : "") + ">youth (Youth Conference)</option>" +
+				'<option value="pre"' + (ticketType === "pre" ? " selected" : "") + ">pre (Pre-conference)</option>" +
+				'<option value="custom"' + (ticketType !== "youth" && ticketType !== "pre" ? " selected" : "") + ">custom</option>" +
+				"</select></label>" +
+				(ticketType !== "youth" && ticketType !== "pre"
+					? '<label class="a360-field"><span>Custom key</span><input data-addon-custom-key value="' + esc(ticketType) + '" /></label>'
+					: '<input type="hidden" data-addon-custom-key value="' + esc(ticketType) + '" />') +
+				"</div>" +
+				'<div class="a360-club-top" style="margin-top:0.6rem">' +
+				'<input type="hidden" data-addon-id value="' + esc(addon.id || "") + '" />' +
+				'<button type="button" class="a360-btn ghost" data-remove-addon>Remove add-on</button></div>' +
+				"</article>"
+			);
+		}).join("");
 		root.innerHTML =
 			headHtml(
 				"Registration details",
 				isA360()
-					? "These clubs, member lists, positions, and prices drive the Action 360 register page. Ticket prices are GST-inclusive totals; public pages show the 18% GST breakdown."
-					: "These clubs, member lists, positions, and prices are placeholders for your website register page. They do not change Action 360 tickets or Razorpay checkout."
+					? "Edit every registration section shown on the live form: categories, food preference, additional ticket fields, clubs, and prices. Ticket prices are GST-inclusive totals; public pages show the 18% GST breakdown."
+					: "These sections drive your website register page. They do not change Action 360 tickets or Razorpay checkout."
 			) +
 			barHtml() +
 			'<div class="a360-card"><h3>Prices (INR, GST-inclusive totals)</h3><div class="a360-grid">' +
 			field("Price row label on conference page", "registration.price_label") +
 			numberField("Conference ticket", "registration.conference_price") +
-			numberField("Youth conference add-on", "registration.youth_price") +
-			numberField("Pre-conference add-on", "registration.pre_price") +
 			field("Register button text", "registration.register_cta") +
-			field("Youth label", "registration.youth_label") +
-			field("Pre-conference label", "registration.pre_label") +
 			field("Ticket date on register form", "registration.ticket_date") +
-			"</div></div>" +
+			"</div>" +
+			'<p class="a360-empty" style="padding-top:0.6rem">Youth / Pre-conference prices and labels are edited under Additional ticket fields below.</p></div>' +
+			'<div class="a360-card"><h3>Categories (Select your category)</h3>' +
+			'<p class="a360-empty" style="padding-bottom:0.6rem">These become the category pills on attendee details. Club fields control whether Rotarian-style dropdown, free text, or no club is shown.</p>' +
+			(categoryHtml || '<p class="a360-empty">No categories yet.</p>') +
+			'<button type="button" class="a360-btn ghost" data-add-category>Add category</button></div>' +
+			'<div class="a360-card"><h3>Food preference options</h3>' +
+			(foodHtml || '<p class="a360-empty">No food options yet.</p>') +
+			'<button type="button" class="a360-btn ghost" data-add-food>Add food option</button></div>' +
+			'<div class="a360-card"><h3>Additional ticket fields</h3>' +
+			'<p class="a360-empty" style="padding-bottom:0.6rem">Yes/No add-ons on the registration form (e.g. Youth conference). Use checkout keys <strong>youth</strong> and <strong>pre</strong> for Action 360 Razorpay tickets; custom keys create extra paid ticket lines.</p>' +
+			(addonHtml || '<p class="a360-empty">No additional ticket fields yet.</p>') +
+			'<button type="button" class="a360-btn ghost" data-add-addon>Add ticket field</button></div>' +
 			'<div class="a360-card"><h3>Register page copy</h3><div class="a360-grid">' +
 			field("Brand line", "registration.register_brand") +
 			field("Date line", "registration.register_meta") +
 			field("Chip", "registration.register_chip") +
 			field("Help phone", "registration.help_phone") +
-			'<label class="a360-field is-wide"><span>Positions (one per line)</span>' +
-			'<textarea data-positions>' + esc(positions) + "</textarea></label>" +
 			"</div></div>" +
 			'<div class="a360-card"><h3>Clubs & members</h3>' +
 			(clubHtml || '<p class="a360-empty">No clubs yet.</p>') +
@@ -960,11 +1127,63 @@
 			seen["registration.points"] = true;
 			state.draft.registration.points = points.value.split(/\n+/).map(function (s) { return s.trim(); }).filter(Boolean);
 		}
-		var positions = root.querySelector("[data-positions]");
-		if (positions && !seen["registration.positions"]) {
-			seen["registration.positions"] = true;
-			state.draft.registration.positions = positions.value.split(/\n+/).map(function (s) { return s.trim(); }).filter(Boolean);
-		}
+		if (!state.draft.registration.categories) state.draft.registration.categories = [];
+		if (!state.draft.registration.food_options) state.draft.registration.food_options = [];
+		if (!state.draft.registration.addons) state.draft.registration.addons = [];
+		if (!state.draft.registration.clubs) state.draft.registration.clubs = [];
+		root.querySelectorAll("[data-category-index]").forEach(function (card) {
+			var index = Number(card.getAttribute("data-category-index"));
+			var key = "registration.categories." + index;
+			if (seen[key]) return;
+			seen[key] = true;
+			var labelInput = card.querySelector("[data-category-label]");
+			var modeInput = card.querySelector("[data-category-club-mode]");
+			var idInput = card.querySelector("[data-category-id]");
+			var label = labelInput ? labelInput.value.trim() : "";
+			var mode = modeInput ? modeInput.value : "text";
+			if (mode !== "dropdown" && mode !== "text" && mode !== "none") mode = "text";
+			state.draft.registration.categories[index] = {
+				id: slugId((idInput && idInput.value) || label, "category"),
+				label: label,
+				club_mode: mode
+			};
+		});
+		root.querySelectorAll("[data-food-index]").forEach(function (card) {
+			var index = Number(card.getAttribute("data-food-index"));
+			var key = "registration.food_options." + index;
+			if (seen[key]) return;
+			seen[key] = true;
+			var labelInput = card.querySelector("[data-food-label]");
+			var idInput = card.querySelector("[data-food-id]");
+			var label = labelInput ? labelInput.value.trim() : "";
+			state.draft.registration.food_options[index] = {
+				id: slugId((idInput && idInput.value) || label, "food"),
+				label: label
+			};
+		});
+		root.querySelectorAll("[data-addon-index]").forEach(function (card) {
+			var index = Number(card.getAttribute("data-addon-index"));
+			var key = "registration.addons." + index;
+			if (seen[key]) return;
+			seen[key] = true;
+			var labelInput = card.querySelector("[data-addon-label]");
+			var priceInput = card.querySelector("[data-addon-price]");
+			var typeInput = card.querySelector("[data-addon-ticket-type]");
+			var customInput = card.querySelector("[data-addon-custom-key]");
+			var idInput = card.querySelector("[data-addon-id]");
+			var label = labelInput ? labelInput.value.trim() : "";
+			var typeSel = typeInput ? typeInput.value : "custom";
+			var ticketType = typeSel === "youth" || typeSel === "pre"
+				? typeSel
+				: slugId((customInput && customInput.value) || (idInput && idInput.value) || label, "addon");
+			state.draft.registration.addons[index] = {
+				id: slugId((idInput && idInput.value) || ticketType || label, "addon"),
+				label: label,
+				price: Number(priceInput && priceInput.value ? priceInput.value : 0) || 0,
+				ticket_type: ticketType
+			};
+		});
+		syncLegacyAddonFields();
 		root.querySelectorAll("[data-club-index]").forEach(function (card) {
 			var index = Number(card.getAttribute("data-club-index"));
 			var clubKey = "registration.clubs." + index;
@@ -1124,6 +1343,70 @@
 				collectAll();
 				if (!Number.isNaN(index)) state.draft.registration.clubs.splice(index, 1);
 				renderAll();
+				return;
+			}
+			if (event.target.closest("[data-add-category]")) {
+				collectAll();
+				ensureRegistrationFlexible();
+				state.draft.registration.categories.push({
+					id: "category-" + (state.draft.registration.categories.length + 1),
+					label: "New category",
+					club_mode: "text"
+				});
+				renderAll();
+				return;
+			}
+			var removeCategory = event.target.closest("[data-remove-category]");
+			if (removeCategory) {
+				var catCard = removeCategory.closest("[data-category-index]");
+				var catIndex = Number(catCard && catCard.getAttribute("data-category-index"));
+				collectAll();
+				if (!Number.isNaN(catIndex)) state.draft.registration.categories.splice(catIndex, 1);
+				syncLegacyAddonFields();
+				renderAll();
+				return;
+			}
+			if (event.target.closest("[data-add-food]")) {
+				collectAll();
+				ensureRegistrationFlexible();
+				state.draft.registration.food_options.push({
+					id: "food-" + (state.draft.registration.food_options.length + 1),
+					label: "New option"
+				});
+				renderAll();
+				return;
+			}
+			var removeFood = event.target.closest("[data-remove-food]");
+			if (removeFood) {
+				var foodCard = removeFood.closest("[data-food-index]");
+				var foodIndex = Number(foodCard && foodCard.getAttribute("data-food-index"));
+				collectAll();
+				if (!Number.isNaN(foodIndex)) state.draft.registration.food_options.splice(foodIndex, 1);
+				renderAll();
+				return;
+			}
+			if (event.target.closest("[data-add-addon]")) {
+				collectAll();
+				ensureRegistrationFlexible();
+				var nextAddonId = "addon-" + (state.draft.registration.addons.length + 1);
+				state.draft.registration.addons.push({
+					id: nextAddonId,
+					label: "New additional ticket",
+					price: 0,
+					ticket_type: nextAddonId
+				});
+				renderAll();
+				return;
+			}
+			var removeAddon = event.target.closest("[data-remove-addon]");
+			if (removeAddon) {
+				var addonCard = removeAddon.closest("[data-addon-index]");
+				var addonIndex = Number(addonCard && addonCard.getAttribute("data-addon-index"));
+				collectAll();
+				if (!Number.isNaN(addonIndex)) state.draft.registration.addons.splice(addonIndex, 1);
+				syncLegacyAddonFields();
+				renderAll();
+				return;
 			}
 			var removeGallery = event.target.closest("[data-remove-gallery]");
 			if (removeGallery) {
@@ -1202,6 +1485,11 @@
 			}
 		});
 		root.addEventListener("change", async function (event) {
+			if (event.target && event.target.matches("[data-addon-ticket-type]")) {
+				collectAll();
+				renderAll();
+				return;
+			}
 			if (event.target && event.target.getAttribute("data-path") === "hero.banner_mode") {
 				collectAll();
 				renderAll();
@@ -1354,6 +1642,9 @@
 				register_chip: "",
 				help_phone: "",
 				positions: [],
+				categories: [],
+				food_options: [],
+				addons: [],
 				clubs: []
 			},
 			schedule: { title: "Schedule", body: "Content coming soon." },

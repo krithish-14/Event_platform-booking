@@ -1,7 +1,31 @@
 (function () {
 	"use strict";
 
-	const CATEGORIES = ["Rotarian", "ANN", "Annette", "Rotaractor", "Guest"];
+	let CATEGORIES = [
+		{ id: "rotarian", label: "Rotarian", club_mode: "dropdown" },
+		{ id: "ann", label: "ANN", club_mode: "none" },
+		{ id: "annette", label: "Annette", club_mode: "text" },
+		{ id: "rotaractor", label: "Rotaractor", club_mode: "text" },
+		{ id: "guest", label: "Guest", club_mode: "none" }
+	];
+	let FOOD_OPTIONS = [
+		{ id: "veg", label: "Vegetarian" },
+		{ id: "nonveg", label: "Non-vegetarian" }
+	];
+	let ADDONS = [
+		{
+			id: "youth",
+			label: "Youth conference — 6th March 2027 (8:30 AM to 5:30 PM)",
+			price: 1999,
+			ticket_type: "youth"
+		},
+		{
+			id: "pre",
+			label: "Pre-conference — 6th March 2027 (6:00 PM to 10:00 PM)",
+			price: 1499,
+			ticket_type: "pre"
+		}
+	];
 	let CLUB_MEMBERS = {};
 	let CLUB_OPTIONS = ["Others"];
 	let CONFERENCE_PRICE = 4999;
@@ -120,13 +144,26 @@
 
 	function gstCart(totals) {
 		const conference = gstSplit("conference", totals.conference);
-		const youth = gstSplit("youth", totals.youth);
-		const pre = gstSplit("pre", totals.pre);
-		return {
-			base: conference.base + youth.base + pre.base,
-			gst: conference.gst + youth.gst + pre.gst,
-			total: conference.total + youth.total + pre.total
-		};
+		let base = conference.base;
+		let gst = conference.gst;
+		let total = conference.total;
+		if (totals.addonTotals) {
+			ADDONS.forEach(function (addon) {
+				const row = totals.addonTotals[addon.id];
+				if (!row || !(row.amount > 0)) return;
+				const split = gstSplit(addonGstKind(addon), row.amount);
+				base += split.base;
+				gst += split.gst;
+				total += split.total;
+			});
+		} else {
+			const youth = gstSplit("youth", totals.youth);
+			const pre = gstSplit("pre", totals.pre);
+			base += youth.base + pre.base;
+			gst += youth.gst + pre.gst;
+			total += youth.total + pre.total;
+		}
+		return { base: base, gst: gst, total: total };
 	}
 
 	function setElText(id, value) {
@@ -230,16 +267,50 @@
 		return el ? el.value : "";
 	}
 
+	function categoryMeta(cat) {
+		const label = String(cat || "");
+		return (
+			CATEGORIES.find(function (row) {
+				return row.label === label || row.id === label;
+			}) || null
+		);
+	}
+
+	function categoryLabels() {
+		return CATEGORIES.map(function (row) {
+			return row.label;
+		});
+	}
+
+	function clubModeFor(cat) {
+		const meta = categoryMeta(cat);
+		if (meta && meta.club_mode) return meta.club_mode;
+		if (cat === "Rotarian") return "dropdown";
+		if (cat === "Annette" || cat === "Rotaractor") return "text";
+		return "none";
+	}
+
 	function needsClub(cat) {
-		return cat === "Rotarian" || cat === "Annette" || cat === "Rotaractor";
+		const mode = clubModeFor(cat);
+		return mode === "dropdown" || mode === "text";
 	}
 
 	function usesClubDropdown(cat) {
-		return cat === "Rotarian";
+		return clubModeFor(cat) === "dropdown";
+	}
+
+	function addonInterestName(scope, addonId) {
+		return (scope === "extra" ? "extraAddon_" : "interestAddon_") + addonId;
+	}
+
+	function addonGstKind(addon) {
+		const tid = String((addon && (addon.ticket_type || addon.id)) || "");
+		if (tid === "youth" || tid === "pre") return tid;
+		return "conference";
 	}
 
 	function isRotarianOthers() {
-		return currentCategory() === "Rotarian" && clubSelect && clubSelect.value === "Others";
+		return usesClubDropdown(currentCategory()) && clubSelect && clubSelect.value === "Others";
 	}
 
 	function getClubName() {
@@ -279,29 +350,64 @@
 	}
 
 	function addonPrice(addonKey) {
-		const field = document.querySelector('.attendee-block[data-primary="true"] [data-addon="' + addonKey + '"]');
+		const field = document.querySelector(
+			'.attendee-block[data-primary="true"] [data-addon="' + addonKey + '"], [data-show="addons"] [data-addon="' + addonKey + '"]'
+		);
 		if (field) {
 			const fromDom = Number(field.dataset.price || 0);
 			if (Number.isFinite(fromDom) && fromDom > 0) return fromDom;
 		}
-		return addonKey === "youth" ? YOUTH_PRICE : PRE_PRICE;
+		const fromConfig = ADDONS.find(function (row) {
+			return row.id === addonKey || row.ticket_type === addonKey;
+		});
+		if (fromConfig) return Number(fromConfig.price) || 0;
+		if (addonKey === "youth") return YOUTH_PRICE;
+		if (addonKey === "pre") return PRE_PRICE;
+		return 0;
 	}
 
-	function extraAddonYesCount(kind) {
+	function primaryAddonSelected(addonId) {
+		return addonSelected(addonInterestName("primary", addonId));
+	}
+
+	function primaryAddonAnswered(addonId) {
+		return addonAnswered(addonInterestName("primary", addonId));
+	}
+
+	function extraAddonYesCount(addonId) {
 		return extraAttendees.filter(function (row) {
-			return Boolean(row[kind]);
+			if (row.addons && typeof row.addons === "object" && addonId in row.addons) {
+				return Boolean(row.addons[addonId]);
+			}
+			return Boolean(row[addonId]);
 		}).length;
+	}
+
+	function collectPrimaryAddonFlags() {
+		const flags = {};
+		ADDONS.forEach(function (addon) {
+			flags[addon.id] = primaryAddonSelected(addon.id);
+		});
+		return flags;
 	}
 
 	function buildTotals(qty) {
 		const conference = conferenceUnitPrice() * qty;
-		const youthCount = (addonSelected("interestYouth") ? 1 : 0) + extraAddonYesCount("youth");
-		const preCount = (addonSelected("interestPre") ? 1 : 0) + extraAddonYesCount("pre");
-		const youth = youthCount * addonPrice("youth");
-		const pre = preCount * addonPrice("pre");
-		const subtotal = conference + youth + pre;
+		const addonTotals = {};
+		let addonSum = 0;
+		ADDONS.forEach(function (addon) {
+			const count = (primaryAddonSelected(addon.id) ? 1 : 0) + extraAddonYesCount(addon.id);
+			const amount = count * addonPrice(addon.id);
+			addonTotals[addon.id] = { count: count, amount: amount, label: addon.label, ticket_type: addon.ticket_type };
+			addonSum += amount;
+		});
+		const youthCount = (addonTotals.youth && addonTotals.youth.count) || 0;
+		const preCount = (addonTotals.pre && addonTotals.pre.count) || 0;
+		const youth = (addonTotals.youth && addonTotals.youth.amount) || 0;
+		const pre = (addonTotals.pre && addonTotals.pre.amount) || 0;
+		const subtotal = conference + addonSum;
 		const fees = feeBreakdown(subtotal);
-		return { conference, youth, pre, youthCount, preCount, qty, ...fees };
+		return { conference, youth, pre, youthCount, preCount, addonTotals, qty, ...fees };
 	}
 
 	function paintStep1() {
@@ -333,13 +439,22 @@
 		if (!lines) return;
 		const confLabel = totals.qty > 1 ? "Main Conference — 7th March 2027 × " + totals.qty : "Main Conference — 7th March 2027";
 		let html = summaryLineHtml(confLabel, "conference", totals.conference);
-		if (totals.youth > 0) {
-			const youthLabel = (totals.youthCount || 1) > 1 ? YOUTH_LABEL + " × " + totals.youthCount : YOUTH_LABEL;
-			html += summaryLineHtml(youthLabel, "youth", totals.youth);
-		}
-		if (totals.pre > 0) {
-			const preLabel = (totals.preCount || 1) > 1 ? PRE_LABEL + " × " + totals.preCount : PRE_LABEL;
-			html += summaryLineHtml(preLabel, "pre", totals.pre);
+		if (totals.addonTotals) {
+			ADDONS.forEach(function (addon) {
+				const row = totals.addonTotals[addon.id];
+				if (!row || !(row.amount > 0)) return;
+				const label = (row.count || 1) > 1 ? addon.label + " × " + row.count : addon.label;
+				html += summaryLineHtml(label, addonGstKind(addon), row.amount);
+			});
+		} else {
+			if (totals.youth > 0) {
+				const youthLabel = (totals.youthCount || 1) > 1 ? YOUTH_LABEL + " × " + totals.youthCount : YOUTH_LABEL;
+				html += summaryLineHtml(youthLabel, "youth", totals.youth);
+			}
+			if (totals.pre > 0) {
+				const preLabel = (totals.preCount || 1) > 1 ? PRE_LABEL + " × " + totals.preCount : PRE_LABEL;
+				html += summaryLineHtml(preLabel, "pre", totals.pre);
+			}
 		}
 		lines.innerHTML = html;
 	}
@@ -425,7 +540,7 @@
 			ok = false;
 			if (show) setError(key, msg);
 		}
-		if (!cat || CATEGORIES.indexOf(cat) < 0) fail("primaryCategory", "Select your category.");
+		if (!cat || categoryLabels().indexOf(cat) < 0) fail("primaryCategory", "Select your category.");
 		if (needsClub(cat) && !getClubName()) {
 			if (usesClubDropdown(cat) && isRotarianOthers()) fail("clubOtherInput", "Enter your district and club name.");
 			else if (usesClubDropdown(cat)) fail("clubSelect", "Select your club.");
@@ -440,11 +555,11 @@
 		const email = ((document.getElementById("primaryEmail") || {}).value || "").trim();
 		if (!PHONE_RE.test(phone)) fail("primaryPhone", "Enter a valid 10-digit mobile number.");
 		if (!EMAIL_RE.test(email)) fail("primaryEmail", "Enter a valid email address.");
-		if (!document.querySelector('input[name="primaryFood"]:checked')) {
+		if (FOOD_OPTIONS.length && !document.querySelector('input[name="primaryFood"]:checked')) {
 			fail("primaryFood", "Select a food preference.");
 		}
-		if (!addonAnswered("interestYouth") || !addonAnswered("interestPre")) {
-			fail("primaryAddons", "Answer both conference participation questions.");
+		if (ADDONS.length && ADDONS.some(function (addon) { return !primaryAddonAnswered(addon.id); })) {
+			fail("primaryAddons", "Answer every conference participation question.");
 		}
 		const gstin = sanitizeGstin(((document.getElementById("primaryGstin") || {}).value || ""));
 		const company = ((document.getElementById("primaryCompany") || {}).value || "").trim();
@@ -470,14 +585,16 @@
 			if (row.phone && !PHONE_RE.test(row.phone)) return false;
 			if (row.email && !EMAIL_RE.test(row.email)) return false;
 			if (needsClub(row.category) && !row.club) return false;
-			if (row.youth !== true && row.youth !== false) return false;
-			if (row.pre !== true && row.pre !== false) return false;
-			return true;
+			if (!row.addons || typeof row.addons !== "object") return false;
+			return ADDONS.every(function (addon) {
+				return row.addons[addon.id] === true || row.addons[addon.id] === false;
+			});
 		});
 	}
 
 	function collectExtras() {
 		return extraAttendees.map(function (row, index) {
+			const addons = row.addons || {};
 			return {
 				index: index + 1,
 				name: row.name,
@@ -486,8 +603,9 @@
 				food: row.food,
 				phone: row.phone || "",
 				email: row.email || "",
-				youth: Boolean(row.youth),
-				pre: Boolean(row.pre)
+				youth: Boolean(addons.youth != null ? addons.youth : row.youth),
+				pre: Boolean(addons.pre != null ? addons.pre : row.pre),
+				addons: addons
 			};
 		});
 	}
@@ -499,6 +617,7 @@
 		const food = (document.querySelector('input[name="primaryFood"]:checked') || {}).value || "";
 		const gstin = sanitizeGstin(((document.getElementById("primaryGstin") || {}).value || ""));
 		const company = ((document.getElementById("primaryCompany") || {}).value || "").trim();
+		const addonFlags = collectPrimaryAddonFlags();
 		return {
 			eventTitle: "Action 360 Conference",
 			ticket: "Main Conference",
@@ -510,8 +629,9 @@
 			food,
 			gstin,
 			company,
-			youth: addonSelected("interestYouth"),
-			pre: addonSelected("interestPre"),
+			youth: Boolean(addonFlags.youth),
+			pre: Boolean(addonFlags.pre),
+			addons: addonFlags,
 			extras: collectExtras(),
 			qty: totals.qty,
 			amount: totals.total,
@@ -522,6 +642,7 @@
 			preBase: totals.pre,
 			youthCount: totals.youthCount,
 			preCount: totals.preCount,
+			addonTotals: totals.addonTotals || {},
 			createdAt: Date.now()
 		};
 	}
@@ -536,26 +657,26 @@
 				["Club", pendingBill.club || "—"],
 				["Phone", pendingBill.phone],
 				["Email", pendingBill.email],
-				["Food preference", pendingBill.food],
-				["Youth conference", pendingBill.youth ? "Yes" : "No"],
-				["Pre conference", pendingBill.pre ? "Yes" : "No"]
+				["Food preference", pendingBill.food]
 			];
+			ADDONS.forEach(function (addon) {
+				const flags = pendingBill.addons || {};
+				const on = flags[addon.id] != null ? flags[addon.id] : pendingBill[addon.ticket_type];
+				rows.push([addon.label, on ? "Yes" : "No"]);
+			});
 			if (pendingBill.gstin) rows.push(["GSTIN", pendingBill.gstin]);
 			if (pendingBill.company) rows.push(["Company", pendingBill.company]);
 			rows.push(["Total tickets", String(pendingBill.qty)]);
 			(pendingBill.extras || []).forEach(function (extra) {
+				const addonBits = ADDONS.map(function (addon) {
+					const flags = extra.addons || {};
+					const on = flags[addon.id] != null ? flags[addon.id] : extra[addon.ticket_type];
+					return addon.label + ": " + (on ? "Yes" : "No");
+				});
 				rows.push([
 					"Additional ticket " + String(extra.index).padStart(2, "0"),
-					[
-						extra.name,
-						extra.position,
-						extra.club || "",
-						extra.phone,
-						extra.email,
-						extra.food,
-						"Youth: " + (extra.youth ? "Yes" : "No"),
-						"Pre: " + (extra.pre ? "Yes" : "No")
-					]
+					[extra.name, extra.position, extra.club || "", extra.phone, extra.email, extra.food]
+						.concat(addonBits)
 						.filter(Boolean)
 						.join(" · ")
 				]);
@@ -572,7 +693,8 @@
 			youth: pendingBill.youthBase,
 			pre: pendingBill.preBase,
 			youthCount: pendingBill.youthCount,
-			preCount: pendingBill.preCount
+			preCount: pendingBill.preCount,
+			addonTotals: pendingBill.addonTotals || {}
 		};
 		paintSummaryLines("billSummaryLines", billTotals);
 		paintGstTotals(
@@ -664,6 +786,10 @@
 	}
 
 	function guestCheckoutBody() {
+		const addonFlags = pendingBill.addons || {
+			youth: Boolean(pendingBill.youth),
+			pre: Boolean(pendingBill.pre)
+		};
 		return {
 			amount: Math.round(Number(pendingBill.amount) * 100),
 			name: pendingBill.name || "",
@@ -675,9 +801,14 @@
 			food: pendingBill.food || "",
 			gstin: pendingBill.gstin || "",
 			company: pendingBill.company || "",
-			youth: Boolean(pendingBill.youth),
-			pre: Boolean(pendingBill.pre),
+			youth: Boolean(addonFlags.youth),
+			pre: Boolean(addonFlags.pre),
+			addons: addonFlags,
 			extras: (pendingBill.extras || []).map(function (row) {
+				const flags = (row && row.addons) || {
+					youth: Boolean(row && row.youth),
+					pre: Boolean(row && row.pre)
+				};
 				return {
 					name: (row && row.name) || "",
 					club: (row && row.club) || "",
@@ -685,8 +816,9 @@
 					food: (row && row.food) || "",
 					phone: (row && row.phone) || "",
 					email: (row && row.email) || "",
-					youth: Boolean(row && row.youth),
-					pre: Boolean(row && row.pre)
+					youth: Boolean(flags.youth),
+					pre: Boolean(flags.pre),
+					addons: flags
 				};
 			})
 		};
@@ -866,22 +998,25 @@
 	function syncCategoryFields() {
 		const cat = currentCategory();
 		const hasCat = Boolean(cat);
+		const mode = clubModeFor(cat);
+		const dropdown = mode === "dropdown";
+		const textClub = mode === "text";
 		showGroup('[data-show="personal"], [data-show="food"], [data-show="addons"], [data-show="billing"]', hasCat);
-		showGroup('[data-show="club-select"]', cat === "Rotarian");
-		showGroup('[data-show="club-text"]', cat === "Annette" || cat === "Rotaractor");
-		const others = cat === "Rotarian" && clubSelect && clubSelect.value === "Others";
-		const rotarianListed = cat === "Rotarian" && clubSelect && clubSelect.value && clubSelect.value !== "Others";
+		showGroup('[data-show="club-select"]', dropdown);
+		showGroup('[data-show="club-text"]', textClub);
+		const others = dropdown && clubSelect && clubSelect.value === "Others";
+		const listed = dropdown && clubSelect && clubSelect.value && clubSelect.value !== "Others";
 		if (clubOtherWrap) clubOtherWrap.classList.toggle("is-hidden", !others);
 		if (nameSelectWrap) {
-			nameSelectWrap.classList.toggle("is-hidden", cat !== "Rotarian" || others);
-			nameSelectWrap.hidden = cat !== "Rotarian" || others;
+			nameSelectWrap.classList.toggle("is-hidden", !listed);
+			nameSelectWrap.hidden = !listed;
 		}
 		if (nameTextWrap) {
-			const showNameText = hasCat && (cat !== "Rotarian" || others);
+			const showNameText = hasCat && !listed;
 			nameTextWrap.classList.toggle("is-hidden", !showNameText);
 			nameTextWrap.hidden = !showNameText;
 		}
-		if (cat === "Rotarian" && clubSelect && clubSelect.value && clubSelect.value !== "Others") {
+		if (listed) {
 			populateNames(clubSelect.value);
 		} else if (nameSelect) {
 			nameSelect.disabled = true;
@@ -925,13 +1060,16 @@
 	function syncExtraModalFields() {
 		const cat = extraCategory();
 		const hasCat = Boolean(cat);
+		const mode = clubModeFor(cat);
+		const dropdown = mode === "dropdown";
+		const textClub = mode === "text";
 		setExtraShown("contact", hasCat);
-		setExtraShown("food", hasCat);
-		setExtraShown("addons", hasCat);
-		setExtraShown("club-select", cat === "Rotarian");
-		setExtraShown("club-text", cat === "Annette" || cat === "Rotaractor");
-		const others = cat === "Rotarian" && extraClubSelect && extraClubSelect.value === "Others";
-		const listed = cat === "Rotarian" && extraClubSelect && extraClubSelect.value && extraClubSelect.value !== "Others";
+		setExtraShown("food", hasCat && FOOD_OPTIONS.length > 0);
+		setExtraShown("addons", hasCat && ADDONS.length > 0);
+		setExtraShown("club-select", dropdown);
+		setExtraShown("club-text", textClub);
+		const others = dropdown && extraClubSelect && extraClubSelect.value === "Others";
+		const listed = dropdown && extraClubSelect && extraClubSelect.value && extraClubSelect.value !== "Others";
 		setExtraShown("club-other", others);
 		setExtraShown("name-select", listed);
 		setExtraShown("name-text", hasCat && !listed);
@@ -947,8 +1085,13 @@
 		document.querySelectorAll('input[name="extraCategory"]').forEach(function (el) {
 			el.checked = false;
 		});
-		document.querySelectorAll('input[name="extraFood"], input[name="extraYouth"], input[name="extraPre"]').forEach(function (el) {
+		document.querySelectorAll('input[name="extraFood"]').forEach(function (el) {
 			el.checked = false;
+		});
+		ADDONS.forEach(function (addon) {
+			document.querySelectorAll('input[name="' + addonInterestName("extra", addon.id) + '"]').forEach(function (el) {
+				el.checked = false;
+			});
 		});
 		["extraClubOther", "extraClubText", "extraNameText", "extraPhone", "extraEmail"].forEach(function (id) {
 			const el = document.getElementById(id);
@@ -964,10 +1107,10 @@
 		editingExtraId = row.id;
 		if (extraModalTitle) extraModalTitle.textContent = "Edit additional ticket";
 		if (extraModalSave) extraModalSave.textContent = "Save changes";
-		const catEl = document.querySelector('input[name="extraCategory"][value="' + row.category + '"]');
+		const catEl = document.querySelector('input[name="extraCategory"][value="' + String(row.category || "").replace(/"/g, "") + '"]');
 		if (catEl) catEl.checked = true;
 		syncExtraModalFields();
-		if (row.category === "Rotarian") {
+		if (usesClubDropdown(row.category)) {
 			if (CLUB_OPTIONS.indexOf(row.club) >= 0 && extraClubSelect) {
 				extraClubSelect.value = row.club;
 			} else if (extraClubSelect) {
@@ -985,18 +1128,24 @@
 		}
 		if (extraPhone) extraPhone.value = row.phone || "";
 		if (extraEmail) extraEmail.value = row.email || "";
-		const foodEl = document.querySelector('input[name="extraFood"][value="' + row.food + '"]');
+		const foodEl = document.querySelector(
+			'input[name="extraFood"][value="' + String(row.food || "").replace(/"/g, "") + '"]'
+		);
 		if (foodEl) foodEl.checked = true;
-		const youthEl = document.querySelector('input[name="extraYouth"][value="' + (row.youth ? "yes" : "no") + '"]');
-		if (youthEl) youthEl.checked = true;
-		const preEl = document.querySelector('input[name="extraPre"][value="' + (row.pre ? "yes" : "no") + '"]');
-		if (preEl) preEl.checked = true;
+		const flags = row.addons || { youth: row.youth, pre: row.pre };
+		ADDONS.forEach(function (addon) {
+			const on = Boolean(flags[addon.id]);
+			const el = document.querySelector(
+				'input[name="' + addonInterestName("extra", addon.id) + '"][value="' + (on ? "yes" : "no") + '"]'
+			);
+			if (el) el.checked = true;
+		});
 	}
 
 	function extraModalClub() {
 		const cat = extraCategory();
 		if (!needsClub(cat)) return "";
-		if (cat === "Rotarian") {
+		if (usesClubDropdown(cat)) {
 			if (extraClubSelect && extraClubSelect.value === "Others") return (extraClubOther && extraClubOther.value.trim()) || "";
 			return (extraClubSelect && extraClubSelect.value) || "";
 		}
@@ -1005,7 +1154,7 @@
 
 	function extraModalName() {
 		const cat = extraCategory();
-		if (cat === "Rotarian" && extraClubSelect && extraClubSelect.value && extraClubSelect.value !== "Others") {
+		if (usesClubDropdown(cat) && extraClubSelect && extraClubSelect.value && extraClubSelect.value !== "Others") {
 			return (extraNameSelect && extraNameSelect.value) || "";
 		}
 		return (extraNameText && extraNameText.value.trim()) || "";
@@ -1019,14 +1168,14 @@
 			ok = false;
 			setError(key, msg);
 		}
-		if (!cat) fail("extraCategory", "Select your category.");
+		if (!cat || categoryLabels().indexOf(cat) < 0) fail("extraCategory", "Select your category.");
 		if (needsClub(cat) && !extraModalClub()) {
-			if (cat === "Rotarian" && extraClubSelect && extraClubSelect.value === "Others") fail("extraClubOther", "Enter club name.");
-			else if (cat === "Rotarian") fail("extraClubSelect", "Select club.");
+			if (usesClubDropdown(cat) && extraClubSelect && extraClubSelect.value === "Others") fail("extraClubOther", "Enter club name.");
+			else if (usesClubDropdown(cat)) fail("extraClubSelect", "Select club.");
 			else fail("extraClubText", "Enter club name.");
 		}
 		if (!extraModalName()) {
-			if (cat === "Rotarian" && extraClubSelect && extraClubSelect.value && extraClubSelect.value !== "Others") {
+			if (usesClubDropdown(cat) && extraClubSelect && extraClubSelect.value && extraClubSelect.value !== "Others") {
 				fail("extraNameSelect", "Select name.");
 			} else fail("extraNameText", "Enter name.");
 		}
@@ -1034,16 +1183,26 @@
 		const email = (extraEmail && extraEmail.value.trim()) || "";
 		if (phone && !PHONE_RE.test(phone)) fail("extraPhone", "Enter a valid 10-digit mobile number.");
 		if (email && !EMAIL_RE.test(email)) fail("extraEmail", "Enter a valid email address.");
-		if (!document.querySelector('input[name="extraFood"]:checked')) fail("extraFood", "Select a food preference.");
-		if (!document.querySelector('input[name="extraYouth"]:checked') || !document.querySelector('input[name="extraPre"]:checked')) {
-			fail("extraAddons", "Answer both conference participation questions.");
+		if (FOOD_OPTIONS.length && !document.querySelector('input[name="extraFood"]:checked')) {
+			fail("extraFood", "Select a food preference.");
+		}
+		if (
+			ADDONS.length &&
+			ADDONS.some(function (addon) {
+				return !document.querySelector('input[name="' + addonInterestName("extra", addon.id) + '"]:checked');
+			})
+		) {
+			fail("extraAddons", "Answer every conference participation question.");
 		}
 		return ok;
 	}
 
 	function readExtraModal() {
-		const youthEl = document.querySelector('input[name="extraYouth"]:checked');
-		const preEl = document.querySelector('input[name="extraPre"]:checked');
+		const addons = {};
+		ADDONS.forEach(function (addon) {
+			const el = document.querySelector('input[name="' + addonInterestName("extra", addon.id) + '"]:checked');
+			addons[addon.id] = el ? el.value === "yes" : false;
+		});
 		return {
 			category: extraCategory(),
 			club: extraModalClub(),
@@ -1051,8 +1210,9 @@
 			phone: (extraPhone && extraPhone.value.trim()) || "",
 			email: (extraEmail && extraEmail.value.trim()) || "",
 			food: (document.querySelector('input[name="extraFood"]:checked') || {}).value || "",
-			youth: youthEl ? youthEl.value === "yes" : false,
-			pre: preEl ? preEl.value === "yes" : false
+			youth: Boolean(addons.youth),
+			pre: Boolean(addons.pre),
+			addons: addons
 		};
 	}
 
@@ -1190,6 +1350,118 @@
 			setStep(3);
 	}
 
+	function categoryPillsHtml(scope) {
+		const name = scope === "extra" ? "extraCategory" : "primaryCategory";
+		return CATEGORIES.map(function (cat) {
+			return (
+				'<label class="category-pill"><input type="radio" name="' +
+				name +
+				'" value="' +
+				escapeHtml(cat.label) +
+				'" /><span>' +
+				escapeHtml(cat.label) +
+				"</span></label>"
+			);
+		}).join("");
+	}
+
+	function foodOptionsHtml(scope) {
+		const name = scope === "extra" ? "extraFood" : "primaryFood";
+		return FOOD_OPTIONS.map(function (food) {
+			return (
+				'<label class="choice-pill">' +
+				'<input type="radio" name="' +
+				name +
+				'" value="' +
+				escapeHtml(food.label) +
+				'" />' +
+				'<span class="choice-radio" aria-hidden="true"></span>' +
+				'<span class="choice-label">' +
+				escapeHtml(food.label) +
+				"</span></label>"
+			);
+		}).join("");
+	}
+
+	function addonCardsHtml(scope) {
+		return ADDONS.map(function (addon) {
+			const name = addonInterestName(scope, addon.id);
+			const kind = addonGstKind(addon);
+			const legacyClass =
+				scope === "extra"
+					? addon.ticket_type === "youth"
+						? " extra-youth-title"
+						: addon.ticket_type === "pre"
+							? " extra-pre-title"
+							: ""
+					: "";
+			const legacyPriceClass =
+				scope === "extra"
+					? addon.ticket_type === "youth"
+						? " extra-youth-price"
+						: addon.ticket_type === "pre"
+							? " extra-pre-price"
+							: ""
+					: "";
+			return (
+				'<div class="interest-card" data-addon="' +
+				escapeHtml(addon.id) +
+				'" data-ticket-type="' +
+				escapeHtml(addon.ticket_type || addon.id) +
+				'" data-price="' +
+				escapeHtml(String(addon.price || 0)) +
+				'">' +
+				'<div class="interest-card-copy">' +
+				'<p class="interest-card-title' +
+				legacyClass +
+				'">' +
+				escapeHtml(addon.label) +
+				" <em>*</em></p>" +
+				'<p class="interest-card-price' +
+				legacyPriceClass +
+				'">' +
+				gstPriceHtml(kind, addon.price) +
+				"</p></div>" +
+				'<div class="interest-toggle" role="group" aria-label="' +
+				escapeHtml(addon.label) +
+				'">' +
+				'<label class="interest-toggle-opt"><input type="radio" name="' +
+				escapeHtml(name) +
+				'" value="yes" /><span>Yes</span></label>' +
+				'<label class="interest-toggle-opt"><input type="radio" name="' +
+				escapeHtml(name) +
+				'" value="no" /><span>No</span></label>' +
+				"</div></div>"
+			);
+		}).join("");
+	}
+
+	function rebuildFormFromConfig() {
+		document.querySelectorAll(".category-pills").forEach(function (el) {
+			const scope = el.closest("#extraTicketModal") ? "extra" : "primary";
+			el.innerHTML = categoryPillsHtml(scope);
+		});
+		document.querySelectorAll(".register-choice-stack").forEach(function (fieldset) {
+			const isExtra = Boolean(fieldset.closest("#extraTicketModal"));
+			const hasFood = fieldset.querySelector('input[name="' + (isExtra ? "extraFood" : "primaryFood") + '"]') ||
+				fieldset.getAttribute("data-food-options") === "1";
+			if (!hasFood && !fieldset.querySelector(".choice-pill")) return;
+			const legend = fieldset.querySelector("legend");
+			const error = fieldset.querySelector(".field-error");
+			fieldset.setAttribute("data-food-options", "1");
+			fieldset.innerHTML =
+				(legend ? legend.outerHTML : "<legend>What would you prefer? <em>*</em></legend>") +
+				foodOptionsHtml(isExtra ? "extra" : "primary") +
+				(error ? error.outerHTML : "");
+		});
+		document.querySelectorAll(".interest-cards").forEach(function (el) {
+			const scope = el.closest("#extraTicketModal") ? "extra" : "primary";
+			el.innerHTML = addonCardsHtml(scope);
+		});
+		syncCategoryFields();
+		syncExtraModalFields();
+	}
+
 	function applyLanding(payload) {
 		if (!window.JodAction360Landing || typeof window.JodAction360Landing.applyRegister !== "function") return;
 		const applied = window.JodAction360Landing.applyRegister(payload);
@@ -1200,34 +1472,49 @@
 				CONFERENCE_PRICE = nextPrice;
 			}
 		}
+		if (Array.isArray(applied.categories) && applied.categories.length) {
+			CATEGORIES = applied.categories.slice();
+		} else if (Array.isArray(applied.positions) && applied.positions.length) {
+			CATEGORIES = applied.positions.map(function (label) {
+				const text = String(label || "").trim();
+				let mode = "text";
+				if (/^rotarian$/i.test(text)) mode = "dropdown";
+				else if (/^(ann|guest)$/i.test(text)) mode = "none";
+				return { id: text, label: text, club_mode: mode };
+			});
+		}
+		if (Array.isArray(applied.foodOptions) && applied.foodOptions.length) {
+			FOOD_OPTIONS = applied.foodOptions.slice();
+		}
+		if (Array.isArray(applied.addons) && applied.addons.length) {
+			ADDONS = applied.addons.slice();
+		}
+		ADDONS.forEach(function (addon) {
+			if (addon.ticket_type === "youth") {
+				YOUTH_PRICE = Number(addon.price) || YOUTH_PRICE;
+				YOUTH_LABEL = addon.label || YOUTH_LABEL;
+			} else if (addon.ticket_type === "pre") {
+				PRE_PRICE = Number(addon.price) || PRE_PRICE;
+				PRE_LABEL = addon.label || PRE_LABEL;
+			}
+		});
 		if (applied.youthPrice) {
 			const nextYouth = Number(applied.youthPrice);
-			if (Number.isFinite(nextYouth) && nextYouth > 0 && nextYouth !== 3) {
-				YOUTH_PRICE = nextYouth;
-			}
+			if (Number.isFinite(nextYouth) && nextYouth > 0 && nextYouth !== 3) YOUTH_PRICE = nextYouth;
 		}
 		if (applied.prePrice) {
 			const nextPre = Number(applied.prePrice);
-			if (Number.isFinite(nextPre) && nextPre > 0 && nextPre !== 2) {
-				PRE_PRICE = nextPre;
-			}
+			if (Number.isFinite(nextPre) && nextPre > 0 && nextPre !== 2) PRE_PRICE = nextPre;
 		}
 		if (applied.youthLabel) YOUTH_LABEL = applied.youthLabel;
 		if (applied.preLabel) PRE_LABEL = applied.preLabel;
+		if (applied.clubs && typeof applied.clubs === "object" && Object.keys(applied.clubs).length) {
+			CLUB_MEMBERS = applied.clubs;
+			CLUB_OPTIONS = Object.keys(applied.clubs).concat(["Others"]);
+		}
+		rebuildFormFromConfig();
 		if (clubSelect) clubSelect.innerHTML = clubOptionsHtml(clubSelect.value);
 		if (extraClubSelect) extraClubSelect.innerHTML = clubOptionsHtml(extraClubSelect.value);
-		document.querySelectorAll(".extra-youth-title").forEach(function (el) {
-			el.innerHTML = escapeHtml(YOUTH_LABEL) + " <em>*</em>";
-		});
-		document.querySelectorAll(".extra-pre-title").forEach(function (el) {
-			el.innerHTML = escapeHtml(PRE_LABEL) + " <em>*</em>";
-		});
-		document.querySelectorAll(".extra-youth-price").forEach(function (el) {
-			el.innerHTML = gstPriceHtml("youth", YOUTH_PRICE);
-		});
-		document.querySelectorAll(".extra-pre-price").forEach(function (el) {
-			el.innerHTML = gstPriceHtml("pre", PRE_PRICE);
-		});
 		paintStep1();
 	}
 
@@ -1236,9 +1523,25 @@
 		if (clubSelect) clubSelect.innerHTML = clubOptionsHtml(clubSelect.value);
 		if (extraClubSelect) extraClubSelect.innerHTML = clubOptionsHtml("");
 
-		document.querySelectorAll('input[name="primaryCategory"]').forEach(function (el) {
-			el.addEventListener("change", syncCategoryFields);
-		});
+		const step2 = document.getElementById("registerStep2");
+		if (step2) {
+			step2.addEventListener("change", function (event) {
+				const target = event.target;
+				if (!target || !target.name) return;
+				if (target.name === "primaryCategory") {
+					syncCategoryFields();
+					return;
+				}
+				if (
+					target.name === "primaryFood" ||
+					String(target.name).indexOf("interestAddon_") === 0 ||
+					target.name === "interestYouth" ||
+					target.name === "interestPre"
+				) {
+					updateStep2Summary();
+				}
+			});
+		}
 		if (clubSelect) {
 			clubSelect.addEventListener("change", function () {
 				if (clubSelect.value !== "Others" && clubOtherInput) clubOtherInput.value = "";
@@ -1248,7 +1551,7 @@
 		["clubOtherInput", "clubTextInput", "nameTextInput", "primaryPhone", "primaryEmail", "primaryCompany"].forEach(
 			function (id) {
 				const el = document.getElementById(id);
-		if (!el) return;
+				if (!el) return;
 				el.addEventListener("input", updateStep2Summary);
 				el.addEventListener("change", updateStep2Summary);
 			}
@@ -1266,11 +1569,6 @@
 			});
 		}
 		if (nameSelect) nameSelect.addEventListener("change", updateStep2Summary);
-		document.querySelectorAll('input[name="primaryFood"], input[name="interestYouth"], input[name="interestPre"]').forEach(
-			function (el) {
-				el.addEventListener("change", updateStep2Summary);
-			}
-		);
 
 		if (buyBtn) {
 			buyBtn.addEventListener("click", function () {
@@ -1297,10 +1595,13 @@
 			extraModal.addEventListener("click", function (event) {
 				if (event.target.closest("[data-modal-dismiss]")) closeExtraModal();
 			});
-			extraModal.querySelectorAll('input[name="extraCategory"]').forEach(function (el) {
-				el.addEventListener("change", syncExtraModalFields);
+			extraModal.addEventListener("change", function (event) {
+				const target = event.target;
+				if (!target) return;
+				if (target === extraClubSelect || (target.name && target.name === "extraCategory")) {
+					syncExtraModalFields();
+				}
 			});
-			if (extraClubSelect) extraClubSelect.addEventListener("change", syncExtraModalFields);
 		}
 		if (extraModalSave) {
 			extraModalSave.addEventListener("click", function () {

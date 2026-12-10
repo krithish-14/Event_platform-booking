@@ -229,7 +229,32 @@ DEFAULT_CONTENT: Dict[str, Any] = {
         "register_meta": "ITC Grand Chola · 7th March, 2027",
         "register_chip": "ITC Grand Chola",
         "help_phone": "9150904455",
-        "positions": ["Rotarian", "ANN", "Annette", "Rotaractor", "Interactor"],
+        "positions": ["Rotarian", "ANN", "Annette", "Rotaractor", "Guest"],
+        "categories": [
+            {"id": "rotarian", "label": "Rotarian", "club_mode": "dropdown"},
+            {"id": "ann", "label": "ANN", "club_mode": "none"},
+            {"id": "annette", "label": "Annette", "club_mode": "text"},
+            {"id": "rotaractor", "label": "Rotaractor", "club_mode": "text"},
+            {"id": "guest", "label": "Guest", "club_mode": "none"},
+        ],
+        "food_options": [
+            {"id": "veg", "label": "Vegetarian"},
+            {"id": "nonveg", "label": "Non-vegetarian"},
+        ],
+        "addons": [
+            {
+                "id": "youth",
+                "label": "Youth conference — 6th March 2027 (8:30 AM to 5:30 PM)",
+                "price": 1999,
+                "ticket_type": "youth",
+            },
+            {
+                "id": "pre",
+                "label": "Pre-conference — 6th March 2027 (6:00 PM to 10:00 PM)",
+                "price": 1499,
+                "ticket_type": "pre",
+            },
+        ],
         "clubs": [
             {
                 "name": "Rotary Club of Panaji",
@@ -362,6 +387,9 @@ GENERIC_WEBSITE_CONTENT: Dict[str, Any] = {
         "register_chip": "",
         "help_phone": "",
         "positions": [],
+        "categories": [],
+        "food_options": [],
+        "addons": [],
         "clubs": [],
     },
     "schedule": {"title": "Schedule", "body": "Content coming soon."},
@@ -485,6 +513,103 @@ def _clean_int(value: Any, default: int = 0) -> int:
     return max(0, min(number, 10_000_000))
 
 
+def _slug_id(value: Any, fallback: str = "item") -> str:
+    text = re.sub(r"[^a-z0-9]+", "-", str(value or "").strip().lower()).strip("-")
+    return (text or fallback)[:40]
+
+
+def _sanitize_registration_flexible(base_reg: Dict[str, Any], registration: Dict[str, Any]) -> None:
+    """Categories, food options, and add-on tickets (admin hosting reverse-engineering)."""
+    defaults = DEFAULT_CONTENT.get("registration") or {}
+    cats_in = registration.get("categories") if isinstance(registration.get("categories"), list) else None
+    if cats_in is not None:
+        cats: List[Dict[str, str]] = []
+        for item in cats_in[:20]:
+            row = item if isinstance(item, dict) else {"label": item}
+            label = _clean_str(row.get("label"), 80)
+            if not label:
+                continue
+            club_mode = _clean_str(row.get("club_mode"), 20).lower() or "text"
+            if club_mode not in {"dropdown", "text", "none"}:
+                club_mode = "text"
+            cats.append(
+                {
+                    "id": _slug_id(row.get("id") or label, "category"),
+                    "label": label,
+                    "club_mode": club_mode,
+                }
+            )
+        if cats:
+            base_reg["categories"] = cats
+            base_reg["positions"] = [c["label"] for c in cats]
+    elif not isinstance(base_reg.get("categories"), list) or not base_reg.get("categories"):
+        base_reg["categories"] = copy.deepcopy(defaults.get("categories") or [])
+
+    food_in = registration.get("food_options") if isinstance(registration.get("food_options"), list) else None
+    if food_in is not None:
+        foods: List[Dict[str, str]] = []
+        for item in food_in[:12]:
+            row = item if isinstance(item, dict) else {"label": item}
+            label = _clean_str(row.get("label"), 80)
+            if not label:
+                continue
+            foods.append({"id": _slug_id(row.get("id") or label, "food"), "label": label})
+        if foods:
+            base_reg["food_options"] = foods
+    elif not isinstance(base_reg.get("food_options"), list) or not base_reg.get("food_options"):
+        base_reg["food_options"] = copy.deepcopy(defaults.get("food_options") or [])
+
+    addons_in = registration.get("addons") if isinstance(registration.get("addons"), list) else None
+    if addons_in is not None:
+        addons: List[Dict[str, Any]] = []
+        for item in addons_in[:12]:
+            row = item if isinstance(item, dict) else {}
+            label = _clean_str(row.get("label"), 240)
+            if not label:
+                continue
+            ticket_type = _slug_id(row.get("ticket_type") or row.get("id") or label, "addon")
+            if ticket_type not in {"youth", "pre"}:
+                # Keep checkout keys for known A360 add-ons; allow custom ids otherwise.
+                ticket_type = _slug_id(row.get("id") or ticket_type, "addon")
+            addons.append(
+                {
+                    "id": _slug_id(row.get("id") or ticket_type, "addon"),
+                    "label": label,
+                    "price": _clean_int(row.get("price"), 0),
+                    "ticket_type": ticket_type[:40],
+                }
+            )
+        base_reg["addons"] = addons
+    elif not isinstance(base_reg.get("addons"), list) or not base_reg.get("addons"):
+        # Build from legacy youth/pre fields when missing.
+        base_reg["addons"] = [
+            {
+                "id": "youth",
+                "label": _clean_str(base_reg.get("youth_label") or defaults.get("youth_label"), 240),
+                "price": _clean_int(base_reg.get("youth_price"), 1999),
+                "ticket_type": "youth",
+            },
+            {
+                "id": "pre",
+                "label": _clean_str(base_reg.get("pre_label") or defaults.get("pre_label"), 240),
+                "price": _clean_int(base_reg.get("pre_price"), 1499),
+                "ticket_type": "pre",
+            },
+        ]
+
+    # Keep Razorpay create-order compatible with youth_price / pre_price.
+    for addon in base_reg.get("addons") or []:
+        if not isinstance(addon, dict):
+            continue
+        tid = str(addon.get("ticket_type") or addon.get("id") or "")
+        if tid == "youth":
+            base_reg["youth_label"] = _clean_str(addon.get("label"), 240) or base_reg.get("youth_label")
+            base_reg["youth_price"] = _clean_int(addon.get("price"), base_reg.get("youth_price") or 0)
+        elif tid == "pre":
+            base_reg["pre_label"] = _clean_str(addon.get("label"), 240) or base_reg.get("pre_label")
+            base_reg["pre_price"] = _clean_int(addon.get("price"), base_reg.get("pre_price") or 0)
+
+
 def _clean_str_list(value: Any, limit: int = MAX_LIST, item_limit: int = 200) -> List[str]:
     if not isinstance(value, list):
         return []
@@ -549,13 +674,11 @@ def _strip_goa_locations(content: Dict[str, Any]) -> Dict[str, Any]:
             registration.get("ticket_title") or ""
         ).strip() in {"Main Conference", "Conference"}:
             registration["ticket_title"] = dreg["ticket_title"]
-        registration["points"] = list(dreg["points"])
-        registration["youth_label"] = dreg["youth_label"]
-        registration["pre_label"] = dreg["pre_label"]
-        registration["conference_price"] = int(dreg.get("conference_price") or 4999)
-        registration["youth_price"] = int(dreg.get("youth_price") or 1999)
-        registration["pre_price"] = int(dreg.get("pre_price") or 1499)
-        registration["price_note"] = dreg["price_note"]
+        # Do not force prices/labels — admin hosting edits must stick after publish.
+        if not str(registration.get("price_note") or "").strip():
+            registration["price_note"] = dreg["price_note"]
+        if not isinstance(registration.get("points"), list) or not registration.get("points"):
+            registration["points"] = list(dreg["points"])
     about = content.get("about")
     if isinstance(about, dict):
         slides = about.get("slides")
@@ -804,6 +927,7 @@ def _sanitize_site_content(raw: Any) -> Dict[str, Any]:
             members = _clean_str_list(row.get("members"), MAX_MEMBERS, 120)
             clubs.append({"name": name, "members": members})
         base["registration"]["clubs"] = clubs
+    _sanitize_registration_flexible(base["registration"], registration)
 
     schedule = src.get("schedule") if isinstance(src.get("schedule"), dict) else {}
     if schedule.get("title") is not None:
@@ -972,6 +1096,7 @@ def _sanitize_content(raw: Any) -> Dict[str, Any]:
             members = _clean_str_list(row.get("members"), MAX_MEMBERS, 120)
             clubs.append({"name": name, "members": members})
         base["registration"]["clubs"] = clubs
+    _sanitize_registration_flexible(base["registration"], registration)
 
     schedule = src.get("schedule") if isinstance(src.get("schedule"), dict) else {}
     if schedule.get("title") is not None:
@@ -1800,6 +1925,25 @@ def _a360_notify_emails(*, extra_email: str, buyer_email: str) -> List[str]:
     return out
 
 
+def _normalize_addon_flags(raw: Any, *, youth: bool = False, pre: bool = False) -> Dict[str, bool]:
+    flags: Dict[str, bool] = {}
+    if isinstance(raw, dict):
+        for key, value in list(raw.items())[:20]:
+            aid = _slug_id(key, "")
+            if not aid:
+                continue
+            flags[aid] = _truthy_flag(value)
+    if youth:
+        flags["youth"] = True
+    elif "youth" not in flags:
+        flags["youth"] = False
+    if pre:
+        flags["pre"] = True
+    elif "pre" not in flags:
+        flags["pre"] = False
+    return flags
+
+
 def _extra_attendees(extras: Any) -> List[Dict[str, Any]]:
     people: List[Dict[str, Any]] = []
     if not extras:
@@ -1814,6 +1958,7 @@ def _extra_attendees(extras: Any) -> List[Dict[str, Any]]:
             food = _clean_str(row.get("food") or row.get("f"), 80)
             extra_email = _clean_str(row.get("email") or row.get("e"), 255)
             extra_phone = _clean_str(row.get("phone") or row.get("m"), 20)
+            addons = _normalize_addon_flags(row.get("addons") or row.get("a"), youth=youth, pre=pre)
         else:
             name = _clean_str(getattr(row, "name", ""), 200)
             youth = _truthy_flag(getattr(row, "youth", False))
@@ -1823,10 +1968,12 @@ def _extra_attendees(extras: Any) -> List[Dict[str, Any]]:
             food = _clean_str(getattr(row, "food", ""), 80)
             extra_email = _clean_str(getattr(row, "email", ""), 255)
             extra_phone = _clean_str(getattr(row, "phone", ""), 20)
+            addons = _normalize_addon_flags(getattr(row, "addons", None), youth=youth, pre=pre)
         people.append({
             "name": name,
-            "youth": youth,
-            "pre": pre,
+            "youth": bool(addons.get("youth")),
+            "pre": bool(addons.get("pre")),
+            "addons": addons,
             "club": club,
             "position": position,
             "food": food,
@@ -1840,6 +1987,12 @@ def _extra_attendees(extras: Any) -> List[Dict[str, Any]]:
 def _extras_note_map(extras: List[Dict[str, Any]]) -> Dict[str, str]:
     notes: Dict[str, str] = {}
     for i, row in enumerate(extras[:8]):
+        addon_flags = row.get("addons") if isinstance(row.get("addons"), dict) else {}
+        compact_addons = {
+            str(k)[:20]: (1 if v else 0)
+            for k, v in list(addon_flags.items())[:8]
+            if k not in {"youth", "pre"}
+        }
         notes[f"ex{i}"] = json.dumps(
             {
                 "n": (row.get("name") or "")[:40],
@@ -1850,6 +2003,7 @@ def _extras_note_map(extras: List[Dict[str, Any]]) -> Dict[str, str]:
                 "f": (row.get("food") or "")[:16],
                 "y": 1 if row.get("youth") else 0,
                 "p": 1 if row.get("pre") else 0,
+                "a": compact_addons,
             },
             separators=(",", ":"),
         )[:256]
@@ -1898,6 +2052,51 @@ def _merge_a360_extras(payload_extras: Any, notes: Any) -> List[Dict[str, Any]]:
     return extras
 
 
+def _registration_addon_defs(content: Dict[str, Any]) -> List[Dict[str, Any]]:
+    reg = content.get("registration") if isinstance(content.get("registration"), dict) else {}
+    raw = reg.get("addons") if isinstance(reg.get("addons"), list) else []
+    out: List[Dict[str, Any]] = []
+    for item in raw[:12]:
+        row = item if isinstance(item, dict) else {}
+        label = _clean_str(row.get("label"), 240)
+        if not label:
+            continue
+        ticket_type = _slug_id(row.get("ticket_type") or row.get("id") or label, "addon")
+        out.append(
+            {
+                "id": _slug_id(row.get("id") or ticket_type, "addon"),
+                "label": label,
+                "price": _clean_int(row.get("price"), 0),
+                "ticket_type": ticket_type,
+            }
+        )
+    if out:
+        return out
+    return [
+        {
+            "id": "youth",
+            "label": _clean_str(reg.get("youth_label"), 240) or A360_TICKET_YOUTH,
+            "price": _clean_int(reg.get("youth_price"), 0),
+            "ticket_type": "youth",
+        },
+        {
+            "id": "pre",
+            "label": _clean_str(reg.get("pre_label"), 240) or A360_TICKET_PRE,
+            "price": _clean_int(reg.get("pre_price"), 0),
+            "ticket_type": "pre",
+        },
+    ]
+
+
+def _addon_ticket_type_name(addon: Dict[str, Any]) -> str:
+    tid = str(addon.get("ticket_type") or addon.get("id") or "")
+    if tid == "youth":
+        return A360_TICKET_YOUTH
+    if tid == "pre":
+        return A360_TICKET_PRE
+    return _clean_str(addon.get("label"), 100) or tid or "Add-on"
+
+
 def _a360_ticket_lines(
     content: Dict[str, Any],
     *,
@@ -1913,10 +2112,11 @@ def _a360_ticket_lines(
     phone: str = "",
     gstin: str = "",
     company: str = "",
+    addons: Any = None,
 ) -> List[Dict[str, Any]]:
     conference_name = A360_TICKET_MAIN
-    youth_name = A360_TICKET_YOUTH
-    pre_name = A360_TICKET_PRE
+    addon_defs = _registration_addon_defs(content)
+    primary_flags = _normalize_addon_flags(addons, youth=bool(youth), pre=bool(pre))
     primary = _clean_str(primary_name, 200) or "Guest"
     primary_club = _clean_str(club, 200)
     primary_position = _clean_str(position, 80)
@@ -1924,8 +2124,9 @@ def _a360_ticket_lines(
     extras_people = _extra_attendees(extras)
     people = [{
         "name": primary,
-        "youth": bool(youth),
-        "pre": bool(pre),
+        "youth": bool(primary_flags.get("youth")),
+        "pre": bool(primary_flags.get("pre")),
+        "addons": primary_flags,
         "club": primary_club,
         "position": primary_position,
         "food": primary_food,
@@ -1942,6 +2143,7 @@ def _a360_ticket_lines(
                 "name": primary,
                 "youth": False,
                 "pre": False,
+                "addons": {},
                 "club": primary_club,
                 "position": primary_position,
                 "food": primary_food,
@@ -1970,10 +2172,25 @@ def _a360_ticket_lines(
             "is_extra": bool(person.get("is_extra")),
         }
         lines.append(line)
-        if person.get("youth"):
-            lines.append(dict(line, ticket_type=youth_name))
-        if person.get("pre"):
-            lines.append(dict(line, ticket_type=pre_name))
+        flags = person.get("addons") if isinstance(person.get("addons"), dict) else {}
+        if not flags:
+            flags = {"youth": bool(person.get("youth")), "pre": bool(person.get("pre"))}
+        emitted: set = set()
+        for addon in addon_defs:
+            aid = str(addon.get("id") or "")
+            tid = str(addon.get("ticket_type") or aid)
+            selected = bool(flags.get(aid) or flags.get(tid))
+            if not selected and tid == "youth":
+                selected = bool(person.get("youth"))
+            if not selected and tid == "pre":
+                selected = bool(person.get("pre"))
+            if not selected:
+                continue
+            ticket_name = _addon_ticket_type_name(addon)
+            if ticket_name in emitted:
+                continue
+            emitted.add(ticket_name)
+            lines.append(dict(line, ticket_type=ticket_name, addon_id=aid, addon_ticket_type=tid))
     return lines
 
 
@@ -1986,6 +2203,7 @@ class A360ExtraBody(BaseModel):
     email: str = Field(default="", max_length=255)
     youth: bool = False
     pre: bool = False
+    addons: Dict[str, bool] = Field(default_factory=dict)
 
 
 class A360CheckoutBody(BaseModel):
@@ -2001,6 +2219,7 @@ class A360CheckoutBody(BaseModel):
     company: str = Field(default="", max_length=120)
     youth: bool = False
     pre: bool = False
+    addons: Dict[str, bool] = Field(default_factory=dict)
     extras: List[A360ExtraBody] = Field(default_factory=list)
 
 
@@ -2020,6 +2239,7 @@ class A360VerifyBody(BaseModel):
     company: str = Field(default="", max_length=120)
     youth: bool = False
     pre: bool = False
+    addons: Dict[str, bool] = Field(default_factory=dict)
     extras: List[A360ExtraBody] = Field(default_factory=list)
 
 
@@ -2065,10 +2285,12 @@ async def a360_create_order(
         phone=phone,
         gstin=gstin,
         company=company,
+        addons=payload.addons,
     )
     from APIs.payments import _razorpay_client
 
     client, key_id = _razorpay_client()
+    primary_flags = _normalize_addon_flags(payload.addons, youth=payload.youth, pre=payload.pre)
     try:
         order = client.order.create(
             {
@@ -2088,8 +2310,12 @@ async def a360_create_order(
                     "gstin": gstin,
                     "company": company[:40],
                     "quantity": str(payload.quantity),
-                    "youth": "1" if payload.youth else "0",
-                    "pre": "1" if payload.pre else "0",
+                    "youth": "1" if primary_flags.get("youth") else "0",
+                    "pre": "1" if primary_flags.get("pre") else "0",
+                    "addons": json.dumps(
+                        {k: (1 if v else 0) for k, v in list(primary_flags.items())[:12]},
+                        separators=(",", ":"),
+                    )[:200],
                     **_extras_note_map(_extra_attendees(payload.extras)),
                 },
             }
@@ -2149,6 +2375,17 @@ async def a360_verify_payment(
         notes = {}
     youth = payload.youth or str(notes.get("youth") or "") == "1"
     pre = payload.pre or str(notes.get("pre") or "") == "1"
+    note_addons: Any = notes.get("addons")
+    if isinstance(note_addons, str) and note_addons:
+        try:
+            note_addons = json.loads(note_addons)
+        except Exception:
+            note_addons = {}
+    addon_flags = _normalize_addon_flags(
+        payload.addons or (note_addons if isinstance(note_addons, dict) else {}),
+        youth=youth,
+        pre=pre,
+    )
     try:
         qty = int(notes.get("quantity") or payload.quantity or 1)
     except (TypeError, ValueError):
@@ -2163,8 +2400,8 @@ async def a360_verify_payment(
     lines = _a360_ticket_lines(
         content,
         qty=qty,
-        youth=youth,
-        pre=pre,
+        youth=bool(addon_flags.get("youth")),
+        pre=bool(addon_flags.get("pre")),
         primary_name=payload.name,
         extras=extras,
         club=club,
@@ -2174,6 +2411,7 @@ async def a360_verify_payment(
         phone=phone,
         gstin=gstin,
         company=company,
+        addons=addon_flags,
     )
 
     event = _ensure_a360_public_event(db)
@@ -2187,6 +2425,17 @@ async def a360_verify_payment(
     conference_price = float(reg.get("conference_price") or 0)
     youth_price = float(reg.get("youth_price") or 0)
     pre_price = float(reg.get("pre_price") or 0)
+    addon_price_by_type: Dict[str, float] = {
+        A360_TICKET_MAIN.lower(): conference_price,
+        A360_TICKET_YOUTH.lower(): youth_price,
+        A360_TICKET_PRE.lower(): pre_price,
+    }
+    for addon in _registration_addon_defs(content):
+        ticket_name = _addon_ticket_type_name(addon).lower()
+        addon_price_by_type[ticket_name] = float(addon.get("price") or 0)
+        tid = str(addon.get("ticket_type") or "")
+        if tid:
+            addon_price_by_type[tid.lower()] = float(addon.get("price") or 0)
     tickets_out = []
     payment_id = payload.razorpay_payment_id.strip()
     email_sent = False
@@ -2209,12 +2458,15 @@ async def a360_verify_payment(
         line_phone = _in_phone(str(line.get("phone") or "")) or phone
         line_gstin = _clean_str(line.get("gstin"), 20)
         line_company = _clean_str(line.get("company"), 120)
-        line_amount = conference_price * quantity
         lowered = ticket_type.lower()
-        if "youth" in lowered:
-            line_amount = youth_price * quantity
-        elif "pre" in lowered:
-            line_amount = pre_price * quantity
+        line_amount = float(addon_price_by_type.get(lowered) or 0) * quantity
+        if line_amount <= 0:
+            if "youth" in lowered:
+                line_amount = youth_price * quantity
+            elif "pre" in lowered:
+                line_amount = pre_price * quantity
+            else:
+                line_amount = conference_price * quantity
         if index == 0 and amount_val > 0 and line_amount <= 0:
             line_amount = amount_val
         txn = payment_id if index == 0 else f"{payment_id}-{index}"

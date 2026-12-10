@@ -785,6 +785,72 @@
 		reg.pre_price = prePriceValue(reg.pre_price);
 		reg.youth_label = isA360Landing() ? youthLabelCopy(reg.youth_label) : (reg.youth_label || "Add-on 1");
 		reg.pre_label = isA360Landing() ? preLabelCopy(reg.pre_label) : (reg.pre_label || "Add-on 2");
+
+		var categories = [];
+		if (Array.isArray(reg.categories) && reg.categories.length) {
+			reg.categories.forEach(function (item) {
+				var row = item && typeof item === "object" ? item : { label: item };
+				var label = String(row.label || "").trim();
+				if (!label) return;
+				var mode = String(row.club_mode || "text").toLowerCase();
+				if (mode !== "dropdown" && mode !== "text" && mode !== "none") mode = "text";
+				categories.push({
+					id: String(row.id || label).trim(),
+					label: label,
+					club_mode: mode
+				});
+			});
+		} else if (Array.isArray(reg.positions) && reg.positions.length) {
+			reg.positions.forEach(function (label) {
+				var text = String(label || "").trim();
+				if (!text) return;
+				var mode = "text";
+				if (/^rotarian$/i.test(text)) mode = "dropdown";
+				else if (/^(ann|guest)$/i.test(text)) mode = "none";
+				categories.push({ id: text, label: text, club_mode: mode });
+			});
+		}
+
+		var foodOptions = [];
+		(Array.isArray(reg.food_options) ? reg.food_options : []).forEach(function (item) {
+			var row = item && typeof item === "object" ? item : { label: item };
+			var label = String(row.label || "").trim();
+			if (!label) return;
+			foodOptions.push({ id: String(row.id || label).trim(), label: label });
+		});
+
+		var addons = [];
+		if (Array.isArray(reg.addons) && reg.addons.length) {
+			reg.addons.forEach(function (item) {
+				var row = item && typeof item === "object" ? item : {};
+				var label = String(row.label || "").trim();
+				if (!label) return;
+				var ticketType = String(row.ticket_type || row.id || "addon").trim() || "addon";
+				var price = Number(row.price);
+				if (!Number.isFinite(price) || price < 0) price = 0;
+				addons.push({
+					id: String(row.id || ticketType).trim() || ticketType,
+					label: label,
+					price: price,
+					ticket_type: ticketType
+				});
+			});
+		} else {
+			addons = [
+				{ id: "youth", label: reg.youth_label, price: reg.youth_price, ticket_type: "youth" },
+				{ id: "pre", label: reg.pre_label, price: reg.pre_price, ticket_type: "pre" }
+			];
+		}
+		addons.forEach(function (addon) {
+			if (addon.ticket_type === "youth") {
+				reg.youth_label = addon.label;
+				reg.youth_price = addon.price;
+			} else if (addon.ticket_type === "pre") {
+				reg.pre_label = addon.label;
+				reg.pre_price = addon.price;
+			}
+		});
+
 		var conferencePriceEl = document.getElementById("conferencePriceLabel");
 		if (conferencePriceEl) conferencePriceEl.innerHTML = gstPriceHtml("conference", reg.conference_price);
 		document.querySelectorAll('[data-addon="youth"]').forEach(function (youth) {
@@ -819,7 +885,10 @@
 		rewriteSiteLinks();
 		return {
 			clubs: clubs,
-			positions: Array.isArray(reg.positions) && reg.positions.length ? reg.positions.slice() : null,
+			positions: categories.length ? categories.map(function (c) { return c.label; }) : null,
+			categories: categories,
+			foodOptions: foodOptions,
+			addons: addons,
 			conferencePrice: reg.conference_price,
 			youthPrice: reg.youth_price,
 			prePrice: reg.pre_price,
