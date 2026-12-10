@@ -180,11 +180,11 @@
 			return `<tr data-id="${escapeHtml(recordId)}" data-kind="cancel">
 				<td>${attendeeCellHtml(row)}</td>
 				<td>
-					<button type="button" class="admin-event-title" data-event-key="${escapeHtml(eventKey(row))}" title="Show only this event">${escapeHtml(row.event_title)}${eventSource(row) === "web" ? " (web)" : ""}</button>
+					<button type="button" class="admin-event-title" data-event-key="${escapeHtml(eventKey(row))}" title="Show only this event">${escapeHtml(eventDisplayTitle(row))}</button>
 					<div class="admin-muted">${escapeHtml(row.event_venue || "")}</div>
 				</td>
 				<td>
-					<div class="admin-ticket-title">${escapeHtml(row.ticket_type || "Ticket")}${eventSource(row) === "web" ? ' <span class="admin-badge web">web</span>' : ""}</div>
+					<div class="admin-ticket-title">${escapeHtml(row.ticket_type || "Ticket")}${isAdminHostingEvent(row) ? ' <span class="admin-badge web">web</span>' : ""}</div>
 					<div class="admin-muted">\u20b9${Number(row.ticket_price || 0).toLocaleString("en-IN")}</div>
 				</td>
 				<td class="admin-submitted">${escapeHtml(formatWhen(row.submitted_at))}</td>
@@ -208,11 +208,11 @@
 		return `<tr data-id="${recordId}" data-kind="${escapeHtml(kind)}">
 			<td>${attendeeCellHtml(row)}</td>
 			<td>
-				<button type="button" class="admin-event-title" data-event-key="${escapeHtml(eventKey(row))}" title="Show only this event">${escapeHtml(row.event_title)}${eventSource(row) === "web" ? " (web)" : ""}</button>
+				<button type="button" class="admin-event-title" data-event-key="${escapeHtml(eventKey(row))}" title="Show only this event">${escapeHtml(eventDisplayTitle(row))}</button>
 				<div class="admin-muted">${escapeHtml(row.event_venue || "")}</div>
 			</td>
 			<td>
-				<div class="admin-ticket-title">${escapeHtml(row.ticket_type || "Ticket")}${eventSource(row) === "web" ? ' <span class="admin-badge web">web</span>' : ""}</div>
+				<div class="admin-ticket-title">${escapeHtml(row.ticket_type || "Ticket")}${isAdminHostingEvent(row) ? ' <span class="admin-badge web">web</span>' : ""}</div>
 				<div class="admin-muted">\u20b9${Number(row.ticket_price || 0).toLocaleString("en-IN")}</div>
 				${row.transaction_id ? `<div class="admin-muted">Txn ${escapeHtml(row.transaction_id)}</div>` : ""}
 			</td>
@@ -747,9 +747,23 @@
 		return String((row && row.source) || "").trim().toLowerCase();
 	}
 
+	function isAdminHostingEvent(row) {
+		if (!row) return false;
+		if (row.from_admin_hosting) return true;
+		if (eventSource(row) === "web") return true;
+		const title = String(row.event_title || "").trim().toLowerCase();
+		return title.includes("action 360") || title.replace(/\s+/g, "").includes("action360");
+	}
+
+	function eventDisplayTitle(row) {
+		const base = String((row && row.event_title) || "Event").trim() || "Event";
+		if (!isAdminHostingEvent(row)) return base;
+		return /\(web\)\s*$/i.test(base) ? base : `${base} (web)`;
+	}
+
 	function eventKey(row) {
 		const compact = compactEventId(row && row.event_id);
-		const suffix = eventSource(row) === "web" ? ":web" : "";
+		const suffix = isAdminHostingEvent(row) ? ":web" : "";
 		if (compact) return `id:${compact}${suffix}`;
 		const title = String((row && row.event_title) || "Event").trim() || "Event";
 		return `title:${title.toLowerCase()}${suffix}`;
@@ -791,14 +805,10 @@
 		return date.toLocaleString("en-IN", { month: "short", year: "numeric" });
 	}
 
-	function recentMonthKeys(count) {
-		const keys = [];
+	function olderCutoffMonthKey(keepMonths) {
 		const now = new Date();
-		for (let i = 0; i < count; i += 1) {
-			const d = new Date(now.getFullYear(), now.getMonth() - i, 1);
-			keys.push(monthBucketKey(d));
-		}
-		return keys;
+		const d = new Date(now.getFullYear(), now.getMonth() - Math.max(0, keepMonths - 1), 1);
+		return monthBucketKey(d);
 	}
 
 	function fillEventFilter(rows) {
@@ -809,36 +819,37 @@
 		const seen = new Map();
 		(rows || []).forEach((row) => {
 			const key = eventKey(row);
-			const title = (String(row.event_title || "Event").trim() || "Event")
-				+ (eventSource(row) === "web" ? " (web)" : "");
-			const start = parseEventDate(row.event_start_date);
+			const title = eventDisplayTitle(row);
+			// Hosted/published date — not the event day — drives month grouping.
+			const published = parseEventDate(row.event_published_at);
 			const activity = parseEventDate(row.submitted_at);
 			const existing = seen.get(key);
 			if (!existing) {
 				seen.set(key, {
 					key,
 					title,
-					startMs: start ? start.getTime() : null,
-					activityMs: activity ? activity.getTime() : null,
+					publishedMs: published ? published.getTime() : null,
+					// First registration/payment is the fallback "hosted" moment.
+					firstActivityMs: activity ? activity.getTime() : null,
 				});
 				return;
 			}
-			if (start && (existing.startMs == null || start.getTime() < existing.startMs)) {
-				existing.startMs = start.getTime();
+			if (published && (existing.publishedMs == null || published.getTime() < existing.publishedMs)) {
+				existing.publishedMs = published.getTime();
 			}
-			if (activity && (existing.activityMs == null || activity.getTime() > existing.activityMs)) {
-				existing.activityMs = activity.getTime();
+			if (activity && (existing.firstActivityMs == null || activity.getTime() < existing.firstActivityMs)) {
+				existing.firstActivityMs = activity.getTime();
 			}
-			if (title && title !== "Event") existing.title = title;
+			if (title && !/^\s*event\s*$/i.test(title)) existing.title = title;
 		});
 
-		const recentKeys = new Set(recentMonthKeys(3));
-		const recentGroups = new Map();
+		const monthGroups = new Map();
 		const olderItems = [];
 		const undatedItems = [];
+		const cutoffKey = olderCutoffMonthKey(6);
 
 		Array.from(seen.values()).forEach((item) => {
-			const sortMs = item.startMs != null ? item.startMs : item.activityMs;
+			const sortMs = item.publishedMs != null ? item.publishedMs : item.firstActivityMs;
 			const date = sortMs != null ? new Date(sortMs) : null;
 			const enriched = {
 				...item,
@@ -846,16 +857,16 @@
 				date,
 				monthKey: date ? monthBucketKey(date) : null,
 			};
-			if (!date) {
+			if (!date || !enriched.monthKey) {
 				undatedItems.push(enriched);
 				return;
 			}
-			if (recentKeys.has(enriched.monthKey)) {
-				if (!recentGroups.has(enriched.monthKey)) recentGroups.set(enriched.monthKey, []);
-				recentGroups.get(enriched.monthKey).push(enriched);
+			// Keep the latest 6 hosted months as named groups; older hosted months fold under Older data.
+			if (enriched.monthKey >= cutoffKey) {
+				if (!monthGroups.has(enriched.monthKey)) monthGroups.set(enriched.monthKey, []);
+				monthGroups.get(enriched.monthKey).push(enriched);
 				return;
 			}
-			// Events from earlier months stay available under Older data.
 			olderItems.push(enriched);
 		});
 
@@ -867,14 +878,17 @@
 		const optionHtml = (item, label) =>
 			`<option value="${escapeHtml(item.key)}">${escapeHtml(label || item.title)}</option>`;
 
+		const currentKey = monthBucketKey(new Date());
+		const monthKeysNewestFirst = Array.from(monthGroups.keys()).sort((a, b) => b.localeCompare(a));
+
 		let html = `<option value="all">All events</option>`;
-		Array.from(recentKeys).forEach((mk) => {
-			const list = recentGroups.get(mk);
-			if (!list || !list.length) return;
+		monthKeysNewestFirst.forEach((mk) => {
+			const list = monthGroups.get(mk) || [];
+			if (!list.length) return;
 			list.sort(byTitle);
 			const sample = list[0].date;
 			const label = sample
-				? (mk === Array.from(recentKeys)[0] ? `This month — ${monthBucketLabel(sample)}` : monthBucketLabel(sample))
+				? (mk === currentKey ? `This month — ${monthBucketLabel(sample)}` : monthBucketLabel(sample))
 				: mk;
 			html += `<optgroup label="${escapeHtml(label)}">`
 				+ list.map((item) => optionHtml(item)).join("")
