@@ -38,7 +38,7 @@ ENV_BUTTON_INDEX = "INTERAKT_BUTTON_INDEX"
 ENV_TRACK_SETTLE = "INTERAKT_TRACK_SETTLE_SECONDS"
 # jod_ticket_confirmation is approved with 3 body params ({{1}} {{2}} {{3}}).
 DEFAULT_BODY_KEYS = ("name", "event_name", "event_date")
-DEFAULT_TRACK_SETTLE_SECONDS = 2.0
+DEFAULT_TRACK_SETTLE_SECONDS = 3.0
 
 
 def _env(name: str, default: str = "") -> str:
@@ -312,11 +312,14 @@ def send_interakt_template(
         "Content-Type": "application/json",
     }
     try:
-        pdf_path = (urlparse(url).path or "")[:180]
+        parsed = urlparse(url)
+        pdf_host = (parsed.netloc or "")[:120]
+        pdf_path = (parsed.path or "")[:180]
         logger.info(
-            "interakt_send template=%s phone_suffix=%s pdf_path=%s",
+            "interakt_send template=%s phone_suffix=%s pdf_host=%s pdf_path=%s",
             interakt_template_name(),
             phone[-4:] if len(phone) >= 4 else "",
+            pdf_host,
             pdf_path,
             extra={"endpoint": INTERAKT_MESSAGE_URL},
         )

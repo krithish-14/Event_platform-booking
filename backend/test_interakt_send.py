@@ -395,12 +395,7 @@ class InteraktSendHTTP(unittest.TestCase):
 
     @patch("Services.whatsapp._publish_ticket_pdf", return_value="")
     @patch("Services.interakt.httpx.post")
-    def test_booking_send_uses_public_pdf_url_when_r2_missing(self, interakt_post, _publish):
-        mock_res = MagicMock()
-        mock_res.status_code = 200
-        mock_res.text = '{"result":true,"id":"msg-public"}'
-        mock_res.json.return_value = {"result": True, "id": "msg-public"}
-        interakt_post.return_value = mock_res
+    def test_booking_send_refuses_cloudflare_api_pdf_url(self, interakt_post, _publish):
         with patch.dict(
             os.environ,
             {
@@ -411,20 +406,20 @@ class InteraktSendHTTP(unittest.TestCase):
             },
             clear=True,
         ):
+            os.environ.pop("TICKET_PDF_PUBLIC_ORIGIN", None)
             sent, channel, _link, message_id = send_booking_confirmation_whatsapp(
                 "9876543210",
                 name="Guest",
                 event_name="ACTION 360",
                 event_date="TBA",
                 booking_id="7c9df206-3fcb-48da-a800-c9c51afd7c04",
-                ticket_url="https://jodevents.com/ticket-details.html?token=abc123",
+                ticket_url="https://jodevents.com/ticket-details.html?token=JOD-TKT-ABC1234567890",
                 attachment_bytes=b"%PDF-1.4 demo",
             )
-        self.assertTrue(sent)
+        self.assertFalse(sent)
         self.assertEqual(channel, "interakt-template")
-        self.assertEqual(message_id, "msg-public")
-        header = interakt_post.call_args.kwargs["json"]["template"]["headerValues"][0]
-        self.assertEqual(header, "https://api.jodevents.com/api/tickets/public/abc123/pdf")
+        self.assertIsNone(message_id)
+        interakt_post.assert_not_called()
 
     @patch("Services.whatsapp._publish_ticket_pdf", return_value="")
     @patch("Services.interakt.httpx.post")

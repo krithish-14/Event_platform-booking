@@ -806,12 +806,28 @@ def send_booking_confirmation_whatsapp(
                 try:
                     from Services.ticket_pdf_cache import store_ticket_pdf
 
-                    store_ticket_pdf(token, raw)
-                except Exception:
-                    pass
+                    stored = store_ticket_pdf(token, raw)
+                    # Real JOD tokens must land on the DNS-only host before Meta fetches.
+                    if (not stored) and token.upper().startswith("JOD-"):
+                        _safe_print("[WHATSAPP] Interakt skipped: could not cache ticket PDF")
+                        return False, "interakt-template", link, None
+                except Exception as exc:
+                    if token.upper().startswith("JOD-"):
+                        _safe_print(f"[WHATSAPP] Interakt skipped: PDF cache failed: {exc}")
+                        return False, "interakt-template", link, None
+                    _safe_print(f"[WHATSAPP] PDF cache failed (non-fatal): {exc}")
+            # Prefer R2 only when configured; otherwise the DNS-only ticket-pdf
+            # host. Never hand Interakt api.jodevents.com — Cloudflare blocks
+            # their media fetcher and WhatsApp stays queued forever.
             pdf_url = _publish_ticket_pdf(raw, fname) if raw else ""
             if not pdf_url:
                 pdf_url = public_ticket_pdf_url(token)
+            if "api.jodevents.com" in (pdf_url or "").lower():
+                _safe_print(
+                    "[WHATSAPP] Interakt skipped: refusing Cloudflare API PDF URL; "
+                    "set TICKET_PDF_PUBLIC_ORIGIN=https://ticket-pdf.jodevents.com"
+                )
+                return False, "interakt-template", link, None
             if pdf_url:
                 booking_ref = format_booking_id(booking_id)
                 sent, channel, message_id = send_interakt_template(
@@ -826,7 +842,7 @@ def send_booking_confirmation_whatsapp(
                     digits = normalize_whatsapp_number(to_phone)
                     _safe_print(
                         f"[WHATSAPP] Interakt queued last4={digits[-4:] if len(digits) >= 4 else ''} "
-                        f"id={message_id or '-'}"
+                        f"id={message_id or '-'} pdf_host={(pdf_url.split('/')[2] if '://' in pdf_url else '')}"
                     )
                     return True, channel, link, message_id
                 return False, channel, link, message_id
