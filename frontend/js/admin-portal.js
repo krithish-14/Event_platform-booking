@@ -773,6 +773,34 @@
 		return rows.filter((row) => eventKey(row) === key);
 	}
 
+	function parseEventDate(value) {
+		if (!value) return null;
+		const d = new Date(value);
+		return Number.isNaN(d.getTime()) ? null : d;
+	}
+
+	function monthBucketKey(date) {
+		return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}`;
+	}
+
+	function monthBucketLabel(date) {
+		return date.toLocaleString("en-IN", { month: "long", year: "numeric" });
+	}
+
+	function shortMonthLabel(date) {
+		return date.toLocaleString("en-IN", { month: "short", year: "numeric" });
+	}
+
+	function recentMonthKeys(count) {
+		const keys = [];
+		const now = new Date();
+		for (let i = 0; i < count; i += 1) {
+			const d = new Date(now.getFullYear(), now.getMonth() - i, 1);
+			keys.push(monthBucketKey(d));
+		}
+		return keys;
+	}
+
 	function fillEventFilter(rows) {
 		const select = document.getElementById("adminEventFilter");
 		if (!select) return;
@@ -781,13 +809,93 @@
 		const seen = new Map();
 		(rows || []).forEach((row) => {
 			const key = eventKey(row);
-			if (seen.has(key)) return;
-			const title = (String(row.event_title || "Event").trim() || "Event") + (eventSource(row) === "web" ? " (web)" : "");
-			seen.set(key, title);
+			const title = (String(row.event_title || "Event").trim() || "Event")
+				+ (eventSource(row) === "web" ? " (web)" : "");
+			const start = parseEventDate(row.event_start_date);
+			const activity = parseEventDate(row.submitted_at);
+			const existing = seen.get(key);
+			if (!existing) {
+				seen.set(key, {
+					key,
+					title,
+					startMs: start ? start.getTime() : null,
+					activityMs: activity ? activity.getTime() : null,
+				});
+				return;
+			}
+			if (start && (existing.startMs == null || start.getTime() < existing.startMs)) {
+				existing.startMs = start.getTime();
+			}
+			if (activity && (existing.activityMs == null || activity.getTime() > existing.activityMs)) {
+				existing.activityMs = activity.getTime();
+			}
+			if (title && title !== "Event") existing.title = title;
 		});
-		const options = Array.from(seen.entries()).sort((a, b) => a[1].localeCompare(b[1], undefined, { sensitivity: "base" }));
-		select.innerHTML = `<option value="all">All events</option>` +
-			options.map(([key, title]) => `<option value="${escapeHtml(key)}">${escapeHtml(title)}</option>`).join("");
+
+		const recentKeys = new Set(recentMonthKeys(3));
+		const recentGroups = new Map();
+		const olderItems = [];
+		const undatedItems = [];
+
+		Array.from(seen.values()).forEach((item) => {
+			const sortMs = item.startMs != null ? item.startMs : item.activityMs;
+			const date = sortMs != null ? new Date(sortMs) : null;
+			const enriched = {
+				...item,
+				sortMs: sortMs != null ? sortMs : -1,
+				date,
+				monthKey: date ? monthBucketKey(date) : null,
+			};
+			if (!date) {
+				undatedItems.push(enriched);
+				return;
+			}
+			if (recentKeys.has(enriched.monthKey)) {
+				if (!recentGroups.has(enriched.monthKey)) recentGroups.set(enriched.monthKey, []);
+				recentGroups.get(enriched.monthKey).push(enriched);
+				return;
+			}
+			// Events from earlier months stay available under Older data.
+			olderItems.push(enriched);
+		});
+
+		const byTitle = (a, b) => a.title.localeCompare(b.title, undefined, { sensitivity: "base" });
+		const byDateThenTitle = (a, b) => (b.sortMs - a.sortMs) || byTitle(a, b);
+		olderItems.sort(byDateThenTitle);
+		undatedItems.sort(byTitle);
+
+		const optionHtml = (item, label) =>
+			`<option value="${escapeHtml(item.key)}">${escapeHtml(label || item.title)}</option>`;
+
+		let html = `<option value="all">All events</option>`;
+		Array.from(recentKeys).forEach((mk) => {
+			const list = recentGroups.get(mk);
+			if (!list || !list.length) return;
+			list.sort(byTitle);
+			const sample = list[0].date;
+			const label = sample
+				? (mk === Array.from(recentKeys)[0] ? `This month — ${monthBucketLabel(sample)}` : monthBucketLabel(sample))
+				: mk;
+			html += `<optgroup label="${escapeHtml(label)}">`
+				+ list.map((item) => optionHtml(item)).join("")
+				+ `</optgroup>`;
+		});
+
+		if (olderItems.length) {
+			html += `<optgroup label="Older data">`
+				+ olderItems.map((item) => {
+					const prefix = item.date ? `${shortMonthLabel(item.date)} · ` : "";
+					return optionHtml(item, `${prefix}${item.title}`);
+				}).join("")
+				+ `</optgroup>`;
+		}
+		if (undatedItems.length) {
+			html += `<optgroup label="Undated / archived">`
+				+ undatedItems.map((item) => optionHtml(item)).join("")
+				+ `</optgroup>`;
+		}
+
+		select.innerHTML = html;
 		const valid = prev === "all" || seen.has(prev);
 		select.value = valid ? prev : "all";
 		persistEventFilter(select.value);

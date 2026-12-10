@@ -168,6 +168,16 @@ def _column_as_text(db: Session, table: str, pk_col: str, pk_val, col: str) -> O
         return None
 
 
+def _event_schedule_fields(event: Optional[Event]) -> dict:
+    """ISO start/end for admin filters (month grouping) when the Event row exists."""
+    if event is None:
+        return {"event_start_date": None, "event_end_date": None}
+    return {
+        "event_start_date": json_datetime(getattr(event, "start_date", None)),
+        "event_end_date": json_datetime(getattr(event, "end_date", None)),
+    }
+
+
 def _lookup_event(db: Session, event_id) -> Optional[Event]:
     eid = _text_or_none(event_id)
     if not eid:
@@ -1220,6 +1230,7 @@ def _serialize_admin_cancellation(db: Session, booking: Booking) -> dict:
         "event_id": str(booking.event_id or ""),
         "event_title": getattr(event, "title", None) or "Event",
         "event_venue": getattr(event, "venue", None) or getattr(event, "location", None),
+        **_event_schedule_fields(event),
         "user_email": email,
         "attendee_name": name,
         "attendee_email": email,
@@ -1288,6 +1299,7 @@ def _serialize_submission(db: Session, row: FormSubmission, booking_id_text: Opt
         "event_title": event_title,
         "source": source or None,
         "event_venue": getattr(event, "venue", None) or getattr(event, "location", None),
+        **_event_schedule_fields(event),
         "user_email": email or form_email or row.user_email,
         "attendee_name": name or form_name,
         "attendee_phone": phone or form_phone,
@@ -1383,6 +1395,7 @@ def _serialize_payment_proof(db: Session, row: PaymentProof, booking_id_text: Op
         "event_title": event_title,
         "source": source or None,
         "event_venue": getattr(event, "venue", None) or getattr(event, "location", None),
+        **_event_schedule_fields(event),
         "user_email": email or row.attendee_email,
         "attendee_name": name,
         "attendee_phone": phone,
@@ -2225,6 +2238,8 @@ def list_form_submissions(
                 "event_title": "Action 360 Conference" if _fb_source == "web" else "Event",
                 "source": _fb_source or None,
                 "event_venue": None,
+                "event_start_date": None,
+                "event_end_date": None,
                 "user_email": getattr(row, "attendee_email", "") or "",
                 "attendee_name": getattr(row, "attendee_name", None) or getattr(row, "attendee_email", "") or "Attendee",
                 "attendee_phone": getattr(row, "attendee_phone", "") or "",
@@ -2270,6 +2285,8 @@ def list_form_submissions(
                 "event_title": "Action 360 Conference" if _fb_source == "web" else "Event",
                 "source": _fb_source or None,
                 "event_venue": None,
+                "event_start_date": None,
+                "event_end_date": None,
                 "user_email": getattr(row, "user_email", "") or "",
                 "attendee_name": getattr(row, "user_email", "") or "Attendee",
                 "attendee_phone": "",

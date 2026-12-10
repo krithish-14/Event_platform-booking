@@ -316,8 +316,14 @@
 }
 
 .admin-section-label[for="adminEventFilter"] select {
-	min-width: 240px;
-	max-width: 320px;
+	min-width: 260px;
+	max-width: 380px;
+}
+
+.admin-section-label[for="adminEventFilter"] optgroup {
+	font-weight: 800;
+	color: #7a4a12;
+	font-style: normal;
 }
 
 .admin-section-label[for="adminStatusFilter"] select {
