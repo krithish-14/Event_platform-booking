@@ -158,12 +158,22 @@ def title_key(value: str) -> str:
 
 
 def titles_are_same_event(left: str, right: str) -> bool:
-    """Hosting is often 'Rotary … Conference'; catalog is 'ACTION 360 - Rotary …'."""
+    """Match the same event across host/catalog naming — without merging distinct editions.
+
+    Action 360 only: hosting is often 'Rotary … Conference' while the catalog is
+    'ACTION 360 - Rotary …'. Substring matching stays limited to that case so
+    'ROTARY BUSINESS MEET' does not absorb 'Rotary Business Meet 2.0'.
+    """
     a, b = title_key(left), title_key(right)
     if not a or not b:
         return False
     if a == b:
         return True
-    if min(len(a), len(b)) >= 16 and (a in b or b in a):
+    left_a360 = is_action360_title(left)
+    right_a360 = is_action360_title(right)
+    if left_a360 and right_a360:
         return True
-    return is_action360_title(left) and is_action360_title(right)
+    # Catalog/host drift for Action 360 only (one side may omit "Action 360").
+    if left_a360 or right_a360:
+        return min(len(a), len(b)) >= 16 and (a in b or b in a)
+    return False

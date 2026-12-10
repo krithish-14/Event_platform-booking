@@ -1658,11 +1658,28 @@ height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
 			const successNextBtn = document.getElementById("successNextBtn");
 			if (successNextBtn) successNextBtn.addEventListener("click", goToPaymentStep);
 
-			if (resumePayment && !isHostReadOnly) {
-				goToPaymentStep();
-			} else {
-				fetchPublishedForm();
+			function bootResumeOrForm() {
+				if (!(resumePayment && !isHostReadOnly)) {
+					fetchPublishedForm();
+					return;
+				}
+				// This IIFE runs before auth.js. Defer resume so JodAuth is ready;
+				// otherwise guests hit a false "add your email" alert with a blank form.
+				const tryResume = function () {
+					if (loggedInAttendee()) {
+						goToPaymentStep();
+						return;
+					}
+					const identity = guestCheckoutIdentity();
+					if (identity.email && identity.email.indexOf("@guest.com") === -1) {
+						goToPaymentStep();
+						return;
+					}
+					fetchPublishedForm();
+				};
+				setTimeout(tryResume, 0);
 			}
+			bootResumeOrForm();
 		})();
 	</script> <script src="js/include.js?v=64"></script> <script src="js/auth.js?v=58"></script> <script src="js/profile.js?v=15"></script> <script src="js/script.js?v=67"></script> <script src="js/form-schema.js?v=3"></script> <script src="js/conditional-questions.js?v=3"></script> <script src="js/dynamic-dropdown.js?v=15"></script>
 </body>

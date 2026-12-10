@@ -817,7 +817,7 @@ def _titles_match(left: Optional[str], right: Optional[str]) -> bool:
         return titles_are_same_event(left or "", right or "")
     except Exception:
         a, b = _title_key(left), _title_key(right)
-        return bool(a and b and (a == b or (min(len(a), len(b)) >= 16 and (a in b or b in a))))
+        return bool(a and b and a == b)
 
 
 def _event_public_ids(db: Session, event_mgt: EventManagement) -> List[Any]:

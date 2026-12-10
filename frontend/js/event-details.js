@@ -1558,13 +1558,24 @@ function normEventTitle(value) {
  return String(value || "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
 }
 
+function isAction360Title(value) {
+ return /action\s*360/i.test(String(value || "")) || String(value || "").toLowerCase().replace(/[^a-z0-9]+/g, "").includes("action360");
+}
+
 function bookingMatchesEvent(row, eventId, eventData) {
  if (!row) return false;
  if (sameEventId(row.event_id, eventId)) return true;
  const eventTitle = normEventTitle(eventData && eventData.title);
  const bookingTitle = normEventTitle(row.event_title);
- if (eventTitle && bookingTitle && (eventTitle === bookingTitle || eventTitle.includes(bookingTitle) || bookingTitle.includes(eventTitle))) {
- return true;
+ if (!eventTitle || !bookingTitle) return false;
+ if (eventTitle === bookingTitle) return true;
+ // Action 360 host/catalog naming only — never merge "Meet" into "Meet 2.0".
+ const eventRaw = (eventData && eventData.title) || "";
+ const bookingRaw = row.event_title || "";
+ if (isAction360Title(eventRaw) || isAction360Title(bookingRaw)) {
+  const a = eventTitle.replace(/\s+/g, "");
+  const b = bookingTitle.replace(/\s+/g, "");
+  if (a.length >= 16 && b.length >= 16 && (a.includes(b) || b.includes(a))) return true;
  }
  return false;
 }
@@ -1814,7 +1825,7 @@ async function triggerBookingModal() {
  regUrl.searchParams.set("eventId", eventId);
  regUrl.searchParams.set("ticket", pendingTicket);
  regUrl.searchParams.set("price", String(pendingPrice));
- regUrl.searchParams.set("v", "21");
+ regUrl.searchParams.set("v", "22");
  if (status.state === "payment_pending") {
  regUrl.searchParams.set("resume", "payment");
  }

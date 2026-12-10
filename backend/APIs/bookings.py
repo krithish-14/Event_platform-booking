@@ -88,11 +88,15 @@ def _norm_event_title(value) -> str:
 
 
 def _titles_match(left, right) -> bool:
-    a = _norm_event_title(left)
-    b = _norm_event_title(right)
-    if not a or not b:
-        return False
-    return a == b or a in b or b in a
+    try:
+        from Utils.action360_registration import titles_are_same_event
+        return titles_are_same_event(left or "", right or "")
+    except Exception:
+        a = _norm_event_title(left).replace(" ", "")
+        b = _norm_event_title(right).replace(" ", "")
+        if not a or not b:
+            return False
+        return a == b
 
 
 def _safe_db_rollback(db: Session) -> None:
