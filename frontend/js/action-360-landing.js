@@ -797,6 +797,13 @@
 			var cleanTitle = String(brandLabel || "").replace(/\s*\|\s*.*$/, "").trim();
 			if (cleanTitle) document.title = "Register | " + cleanTitle;
 		} catch (_) {}
+		document.querySelectorAll(".summary-card-title").forEach(function (el) {
+			setText(el, brandLabel);
+		});
+		var backLink = document.querySelector(".register-flow-back, a.register-back-home, .register-top a[href]");
+		if (backLink && !isA360Landing()) {
+			backLink.setAttribute("href", "/" + (PUBLIC_SLUG || SLUG));
+		}
 
 		reg.conference_price = conferencePriceValue(reg.conference_price);
 		var ticket = document.getElementById("conferenceTicket");
